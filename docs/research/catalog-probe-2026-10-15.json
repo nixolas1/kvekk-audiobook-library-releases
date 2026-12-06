@@ -1,0 +1,175 @@
+{
+  "checked_on": "2026-10-15",
+  "source": "https://audiobookdb.org/docs",
+  "scope": "Five illustrative genre queries; not a representative coverage benchmark. Anonymous GET requests; no accounts or credentials used.",
+  "results": [
+    {
+      "query": "Dungeon Crawler Carl",
+      "url": "https://audiobookdb.org/api/books?take=3&q=Dungeon%20Crawler%20Carl",
+      "status": 200,
+      "hits": [
+        {
+          "id": "967YEWWzRTUN",
+          "title": "Dungeon Crawler Carl",
+          "releaseCount": 2,
+          "authors": [
+            "Matt Dinniman"
+          ],
+          "tags": [
+            "Adaptations & Tie-Ins",
+            "Contemporary Romance",
+            "Paranormal"
+          ],
+          "description_contains_refusal_text": false
+        }
+      ]
+    },
+    {
+      "query": "He Who Fights with Monsters",
+      "url": "https://audiobookdb.org/api/books?take=3&q=He%20Who%20Fights%20with%20Monsters",
+      "status": 200,
+      "hits": [
+        {
+          "id": "YGbbCCpRPwyb",
+          "title": "He Who Fights with Monsters 13: A LitRPG Adventure",
+          "releaseCount": 1,
+          "authors": [
+            "Travis Deverell",
+            "Shirtaloon"
+          ],
+          "tags": [
+            "Epic Fantasy"
+          ],
+          "description_contains_refusal_text": true
+        },
+        {
+          "id": "Hecz49f8QKjW",
+          "title": "He Who Fights with Monsters 9",
+          "releaseCount": 1,
+          "authors": [
+            "Travis Deverell",
+            "Shirtaloon"
+          ],
+          "tags": [
+            "Epic Fantasy",
+            "Paranormal"
+          ],
+          "description_contains_refusal_text": false
+        },
+        {
+          "id": "9rfVNBLDmT9w",
+          "title": "He Who Fights with Monsters 12: A LitRPG Adventure",
+          "releaseCount": 1,
+          "authors": [
+            "Travis Deverell",
+            "Shirtaloon"
+          ],
+          "tags": [
+            "Epic Fantasy",
+            "Paranormal"
+          ],
+          "description_contains_refusal_text": false
+        }
+      ]
+    },
+    {
+      "query": "We Are Legion (We Are Bob)",
+      "url": "https://audiobookdb.org/api/books?take=3&q=We%20Are%20Legion%20%28We%20Are%20Bob%29",
+      "status": 200,
+      "hits": []
+    },
+    {
+      "query": "Unsouled",
+      "url": "https://audiobookdb.org/api/books?take=3&q=Unsouled",
+      "status": 200,
+      "hits": [
+        {
+          "id": "q3nWYRJxRngF",
+          "title": "Unsouled",
+          "releaseCount": 1,
+          "authors": [
+            "Neal Shusterman"
+          ],
+          "tags": [
+            "Dystopian"
+          ],
+          "description_contains_refusal_text": false
+        },
+        {
+          "id": "BfFDCNrfLPiy",
+          "title": "Unsouled",
+          "releaseCount": 2,
+          "authors": [
+            "Will Wight"
+          ],
+          "tags": [
+            "Epic Fantasy"
+          ],
+          "description_contains_refusal_text": false
+        }
+      ]
+    },
+    {
+      "query": "Defiance of the Fall",
+      "url": "https://audiobookdb.org/api/books?take=3&q=Defiance%20of%20the%20Fall",
+      "status": 200,
+      "hits": [
+        {
+          "id": "9hTTtWe96tRj",
+          "title": "Defiance of the Fall 17",
+          "releaseCount": 1,
+          "authors": [
+            "JF Brink",
+            "TheFirstDefier"
+          ],
+          "tags": [
+            "Epic Fantasy"
+          ],
+          "description_contains_refusal_text": false
+        },
+        {
+          "id": "yqarpQPDKjw3",
+          "title": "Defiance of the Fall 16",
+          "releaseCount": 1,
+          "authors": [
+            "JF Brink",
+            "TheFirstDefier"
+          ],
+          "tags": [
+            "Epic Fantasy"
+          ],
+          "description_contains_refusal_text": false
+        },
+        {
+          "id": "VWbgUYazUhwm",
+          "title": "Defiance of the Fall 15",
+          "releaseCount": 1,
+          "authors": [
+            "JF Brink",
+            "TheFirstDefier"
+          ],
+          "tags": [
+            "Epic Fantasy"
+          ],
+          "description_contains_refusal_text": false
+        }
+      ]
+    }
+  ],
+  "follow_up": {
+    "query": "We Are Legion",
+    "url": "https://audiobookdb.org/api/books?take=3&q=We%20Are%20Legion",
+    "status": 200,
+    "purpose": "Follow-up after the punctuated full title returned no results.",
+    "hits": [
+      {
+        "id": "tBNJqdef8JMa",
+        "title": "We Are Legion",
+        "authors": [
+          "Dennis E. Taylor"
+        ],
+        "releaseCount": 1
+      }
+    ]
+  }
+}

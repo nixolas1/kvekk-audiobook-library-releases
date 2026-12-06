@@ -1,0 +1,8 @@
+<resources>
+    <string name="sleep_mode_eq_title">Sleep mode EQ</string>
+    <string name="sleep_mode_eq_values">Speed %1$.2f× · Pitch %2$.2f×</string>
+    <string name="sleep_mode_eq_edit">Edit Sleep mode EQ</string>
+    <string name="sleep_mode_eq_help">Applies while a timer runs with Sleep mode EQ enabled. Your normal playback speed stays saved.</string>
+    <string name="nighttime_black_title">Black theme at night</string>
+    <string name="nighttime_black_help">Use black during the automatic nighttime window. Restore your selected theme at 06:00.</string>
+</resources>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="downpour_source_description">Find audiobooks, buy on Downpour and download eligible purchased audio.</string>
+    <string name="downpour_source_kind">Audiobook store</string>
+    <string name="downpour_source_manage">Library &amp; downloads</string>
+    <string name="downpour_source_help">Search Downpour from Discover. Open a recording to buy its exact edition or check your signed-in library. Download appears only when this edition has a verified full-audio Download control. App-only editions and unsupported delivery hosts use Downpour’s app or browser download followed by local import.</string>
+    <string name="downpour_purchase_security">Checkout opens on Downpour in your browser. Its region, price, payment and saved-card options apply.</string>
+    <string name="downpour_buy_download">Buy &amp; download options</string>
+    <string name="downpour_buy_edition">Buy this edition on Downpour</string>
+    <string name="downpour_open_library">Open my Downpour library</string>
+    <string name="downpour_link_help">In your official library, choose the purchased edition’s audio-file download or paste its link below. Only supported ordinary audio from verified Downpour delivery domains can transfer here. App-only editions, previews and ZIP files cannot use this transfer.</string>
+    <string name="downpour_purchased_link">Full audiobook download link</string>
+    <string name="downpour_download_to_kvekk">Download to Kvekk</string>
+    <string name="downpour_download_failed">Could not start this Downpour download. Use its official download options or import the audio locally.</string>
+    <string name="downpour_use_browser">Use browser instead</string>
+    <string name="downpour_choose_folder">Choose download folder</string>
+    <string name="downpour_open_edition">Open edition on Downpour</string>
+    <string name="downpour_access_unknown">Downpour ownership not verified</string>
+    <string name="downpour_access_signed_out">Sign in to check your Downpour library</string>
+    <string name="downpour_access_owned">In your Downpour library. File download not verified.</string>
+    <string name="downpour_access_unowned">Not in your Downpour library</string>
+    <string name="downpour_access_app_only">In your Downpour library. This edition is app exclusive.</string>
+    <string name="downpour_access_downloadable">In your Downpour library. Download available.</string>
+    <string name="downpour_sign_in_check">Sign in / check</string>
+    <string name="downpour_refresh">Refresh</string>
+    <string name="downpour_download">Download</string>
+    <string name="downpour_provider_download">Opens this edition’s verified Downpour Download control.</string>
+    <string name="downpour_offered_file">Downpour offered an audio file from this edition’s verified library Download control.</string>
+    <string name="downpour_unsupported_delivery">This delivery host or format is not supported for direct transfer. Download using Downpour in your browser, then import the audio locally.</string>
+    <string name="downpour_check_edition">Check this edition</string>
+    <string name="downpour_unmatched_file">This file could not be matched to this edition’s full-audiobook Download control. Download in your browser and import locally.</string>
+    <string name="downpour_refresh_required">Library verification expired or changed. Close and refresh this edition before downloading.</string>
+    <string name="downpour_check_library">Check library</string>
+    <string name="downpour_access_empty_library">Downpour shows an empty library</string>
+</resources>

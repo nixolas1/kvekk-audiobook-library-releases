@@ -1,0 +1,167 @@
+<resources>
+    <string name="ui_0_5_e0a9e7" formatted="false">0.5×</string>
+    <string name="ui_3_50f6a1" formatted="false">3×</string>
+    <string name="ui_3_hours_508fe4" formatted="false">3 hours</string>
+    <string name="ui_5_min_53bc57" formatted="false">5 min</string>
+    <string name="ui_about_series_picks_8fa294" formatted="false">About series picks</string>
+    <string name="ui_add_catalog_72f6ca" formatted="false">Add catalog</string>
+    <string name="ui_add_github_or_json_catalog_5950fa" formatted="false">Add GitHub or JSON catalog</string>
+    <string name="ui_adding_only_previews_it_nothing_installs_unti_301f97" formatted="false">Adding only previews it. Nothing installs until you review its permissions.</string>
+    <string name="ui_all_sources_08e774" formatted="false">All sources</string>
+    <string name="ui_alternate_sign_in_enabled_39fc77" formatted="false">Alternate sign-in enabled</string>
+    <string name="ui_api_key_16f0ee" formatted="false">API key</string>
+    <string name="ui_appearance_3907fa" formatted="false">Appearance</string>
+    <string name="ui_audible_sign_in_41d651" formatted="false">Audible sign-in</string>
+    <string name="ui_audio_availability_bc9d34" formatted="false">Audio availability</string>
+    <string name="ui_audio_folder_269e40" formatted="false">Audio folder</string>
+    <string name="ui_back_76900f" formatted="false">Back</string>
+    <string name="ui_back_to_series_picks_09d7c0" formatted="false">Back to series picks</string>
+    <string name="ui_book_title_optional_7631bc" formatted="false">Book title (optional)</string>
+    <string name="ui_books_9da7f7" formatted="false">Books</string>
+    <string name="ui_browse_books_21417b" formatted="false">Browse books</string>
+    <string name="ui_browse_source_marketplace_67442e" formatted="false">Browse source marketplace</string>
+    <string name="ui_browse_topics_and_series_e6cf69" formatted="false">Browse topics and series</string>
+    <string name="ui_cancel_19766e" formatted="false">Cancel</string>
+    <string name="ui_cancel_timer_357d38" formatted="false">Cancel timer</string>
+    <string name="ui_catalog_details_belong_to_their_publishers_no_d82a35" formatted="false">Catalog details belong to their publishers. Not affiliated with Audible, Amazon or Reddit. Loot Table code is MIT licensed; its notice follows.</string>
+    <string name="ui_catalogs_you_add_from_github_or_a_json_url_ap_1bec63" formatted="false">Catalogs you add from GitHub or a JSON URL appear here. The author of a community catalog is not verified.</string>
+    <string name="ui_chapters_983137" formatted="false">Chapters</string>
+    <string name="ui_check_more_authors_and_series_a8f1d9" formatted="false">Check more authors and series</string>
+    <string name="ui_check_my_audible_library_b1ea0e" formatted="false">Check my Audible library</string>
+    <string name="ui_choose_a_book_from_your_library_to_start_list_c651b0" formatted="false">Choose a book from your library to start listening.</string>
+    <string name="ui_choose_a_book_in_discover_its_download_and_pl_541a9f" formatted="false">Choose a book in Discover. Its download and Play button will appear here.</string>
+    <string name="ui_choose_a_catalog_to_browse_its_sources_c1ca37" formatted="false">Choose a catalog to browse its sources.</string>
+    <string name="ui_choose_audio_files_1c5df4" formatted="false">Choose audio files</string>
+    <string name="ui_choose_files_1157de" formatted="false">Choose files</string>
+    <string name="ui_choose_the_store_where_you_bought_your_books__5bcbab" formatted="false">Choose the store where you bought your books to continue to Audible.</string>
+    <string name="ui_choose_your_audio_folder_on_the_next_step_it__f668ff" formatted="false">Choose your audio folder on the next step. It will be used for future downloads.</string>
+    <string name="ui_clear_search_3b7ea5" formatted="false">Clear search</string>
+    <string name="ui_close_7d9eb7" formatted="false">Close</string>
+    <string name="ui_community_bb501d" formatted="false">Community</string>
+    <string name="ui_connect_1a2303" formatted="false">Connect</string>
+    <string name="ui_connect_torbox_8df1d9" formatted="false">Connect TorBox</string>
+    <string name="ui_copy_your_api_key_from_settings_on_torbox_app_4de190" formatted="false">Copy your API key from Settings on torbox.app. It is checked with TorBox and stored encrypted on this phone.</string>
+    <string name="ui_copying_the_audio_into_your_folder_play_appea_ca6c54" formatted="false">Copying the audio into your folder. Play appears when saving finishes.</string>
+    <string name="ui_delete_audio_5b7bf7" formatted="false">Delete audio</string>
+    <string name="ui_delete_download_15c7d5" formatted="false">Delete download</string>
+    <string name="ui_delete_downloaded_audio_519bc2" formatted="false">Delete downloaded audio?</string>
+    <string name="ui_disconnect_torbox_c9429a" formatted="false">Disconnect TorBox</string>
+    <string name="ui_download_d6eafe" formatted="false">Download</string>
+    <string name="ui_download_from_a_link_ac6d6b" formatted="false">Download from a link</string>
+    <string name="ui_download_from_your_audible_library_the_app_pr_ad2791" formatted="false">Download from your Audible library. The app prepares a playable M4B file and saves it in your selected folder.</string>
+    <string name="ui_download_from_your_library_f2ffa7" formatted="false">Download from your library</string>
+    <string name="ui_download_on_this_phone_6fed9f" formatted="false">Download on this phone</string>
+    <string name="ui_download_on_this_phone_or_let_your_torbox_acc_5a6ab6" formatted="false">Download on this phone, or let your TorBox account fetch torrents and save the audio here.</string>
+    <string name="ui_download_selected_bca264" formatted="false">Download selected</string>
+    <string name="ui_download_torrents_directly_on_this_phone_or_c_d64470" formatted="false">Download torrents directly on this phone, or connect your TorBox account to fetch them for you. You can change this in Profile.</string>
+    <string name="ui_enter_your_amazon_login_on_this_official_page_efe45a" formatted="false">Enter your Amazon login on this official page. Verification codes stay in this window.</string>
+    <string name="ui_equalizer_71255f" formatted="false">Equalizer</string>
+    <string name="ui_explore_books_95c662" formatted="false">Explore books</string>
+    <string name="ui_find_audio_sources_9e6faf" formatted="false">Find audio sources</string>
+    <string name="ui_find_audiobooks_37a469" formatted="false">Find audiobooks</string>
+    <string name="ui_find_your_next_litrpg_series_20973a" formatted="false">Find your next LitRPG series</string>
+    <string name="ui_following_344b42" formatted="false">Following</string>
+    <string name="ui_github_f911e4" formatted="false">GitHub</string>
+    <string name="ui_how_would_you_like_to_download_6c9757" formatted="false">How would you like to download?</string>
+    <string name="ui_import_audio_files_0a8f7b" formatted="false">Import audio files</string>
+    <string name="ui_import_books_from_this_folder_d04a31" formatted="false">Import books from this folder</string>
+    <string name="ui_import_json_file_instead_0418ae" formatted="false">Import JSON file instead</string>
+    <string name="ui_import_source_json_09378d" formatted="false">Import source JSON</string>
+    <string name="ui_in_your_library_b9da1b" formatted="false">In your library</string>
+    <string name="ui_install_source_0e4d67" formatted="false">Install source</string>
+    <string name="ui_install_this_source_8e8a24" formatted="false">Install this source?</string>
+    <string name="ui_installed_f8b32f" formatted="false">Installed</string>
+    <string name="ui_keep_book_aee7c2" formatted="false">Keep book</string>
+    <string name="ui_keep_download_c02246" formatted="false">Keep download</string>
+    <string name="ui_keep_files_fad325" formatted="false">Keep files</string>
+    <string name="ui_liked_33cc9f" formatted="false">Liked</string>
+    <string name="ui_load_about_5_mb_from_loot_table_on_github_onc_7a6b03" formatted="false">Load about 5 MB from Loot Table on GitHub once. Your rankings stay on this phone, and recommendations work offline afterwards. Catalog snapshot: 17 October 2026.</string>
+    <string name="ui_load_community_catalog_7226b3" formatted="false">Load community catalog</string>
+    <string name="ui_looking_for_chapters_45798a" formatted="false">Looking for chapters…</string>
+    <string name="ui_loot_table_on_github_21b792" formatted="false">Loot Table on GitHub</string>
+    <string name="ui_maintained_with_my_audiobooks_included_with_t_193e68" formatted="false">Maintained with Kvekk. Included with the app.</string>
+    <string name="ui_manage_torrent_downloads_in_profile_downloads_723346" formatted="false">Manage torrent downloads in Profile → Downloads. Purchases and library loans stay with their provider.</string>
+    <string name="ui_marked_complete_45f8d4" formatted="false">Marked complete</string>
+    <string name="ui_matched_by_audible_id_or_series_and_author_so_d873d7" formatted="false">Matched by Audible ID or series and author. Some library series may be missing from this catalog.</string>
+    <string name="ui_more_by_this_author_afc0ac" formatted="false">More by this author</string>
+    <string name="ui_new_download_d1dd2a" formatted="false">New download</string>
+    <string name="ui_no_browser_available_to_open_the_link_bc6ff9" formatted="false">No browser available to open the link.</string>
+    <string name="ui_no_community_catalogs_added_da2974" formatted="false">No community catalogs added</string>
+    <string name="ui_no_downloads_c650d0" formatted="false">No downloads</string>
+    <string name="ui_no_source_can_provide_audio_for_this_book_yet_09d055" formatted="false">No source can provide audio for this book yet. Save it for later and check back.</string>
+    <string name="ui_not_for_me_d81123" formatted="false">Not for me</string>
+    <string name="ui_now_playing_0906bc" formatted="false">Now playing</string>
+    <string name="ui_official_c409c6" formatted="false">Official</string>
+    <string name="ui_offline_stream_package_stored_inside_the_app__82901d" formatted="false">Offline stream package stored inside the app. Portable file export is not available yet.</string>
+    <string name="ui_open_an_author_or_series_to_browse_their_book_a8f20e" formatted="false">Open an author or series to browse their books.</string>
+    <string name="ui_open_an_author_or_series_to_find_your_next_li_0b5f9e" formatted="false">Open an author or series to find your next listen.</string>
+    <string name="ui_open_on_audible_280137" formatted="false">Open on Audible</string>
+    <string name="ui_open_sleep_settings_a5ff4c" formatted="false">Open sleep settings</string>
+    <string name="ui_password_e7cf3e" formatted="false">Password</string>
+    <string name="ui_pause_858e4b" formatted="false">Pause</string>
+    <string name="ui_picks_combine_community_rankings_readers_with_2f409e" formatted="false">Picks combine community rankings, readers with similar taste, story tags, favourite authors and community popularity. Your tiers and scoring stay on this phone. Finding audiobooks sends a title search to your installed sources.</string>
+    <string name="ui_play_436e61" formatted="false">Play</string>
+    <string name="ui_play_when_ready_b1345a" formatted="false">Play when ready</string>
+    <string name="ui_public_https_url_f57955" formatted="false">Public https URL</string>
+    <string name="ui_public_reddit_rankings_and_audible_uk_metadat_20645a" formatted="false">Public Reddit rankings and Audible UK metadata. Tags and completion estimates may be wrong; audio availability is checked through your installed sources.</string>
+    <string name="ui_rank_series_from_s_to_f_and_get_picks_with_re_9aa7ce" formatted="false">Rank series from S to F and get picks with reasons, using Loot Table\'s community catalog.</string>
+    <string name="ui_rank_your_favourites_d75c14" formatted="false">Rank your favourites</string>
+    <string name="ui_rank_your_litrpg_favourites_find_your_next_se_1fd50a" formatted="false">Rank your LitRPG favourites. Find your next series.</string>
+    <string name="ui_ready_to_play_6dbc08" formatted="false">Ready to play</string>
+    <string name="ui_reconnect_audible_c09151" formatted="false">Reconnect Audible</string>
+    <string name="ui_refresh_0e9161" formatted="false">Refresh</string>
+    <string name="ui_remove_audio_4a4c9e" formatted="false">Remove audio</string>
+    <string name="ui_remove_book_a2e0f9" formatted="false">Remove book</string>
+    <string name="ui_remove_c3812f" formatted="false">Remove</string>
+    <string name="ui_remove_downloaded_audio_21b447" formatted="false">Remove downloaded audio?</string>
+    <string name="ui_remove_downloaded_audio_b7b60f" formatted="false">Remove downloaded audio</string>
+    <string name="ui_remove_from_library_8e7161" formatted="false">Remove from library</string>
+    <string name="ui_remove_from_library_ff894e" formatted="false">Remove from library?</string>
+    <string name="ui_remove_ranking_f8de5a" formatted="false">Remove ranking</string>
+    <string name="ui_remove_this_book_and_its_listening_history_au_a5ad89" formatted="false">Remove this book and its listening history. Audio files on your phone are kept. Any current download for this book will be cancelled.</string>
+    <string name="ui_reset_daee76" formatted="false">Reset</string>
+    <string name="ui_reset_hidden_and_disliked_books_9961f9" formatted="false">Reset hidden and disliked books</string>
+    <string name="ui_restore_defaults_602f8e" formatted="false">Restore defaults</string>
+    <string name="ui_retry_942087" formatted="false">Retry</string>
+    <string name="ui_search_series_or_author_492bb3" formatted="false">Search series or author</string>
+    <string name="ui_search_sources_in_this_catalog_178ef5" formatted="false">Search sources in this catalog</string>
+    <string name="ui_search_title_author_or_series_a9bd5c" formatted="false">Search title, author or series</string>
+    <string name="ui_search_your_library_9d6262" formatted="false">Search your library</string>
+    <string name="ui_series_picks_e60ec9" formatted="false">Series picks</string>
+    <string name="ui_show_all_books_b3f468" formatted="false">Show all books</string>
+    <string name="ui_sign_in_again_to_register_a_fresh_connection__3d4d90" formatted="false">Sign in again to register a fresh connection. Your library and downloads stay here.</string>
+    <string name="ui_sign_in_bfd402" formatted="false">Sign in</string>
+    <string name="ui_sign_in_to_audible_3fabc0" formatted="false">Sign in to Audible</string>
+    <string name="ui_sign_in_to_download_054cf4" formatted="false">Sign in to download</string>
+    <string name="ui_sign_out_48f0d3" formatted="false">Sign out</string>
+    <string name="ui_similar_books_92d784" formatted="false">Similar books</string>
+    <string name="ui_sleep_mode_also_applies_its_pitch_setting_9e70fa" formatted="false">Sleep mode also applies its pitch setting.</string>
+    <string name="ui_sleep_mode_fac9d8" formatted="false">Sleep mode</string>
+    <string name="ui_sleep_timer_finished_620f42" formatted="false">Sleep timer finished</string>
+    <string name="ui_snooze_521029" formatted="false">Snooze</string>
+    <string name="ui_source_marketplace_e62488" formatted="false">Source marketplace</string>
+    <string name="ui_sources_caf85b" formatted="false">Sources</string>
+    <string name="ui_stop_playing_after_9359b3" formatted="false">Stop playing after</string>
+    <string name="ui_streaming_downloads_may_use_an_offline_packag_fef2e0" formatted="false">Streaming downloads may use an offline package. A portable M4B export is not available yet.</string>
+    <string name="ui_sync_my_library_a836b7" formatted="false">Sync my library</string>
+    <string name="ui_tags_and_completion_are_upstream_estimates_an_4e89dd" formatted="false">Tags and completion are upstream estimates and may be wrong.</string>
+    <string name="ui_the_app_s_downloaded_files_for_this_book_will_e1294e" formatted="false">The app\'s downloaded files for this book will be deleted. Your listening history, saved book, and imported originals will stay.</string>
+    <string name="ui_the_data_comes_from_public_reddit_tier_lists__b88352" formatted="false">The data comes from public Reddit tier lists without usernames and the Audible UK catalog. AI-assisted tags and completion estimates may be wrong. The snapshot does not prove current audio availability in your country; check sources for recordings, narrators and prices.</string>
+    <string name="ui_the_sleep_timer_is_running_so_sleep_mode_cont_aab781" formatted="false">The sleep timer is running, so sleep mode controls the playback speed.</string>
+    <string name="ui_the_usual_method_is_recommended_if_sign_in_fa_50e6b9" formatted="false">The usual method is recommended. If sign-in fails or your books won\'t download, try the alternate method and choose your store again.</string>
+    <string name="ui_time_display_8f65a3" formatted="false">Time display</string>
+    <string name="ui_torbox_fetches_the_torrent_using_your_account_9cf6c2" formatted="false">TorBox fetches the torrent using your account, then this phone saves the selected audio files in your folder.</string>
+    <string name="ui_torrent_downloads_671324" formatted="false">Torrent downloads</string>
+    <string name="ui_try_again_d8b839" formatted="false">Try again</string>
+    <string name="ui_undo_a8283a" formatted="false">Undo</string>
+    <string name="ui_unlink_imported_files_keep_originals_5fc59c" formatted="false">Unlink imported files (keep originals)</string>
+    <string name="ui_updating_your_picks_76951a" formatted="false">Updating your picks…</string>
+    <string name="ui_use_alternate_sign_in_7a96c3" formatted="false">Use alternate sign-in</string>
+    <string name="ui_username_e3b89e" formatted="false">Username</string>
+    <string name="ui_view_series_d90c8e" formatted="false">View series</string>
+    <string name="ui_when_enabled_new_torrent_downloads_are_sent_t_f299b5" formatted="false">When enabled, new torrent downloads are sent to your TorBox account. Audio files are then saved in your chosen folder.</string>
+    <string name="ui_when_you_return_to_the_app_26076c" formatted="false">When you return to the app</string>
+    <string name="ui_while_the_timer_runs_slower_playback_with_a_s_2d3590" formatted="false">While the timer runs: slower playback with a slightly lower pitch.</string>
+    <string name="ui_replaces_installed_source">Replaces %1$s (version %2$s) from %3$s</string>
+    <string name="ui_replaces_installed_source_signout">This package comes from a different place, so you will be signed out of the source.</string>
+</resources>

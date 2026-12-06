@@ -1,0 +1,23 @@
+{
+  "products": [
+    {
+      "asin": "B002V1O7D2",
+      "title": "Old Man's War",
+      "subtitle": null,
+      "authors": [
+        {
+          "asin": "B001IGJOCA",
+          "name": "John Scalzi"
+        }
+      ],
+      "series": [
+        {
+          "asin": "B0073XG3JE",
+          "sequence": "1",
+          "title": "Old Man\u2019s War",
+          "url": "/pd/The-Old-Mans-War-Series-Audiobook/B0073XG3JE"
+        }
+      ]
+    }
+  ]
+}

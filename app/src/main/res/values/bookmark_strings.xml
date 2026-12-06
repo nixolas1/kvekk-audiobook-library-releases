@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bookmarks_title">Bookmarks</string>
+    <string name="bookmarks_close">Close bookmarks</string>
+    <string name="bookmarks_add_here">Bookmark %1$s</string>
+    <string name="bookmarks_add_here_description">Add a bookmark at the current position, %1$s</string>
+    <string name="bookmarks_not_playing">Play this book to bookmark a spot.</string>
+    <string name="bookmarks_other_book">Another book is playing. Bookmarks here are saved for %1$s only.</string>
+    <string name="bookmarks_empty">No bookmarks yet. Add one while you listen to return to a favourite passage or note something to remember.</string>
+    <string name="bookmarks_default_title">Bookmark at %1$s</string>
+    <string name="bookmarks_chapter_title">%1$s · %2$s</string>
+    <string name="bookmarks_file_position">File %1$d · %2$s</string>
+    <string name="bookmarks_go_to">Play from %1$s, %2$s</string>
+    <string name="bookmarks_edit">Edit bookmark %1$s</string>
+    <string name="bookmarks_delete">Delete bookmark %1$s</string>
+    <string name="bookmarks_new">New bookmark</string>
+    <string name="bookmarks_edit_title">Edit bookmark</string>
+    <string name="bookmarks_name_label">Name</string>
+    <string name="bookmarks_note_label">Note (optional)</string>
+    <string name="bookmarks_position_at">At %1$s</string>
+    <string name="bookmarks_save">Save</string>
+    <string name="bookmarks_cancel">Cancel</string>
+    <string name="bookmarks_delete_confirm_title">Delete this bookmark?</string>
+    <string name="bookmarks_delete_confirm_body">“%1$s” will be removed. The book and your listening progress are not affected.</string>
+    <string name="bookmarks_delete_action">Delete</string>
+
+    <string name="resume_rewind_title">Rewind after pause</string>
+    <string name="resume_rewind_description">When you resume after a pause of 10 seconds or more, go back a little to catch up. Seeking, or starting a book, never rewinds.</string>
+    <string name="resume_rewind_off">Off</string>
+    <string name="resume_rewind_seconds">%1$d s</string>
+    <string name="resume_rewind_option_description">Rewind %1$d seconds after a pause</string>
+    <string name="resume_rewind_off_description">Do not rewind after a pause</string>
+</resources>

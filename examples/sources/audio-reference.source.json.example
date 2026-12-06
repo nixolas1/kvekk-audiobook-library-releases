@@ -1,0 +1,27 @@
+{
+  "id": "org.example.audiobooks",
+  "name": "Example Audiobook Source",
+  "description": "Template showing every mapping field. Replace the placeholder domains with a real JSON API.",
+  "version": "0.1.0",
+  "protocolVersion": 1,
+  "execution": "declarative-json",
+  "capabilities": ["catalog.search"],
+  "domains": ["api.example.org", "cdn.example.org"],
+  "baseUrl": "https://api.example.org/",
+  "authentication": { "type": "none" },
+  "search": {
+    "url": "https://api.example.org/v1/search?q={query}&limit=25",
+    "resultsPath": "data.items",
+    "audioKind": "auto",
+    "fields": {
+      "id": "id",
+      "title": ["title", "name"],
+      "author": "authors[].name",
+      "description": "summary",
+      "cover": "images.large",
+      "series": "series.name",
+      "audioUrl": "files[0].url",
+      "tags": "genres[]"
+    }
+  }
+}

@@ -1,0 +1,34 @@
+[
+  {
+    "bookId": "32758901",
+    "bookUrl": "/book/show/32758901-all-systems-red",
+    "title": "All Systems Red (The Murderbot Diaries, #1)",
+    "bookTitleBare": "All Systems Red",
+    "avgRating": "4.10",
+    "ratingsCount": 415198,
+    "description": {
+      "html": "A murderous android discovers itself in <i>All Systems Red</i>, a tense science fiction adventure by Martha Wells that interrogates the roots of consciousness through Artificial Inte…",
+      "truncated": true
+    },
+    "imageUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1631585309i/32758901._SY75_.jpg",
+    "author": {
+      "name": "Martha Wells"
+    }
+  },
+  {
+    "bookId": "53427947",
+    "bookUrl": "/book/show/53427947-the-murderbot-diaries-1-4",
+    "title": "The Murderbot Diaries #1-4: : All Systems Red, Artificial Condition, Rogue Protocol, Exit Strategy",
+    "bookTitleBare": "The Murderbot Diaries #1-4: : All Systems Red, Artificial Condition, Rogue Protocol, Exit Strategy",
+    "avgRating": "4.27",
+    "ratingsCount": 2012,
+    "description": {
+      "html": "A murderous android discovers itself in All Systems Red, a tense science fiction adventure by Martha Wells that interrogates the roots of consciousness through Artificial Inte…",
+      "truncated": true
+    },
+    "imageUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1592884333i/53427947._SX50_.jpg",
+    "author": {
+      "name": "Martha Wells"
+    }
+  }
+]

@@ -1,0 +1,55 @@
+{
+  "branches": [
+    {
+      "city": "New York",
+      "country": "United States",
+      "systems": [
+        {
+          "fulfillmentId": "nyu",
+          "name": "New York University"
+        }
+      ]
+    },
+    {
+      "city": "New York",
+      "country": "United States",
+      "systems": [
+        {
+          "fulfillmentId": "nysoclib",
+          "name": "New York Society Library"
+        }
+      ]
+    },
+    {
+      "city": "White Plains",
+      "country": "United States",
+      "systems": [
+        {
+          "fulfillmentId": "newyorkpow",
+          "name": "New York Power Authority"
+        }
+      ]
+    },
+    {
+      "city": "New York",
+      "country": "United States",
+      "systems": [
+        {
+          "fulfillmentId": "nypl",
+          "name": "New York Public Library"
+        }
+      ]
+    },
+    {
+      "city": "Bronx",
+      "country": "United States",
+      "systems": [
+        {
+          "fulfillmentId": "horticulture",
+          "name": "Horticulture Library Consortium"
+        }
+      ]
+    }
+  ],
+  "systems": []
+}

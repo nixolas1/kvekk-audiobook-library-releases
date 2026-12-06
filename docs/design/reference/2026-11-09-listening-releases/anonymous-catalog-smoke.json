@@ -1,0 +1,20 @@
+{
+  "sampleData": false,
+  "anonymous": true,
+  "installed": "audiobookdb,audible,audiobookshelf,audiobookbay,goodreads,no.deichman.libby,org.archive.librivox,org.openlibrary.metadata",
+  "selected": "goodreads,org.openlibrary.metadata",
+  "related": {
+    "count": 20,
+    "sources": "goodreads",
+    "warning": null,
+    "retryable": false,
+    "elapsedMs": 3215
+  },
+  "search": {
+    "count": 27,
+    "sources": "goodreads,org.openlibrary.metadata",
+    "warning": null,
+    "retryable": false,
+    "elapsedMs": 984
+  }
+}

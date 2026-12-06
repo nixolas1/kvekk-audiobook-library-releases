@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 2,
+  "sourceCommit": "0bf0892ed7ca57af999910e1c93f73bbb11c3ed8",
+  "artifacts": {
+    "mainApkSha256": "28e8526159363220007e326454534dd2c1f388f5a025faf1b5fd3553c2f315ad",
+    "androidTestApkSha256": "35ad2f19069d7b901b2ab6fa82fab4482600c67bdda8b96aa44fc7a77fe0353a"
+  },
+  "device": "Kvekk_Listening_Releases_20261109_qa / emulator-5556",
+  "fontScale": 1.0,
+  "checks": {
+    "jvmTotal": 1198,
+    "jvmFailures": 0,
+    "jvmSkipped": 2,
+    "debugLint": "pass",
+    "sharedIosSimulatorTests": 18,
+    "sharedIosTask": "UP-TO-DATE for current Gradle inputs",
+    "compactSourcesCommunityInstrumentation": "3/3 pass",
+    "oneShotLibraryThing": "one dispatch, 14 results, 13 supported by both inputs, no warning; private input/encrypted slot/temporary cache deleted",
+    "notification": "real system notification tap cold-launches exact recording details; Audible enabled, us market",
+    "mergedPlaybackPersistenceInstrumentation": "2/2 pass on installed final merged artifact",
+    "audioReadinessJvmTests": 10,
+    "confirmedOutputClockJvmTests": 4,
+    "libbyPartAssociationJvmTests": 5,
+    "predecessorCommit": "fd49119961ef1010d584861c5d39be8e7c9e57fb"
+  },
+  "screenshots": {
+    "picker-real-covers-three-columns.png": {
+      "scope": "actual MainActivity through Discover/Explore; real anonymous Audible Fantasy catalog and recording artwork; no configured LibraryThing key",
+      "widthDp": 411,
+      "fontScale": 1.0,
+      "columns": 3,
+      "sourceCommit": "b0cdaeb8d222cb4a91c4921168e51a51594b5dab"
+    },
+    "picker-real-covers-two-columns.png": {
+      "scope": "same actual route and catalog; 900px emulator size override produces narrow342dp window with side letterboxing",
+      "widthDp": 342,
+      "fontScale": 1.0,
+      "columns": 2,
+      "sourceCommit": "b0cdaeb8d222cb4a91c4921168e51a51594b5dab"
+    },
+    "picker-sample-before.png": {
+      "scope": "native Explore/picker fixture; synthetic titles and public-domain illustrative artwork, before independent choices",
+      "sourceCommit": "b0cdaeb8d222cb4a91c4921168e51a51594b5dab"
+    },
+    "picker-sample-after.png": {
+      "scope": "same native fixture after first Like, second Interested, third Listened; prefix and grid anchor verified in instrumentation",
+      "sourceCommit": "b0cdaeb8d222cb4a91c4921168e51a51594b5dab"
+    },
+    "librarything-fake-key-saved.png": {
+      "scope": "native Sources connection fixture, fake key only; saved status hides input",
+      "sourceCommit": "b0cdaeb8d222cb4a91c4921168e51a51594b5dab"
+    },
+    "notification-opened-recording-details.png": {
+      "scope": "actual MainActivity after real system shade tap, process absent before tap; synthetic recording, actual notification/route",
+      "sourceCommit": "b0cdaeb8d222cb4a91c4921168e51a51594b5dab"
+    },
+    "actual-library-cover-wall.png": {
+      "sourceCommit": "647a89a9a2ab1f3e7a9ed2c67e791b9ef7fccca0",
+      "scope": "Earlier unchanged native listener feature capture; synthetic books/dates or activity as described by adjacent JSON",
+      "sampleData": true
+    },
+    "actual-profile.png": {
+      "sourceCommit": "647a89a9a2ab1f3e7a9ed2c67e791b9ef7fccca0",
+      "scope": "Earlier unchanged native listener feature capture; synthetic books/dates or activity as described by adjacent JSON",
+      "sampleData": true
+    },
+    "actual-release-empty.png": {
+      "sourceCommit": "647a89a9a2ab1f3e7a9ed2c67e791b9ef7fccca0",
+      "scope": "Earlier unchanged native listener feature capture; synthetic books/dates or activity as described by adjacent JSON",
+      "sampleData": true
+    },
+    "actual-release-populated.png": {
+      "sourceCommit": "647a89a9a2ab1f3e7a9ed2c67e791b9ef7fccca0",
+      "scope": "Earlier unchanged native listener feature capture; synthetic books/dates or activity as described by adjacent JSON",
+      "sampleData": true
+    },
+    "actual-series-overview.png": {
+      "sourceCommit": "647a89a9a2ab1f3e7a9ed2c67e791b9ef7fccca0",
+      "scope": "Earlier unchanged native listener feature capture; synthetic books/dates or activity as described by adjacent JSON",
+      "sampleData": true
+    },
+    "listening-profile-sample-walnut.png": {
+      "sourceCommit": "647a89a9a2ab1f3e7a9ed2c67e791b9ef7fccca0",
+      "scope": "Earlier unchanged native listener feature capture; synthetic books/dates or activity as described by adjacent JSON",
+      "sampleData": true
+    },
+    "listening-history-sample-walnut.png": {
+      "sourceCommit": "647a89a9a2ab1f3e7a9ed2c67e791b9ef7fccca0",
+      "scope": "Earlier unchanged native listener feature capture; synthetic books/dates or activity as described by adjacent JSON",
+      "sampleData": true
+    },
+    "listening-profile-empty-parchment.png": {
+      "sourceCommit": "647a89a9a2ab1f3e7a9ed2c67e791b9ef7fccca0",
+      "scope": "Earlier unchanged native listener feature capture; synthetic books/dates or activity as described by adjacent JSON",
+      "sampleData": true
+    }
+  },
+  "restoredSettings": {
+    "size": "1080x2400 physical, override reset",
+    "fontScale": 1.0,
+    "timezone": "Europe/Oslo",
+    "readinessDebugLogTag": "cleared",
+    "taskEmulator": "clean shutdown after final checks"
+  },
+  "limits": [
+    "No paid-provider acquisition, physical Bluetooth, hardware keyboard, battery or native iOS UI claim.",
+    "Screenshots retain their recorded capture source; the final playback/Libby merge passed its separate installed-artifact regression."
+  ],
+  "captureSourceCommit": "b0cdaeb8d222cb4a91c4921168e51a51594b5dab",
+  "captureArtifacts": {
+    "mainApkSha256": "2aee4af144b306d27e1d40b13abfcbc66bb5a906d212dcf85a36dfde1890e20b",
+    "androidTestApkSha256": "35ad2f19069d7b901b2ab6fa82fab4482600c67bdda8b96aa44fc7a77fe0353a"
+  }
+}

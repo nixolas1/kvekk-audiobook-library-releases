@@ -1,0 +1,1 @@
+<MPD type="static" mediaPresentationDuration="PT3S"><Period><AdaptationSet mimeType="audio/flac"><Representation codecs="flac"><SegmentList><SegmentURL media="stream.flac"/></SegmentList></Representation></AdaptationSet></Period></MPD>

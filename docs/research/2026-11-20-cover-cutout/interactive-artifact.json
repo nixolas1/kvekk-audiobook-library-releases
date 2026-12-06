@@ -1,0 +1,131 @@
+{
+  "sourceBaseline": "42efeaa3",
+  "artifacts": {
+    "arm64-v8a": {
+      "bytes": 66294867,
+      "sha256": "52f2dd2af1ca1096a7225cd6381f5340e0c9bf64de9b2a716f52258eed0055c6",
+      "package": "package: name='no.nixo.kvekk' versionCode='99' versionName='2026.11.20' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'",
+      "certificateMatches": true,
+      "zipalign16KB": true,
+      "abis": [
+        "arm64-v8a"
+      ],
+      "nativeGrabcutSymbols": {
+        "lib/arm64-v8a/libkvekk_grabcut.so": [
+          "Java_app_mybooks_data_NativeGrabCut_segment"
+        ]
+      },
+      "deltaVsInitialCutout": 911663,
+      "deltaVsShipped": 5287351,
+      "nativeEntries": {
+        "lib/arm64-v8a/libkvekk_grabcut.so": {
+          "bytes": 857184,
+          "storedBytes": 857184,
+          "method": 0,
+          "sha256": "c51345ad0395f2164e0465ac7a1bde865657c3f2ae343f745c5a76d5e2684aa9"
+        },
+        "lib/arm64-v8a/libtensorflowlite_jni.so": {
+          "bytes": 4320520,
+          "storedBytes": 4320520,
+          "method": 0,
+          "sha256": "70b6d8f09cfa72158b142a54c84d978670523e420267273a9948a0f40fb535c9"
+        }
+      }
+    },
+    "universal": {
+      "bytes": 118938495,
+      "sha256": "ee888b55d50b7a366f700a658ef92e3d272cc477f890cfce459964b956fcbd36",
+      "package": "package: name='no.nixo.kvekk' versionCode='99' versionName='2026.11.20' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'",
+      "certificateMatches": true,
+      "zipalign16KB": true,
+      "abis": [
+        "arm64-v8a",
+        "x86_64"
+      ],
+      "nativeGrabcutSymbols": {
+        "lib/arm64-v8a/libkvekk_grabcut.so": [
+          "Java_app_mybooks_data_NativeGrabCut_segment"
+        ],
+        "lib/x86_64/libkvekk_grabcut.so": [
+          "Java_app_mybooks_data_NativeGrabCut_segment"
+        ]
+      },
+      "deltaVsInitialCutout": 1747323,
+      "deltaVsShipped": 12185172,
+      "nativeEntries": {
+        "lib/arm64-v8a/libkvekk_grabcut.so": {
+          "bytes": 857184,
+          "storedBytes": 857184,
+          "method": 0,
+          "sha256": "c51345ad0395f2164e0465ac7a1bde865657c3f2ae343f745c5a76d5e2684aa9"
+        },
+        "lib/arm64-v8a/libtensorflowlite_jni.so": {
+          "bytes": 4320520,
+          "storedBytes": 4320520,
+          "method": 0,
+          "sha256": "70b6d8f09cfa72158b142a54c84d978670523e420267273a9948a0f40fb535c9"
+        },
+        "lib/x86_64/libkvekk_grabcut.so": {
+          "bytes": 825280,
+          "storedBytes": 825280,
+          "method": 0,
+          "sha256": "6a496dacc44d9e02f14ed5d02e17a597731387c8d4b4391ccc80c09488f7924c"
+        },
+        "lib/x86_64/libtensorflowlite_jni.so": {
+          "bytes": 6053576,
+          "storedBytes": 6053576,
+          "method": 0,
+          "sha256": "946664d75ea3966fafd5b3a9f52b6d246f99e2dd1e9ae830c50afd2bc7cea096"
+        }
+      }
+    }
+  },
+  "sourceSha256": {
+    "app/build.gradle.kts": "bc185816e9581c606d424a6f47b3ee9fd92338570f930a599356a6194eed1101",
+    "app/src/main/java/app/mybooks/ui/Player.kt": "ec57ca779f168f1519be88f4ef956d54543ab8fbb635b7bdfe2d06966611b7ca",
+    "app/src/main/java/app/mybooks/ui/PlayerCoverCutout.kt": "919fb973755d56a2b71d2d0da3d89766367d598fe840fbb6accd23df75c94173",
+    "app/src/main/java/app/mybooks/ui/PlayerCoverEditor.kt": "dc7b0331db504c0e00c5f2c1281a4518c71eabb23ee450eff1741e6af3f8923e",
+    "app/src/main/java/app/mybooks/data/CoverBackgroundRemoval.kt": "5ef9d7172b1aeda0f6db59f4e3a265e25373fdb8cea6c0216d6030d80bfda9f3",
+    "app/src/main/java/app/mybooks/data/NativeGrabCut.java": "30258e9a1c8ee7c78beba605210dd54780ae6ef4fa58247227fb75c5089eefa4"
+  },
+  "modelDownloadBytes": 6227884,
+  "modelSha256": "e24338a717c1b7ad8d159666677ef400babb7f33b8ad60c4d96db4ecf694cd25",
+  "screens": {
+    "native-simple-editor.jpg": {
+      "scope": "actual full-player navigation into native editor",
+      "theme": "LIGHT",
+      "fontScale": 1.0,
+      "sampleState": true,
+      "note": "Approved simplified hierarchy; captured before observable-history correction, which does not change this layout. Final strict native journeys verify corrected behavior."
+    },
+    "native-landscape-touch-up.jpg": {
+      "scope": "component fixture",
+      "theme": "LIGHT",
+      "fontScale": 1.0,
+      "sourceCommit": "ace873f",
+      "result": "one-tap saved subject and visible Save/Keep/Remove passed"
+    }
+  },
+  "alphaEvidence": {
+    "asr-refined.png": {
+      "size": [
+        700,
+        1024
+      ],
+      "transparent": 614760,
+      "opaque": 98696,
+      "soft": 3344
+    },
+    "hail-mary-magic.png": {
+      "size": [
+        678,
+        1024
+      ],
+      "transparent": 672948,
+      "opaque": 18972,
+      "soft": 2352
+    }
+  },
+  "sourceCommit": "ace873f",
+  "debugApkSha256": "58e80c244bd248f03c48452f43ba6ee8ee41e0abbdb7d8fc3728b65120b7370a"
+}

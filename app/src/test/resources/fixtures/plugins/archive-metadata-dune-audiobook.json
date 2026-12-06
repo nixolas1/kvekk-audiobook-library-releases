@@ -1,0 +1,99 @@
+{
+ "metadata": {
+  "identifier": "dune-part-ii",
+  "mediatype": "audio",
+  "title": "Dune, Book 1 (Audiobook)",
+  "creator": "Frank Herbert",
+  "date": "1965-01-01",
+  "language": "eng",
+  "description": "Dune Chronicles: Book 1 (Unabridged Audiobook). Narrated by George Guidall."
+ },
+ "item_size": 2465687204,
+ "files": [
+  {
+   "name": "Dune - Part I.m4b",
+   "source": "original",
+   "format": "Audiobook",
+   "size": "277842527"
+  },
+  {
+   "name": "Dune - Part I.mp3",
+   "source": "original",
+   "format": "VBR MP3",
+   "size": "325878177",
+   "length": "20367.39",
+   "track": "01"
+  },
+  {
+   "name": "Dune - Part II.m4b",
+   "source": "original",
+   "format": "Audiobook",
+   "size": "291351432"
+  },
+  {
+   "name": "Dune - Part II.mp3",
+   "source": "original",
+   "format": "VBR MP3",
+   "size": "335421022",
+   "length": "20963.81",
+   "track": "02"
+  },
+  {
+   "name": "Dune - Part III.m4b",
+   "source": "original",
+   "format": "Audiobook",
+   "size": "284042743"
+  },
+  {
+   "name": "Dune - Part III.mp3",
+   "source": "original",
+   "format": "VBR MP3",
+   "size": "326855784",
+   "length": "20428.49",
+   "track": "03"
+  },
+  {
+   "name": "Dune - Part IV.m4b",
+   "source": "original",
+   "format": "Audiobook",
+   "size": "290726952"
+  },
+  {
+   "name": "Dune - Part IV.mp3",
+   "source": "original",
+   "format": "VBR MP3",
+   "size": "331786449",
+   "length": "20736.65",
+   "track": "04"
+  },
+  {
+   "name": "dune-book-1_archive.torrent",
+   "source": "metadata",
+   "format": "Archive BitTorrent",
+   "size": "30915"
+  },
+  {
+   "name": "dune-part-ii_archive.torrent",
+   "source": "metadata",
+   "format": "Archive BitTorrent",
+   "size": "30399"
+  },
+  {
+   "name": "dune-part-ii_files.xml",
+   "source": "original",
+   "format": "Metadata"
+  },
+  {
+   "name": "dune-part-ii_meta.sqlite",
+   "source": "original",
+   "format": "Metadata",
+   "size": "36864"
+  },
+  {
+   "name": "dune-part-ii_meta.xml",
+   "source": "original",
+   "format": "Metadata",
+   "size": "1006"
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+# Terminal feedback — 24 October 2026
+
+The 0.4.6 (12) batch adds operation-scoped accessibility summaries to changed source, discovery, list, import, transfer and player surfaces. Canceled/replaced operations, background/offscreen views, repeated progress and historical terminal records remain silent. Known records that fail synchronously in a new generation are handled even if SwiftUI never renders their intermediate active state. Native alerts announce through the platform rather than a duplicate custom post.
+
+Source acquisition failures now use a native alert. A failure while adding selected files stays inside the file-selection sheet, keeping its recording and selected indices. Category loading is explicit; a completed empty result displays its empty message and Try Again instead of a permanent spinner.
+
+[Checks and 38 unique native identifiers](verification-assets/2026-10-24/terminal-feedback/checks.json) combine 35 affected tests with the nine-case observer/announcer rerun after the coalesced-failure repair (three additional unique cases). Integrated Debug app/tests compiled successfully. Existing source cancellation/stale-response, Goodreads state, acquisition identity and download-state regressions passed.
+
+Two isolated normal-text hosts exercised the actual extracted production UI, with source-block hashes and stub boundaries recorded. [Picker receipt](verification-assets/2026-10-24/terminal-feedback/source-error-fixture-verified-result.json): first enqueue throws, native alert OK preserves the same 1/2 subset, retry submits the same saved book and one.m4b and succeeds once. [Category receipt](verification-assets/2026-10-24/terminal-feedback/category-empty-fixture-verified-result.json): client returns [], terminal empty text and Try Again appear without loading; retry performs request 2 and returns to the same empty state. The parent visually reviewed both changed states without a clipping finding.
+
+These hosts do not establish live source/store integration, production theme rendering, actual VoiceOver speech or hardware audio. No incompatible hosted accessibility runner was retried. Signed artifact/remote delivery receipts identify the release boundary separately; physical installation awaits user confirmation.

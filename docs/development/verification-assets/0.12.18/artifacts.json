@@ -1,0 +1,20 @@
+{
+  "versionName": "0.12.18",
+  "versionCode": 49,
+  "sourceBase": "a6629ef",
+  "releaseTag": "v0.12.18",
+  "releaseGate": {
+    "jvmTests": 841,
+    "failures": 0,
+    "skipped": 2,
+    "lintErrors": 0,
+    "lintWarnings": 124
+  },
+  "artifacts": {
+    "MyAudiobooks-v0.12.18.apk": "9829fbb80426b7e6e50e71005df98865426eb84efe147feb2ea8ef677e890362",
+    "MyAudiobooks-v0.12.18-arm64-v8a.apk": "bbf2ef9e1f0ba1c10b4f11ba6fd1cdef9dce21a2b56cfd1f39199236dab58aec"
+  },
+  "qaAppSha256": "88a8ac3b135eb645f419149a32fbe902b5a803c2ff688e0936feef230a5d0d82",
+  "qaTestSha256": "c8f7a5836514b0e0cb1fcf498ff2c0a1104417f7000b40a3bb4bb9da89966c6d",
+  "sourceRange": "a6629ef..v0.12.18"
+}

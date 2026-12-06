@@ -1,0 +1,668 @@
+package app.mybooks.downloads
+
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.delay
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okhttp3.MediaType.Companion.toMediaType
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+
+/** Fake engine: no native code; records whether payload transfer was ever requested. */
+/** Real magic bytes so the content sniff accepts the fake payload; the body is filler. */
+internal fun fakeAudioBytes(path: String, size: Int): ByteArray {
+    val bytes = ByteArray(size) { 7 }
+    val magic = if (path.endsWith(".m4b") || path.endsWith(".m4a")) ByteArray(12).also {
+        "ftypM4B ".toByteArray().copyInto(it, 4)
+    } else "ID3".toByteArray()
+    magic.copyInto(bytes)
+    return bytes
+}
+
+internal class FakeTorrent(private val files: List<TorrentEngine.Entry>) : TorrentEngine() {
+    val metadataCalls = AtomicInteger()
+    val downloads = CopyOnWriteArrayList<Set<Int>>()
+    override suspend fun fetchMetadata(magnet: String, timeoutSec: Int, tempDir: File): ByteArray? {
+        metadataCalls.incrementAndGet(); return "fake-torrent".toByteArray()
+    }
+    override fun parse(torrent: ByteArray) = Meta("T", files)
+    override suspend fun download(
+        torrent: ByteArray, saveDir: File, resumeFile: File, selected: Set<Int>,
+        onStatus: (done: Long, total: Long, detail: String) -> Unit,
+    ) {
+        downloads += selected
+        for (f in files.filter { it.index in selected }) {
+            File(saveDir, f.path).also { it.parentFile!!.mkdirs() }.writeBytes(fakeAudioBytes(f.path, f.bytes.toInt()))
+        }
+        onStatus(1, 1, "done")
+    }
+    override fun shutdown() {}
+}
+
+class DownloadCoordinatorTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private val server = MockWebServer()
+    private lateinit var root: File
+    private lateinit var out: File
+    private lateinit var publisher: DirPublisher
+    private val completed = CopyOnWriteArrayList<Pair<String, List<DownloadedAudio>>>()
+    private val serviceStarts = AtomicInteger()
+    private var dest: String? = "dest"
+    private val made = mutableListOf<DownloadCoordinator>()
+
+    @Before fun setUp() {
+        server.start(); root = tmp.newFolder("transfers"); out = tmp.newFolder("out"); publisher = DirPublisher(out)
+    }
+
+    @After fun tearDown() { made.forEach { it.shutdown() }; server.shutdown(); app.mybooks.sources.libby.LibbyBrowserTransfer.purge() }
+
+    private fun coordinator(
+        torrent: () -> TorrentEngine = { throw IllegalStateException("native missing") },
+        validate: (String, TransferKind) -> String? = { _, _ -> null },
+        upload: (suspend (String, (Int, Long, Long) -> Unit) -> Unit)? = null,
+        libby: (() -> app.mybooks.sources.libby.LibbyClient)? = null,
+    ) = DownloadCoordinator(
+        destination = { dest }, onComplete = { t, a -> completed += t.title to a }, root = root, publisher = publisher,
+        http = HttpDownloader(allowCleartext = true, maxAttempts = 2, backoffMs = { 0 }, spaceReserve = 0),
+        validate = validate, startService = { serviceStarts.incrementAndGet() },
+        uploadRunner = upload, libbyFactory = libby, torrentFactory = torrent, streamFactory = { throw IllegalStateException("no streams in unit test") },
+    ).also { made += it }
+
+    private fun DownloadCoordinator.await(id: String, state: String, ms: Long = 15_000): TransferJob = runBlocking {
+        val t0 = System.currentTimeMillis()
+        while (System.currentTimeMillis() - t0 < ms) {
+            jobs.value.firstOrNull { it.id == id }?.takeIf { it.state == state }?.let { return@runBlocking it }
+            delay(25)
+        }
+        throw AssertionError("job $id never reached $state; is ${jobs.value.firstOrNull { it.id == id }}")
+    }
+
+    @Test fun libbyDownloadWaitsWithoutWorkerAndDeduplicatesResume() {
+        val c = coordinator(libby = { throw AssertionError("Waiting job must not initialize native transport") })
+        val reference = LibbyReference.encode("card", "42")
+        val id = c.enqueue("Loan", reference, TransferKind.LIBBY)
+        assertEquals(TransferStates.WAITING_LIBBY, c.await(id, TransferStates.WAITING_LIBBY).state)
+        assertEquals(id, c.enqueue("Loan again", reference, TransferKind.LIBBY))
+        c.resume(id)
+        assertEquals(TransferStates.WAITING_LIBBY, c.jobs.value.single().state)
+        assertFalse(c.resumePreparedLibby(id))
+        assertEquals(0, serviceStarts.get())
+        c.cancel(id)
+        c.await(id, TransferStates.CANCELLED)
+        assertFalse(c.resumePreparedLibby(id))
+        assertTrue(completed.isEmpty())
+    }
+
+    @Test fun restoredLibbyDownloadStatesWaitWithoutNativeAuthorization() {
+        val ids = listOf(TransferStates.QUEUED, TransferStates.DOWNLOADING, TransferStates.FAILED, TransferStates.PAUSED, TransferStates.WAITING_LIBBY).mapIndexed { index, state ->
+            JobRecord("00000000-0000-0000-0000-%012d".format(index + 1), "Loan", LibbyReference.encode("card", "${index + 42}"), TransferKind.LIBBY, index.toLong()).apply { this.state = state }
+        }
+        JobStore(File(root, "jobs-v${JobStore.SCHEMA}.json")).save(ids)
+        val c = coordinator(libby = { throw AssertionError("Restoration must not initialize native transport") })
+        assertEquals(ids.size, c.jobs.value.size)
+        ids.forEach { record ->
+            c.await(record.id, TransferStates.WAITING_LIBBY)
+            c.resume(record.id)
+            assertFalse(c.resumePreparedLibby(record.id))
+        }
+        assertEquals(0, serviceStarts.get())
+        assertEquals(ids.last().id, c.enqueue("Same loan", ids.last().source, TransferKind.LIBBY))
+    }
+
+    @Test fun restoredLibbyReadyAndCompletedTransferPhasesArePreserved() {
+        val reference = LibbyReference.encode("card", "42")
+        val ready = JobRecord("00000000-0000-0000-0000-000000000001", "Ready loan", reference, TransferKind.LIBBY, 1L).apply {
+            state = TransferStates.READY; phase = JobRecord.PHASE_LIBRARY
+        }
+        val publishing = JobRecord("00000000-0000-0000-0000-000000000002", "Saving loan", reference, TransferKind.LIBBY, 2L).apply {
+            state = TransferStates.PAUSED; phase = JobRecord.PHASE_PUBLISH
+        }
+        JobStore(File(root, "jobs-v${JobStore.SCHEMA}.json")).save(listOf(ready, publishing))
+        val c = coordinator(libby = { throw AssertionError("Completed transfers must not authorize again") })
+        assertEquals(TransferStates.READY, c.jobs.value.single { it.id == ready.id }.state)
+        assertEquals(TransferStates.PAUSED, c.jobs.value.single { it.id == publishing.id }.state)
+        assertFalse(c.resumePreparedLibby(ready.id))
+        assertFalse(c.resumePreparedLibby(publishing.id))
+        assertEquals(0, serviceStarts.get())
+    }
+
+    @Test fun preparedLibbyAdmissionRejectsWrongJobAndExpiredPlan() {
+        val c = coordinator()
+        val loan = app.mybooks.sources.libby.LibbyLoan("42", "card", "Loan", "", null, libraryKey = "deichman")
+        val id = c.enqueue("Loan", LibbyReference.encode("card", "42"), TransferKind.LIBBY)
+        stageLibbyPlan(loan, "00000000-0000-0000-0000-999999999999")
+        assertFalse(c.resumePreparedLibby(id))
+        stageLibbyPlan(loan, id)
+        app.mybooks.sources.libby.LibbyBrowserTransfer.expire(Long.MAX_VALUE)
+        assertFalse(c.resumePreparedLibby(id))
+        assertEquals(TransferStates.WAITING_LIBBY, c.jobs.value.single().state)
+        assertEquals(0, serviceStarts.get())
+    }
+
+    @Test fun vanishedPreparedLibbyPlanReturnsToWaitingWithoutPassport() {
+        val requests = CopyOnWriteArrayList<String>()
+        val secrets = object : app.mybooks.sources.auth.SecretStore {
+            override fun read(key: String): String = "fixture"
+            override fun write(key: String, value: String) { }
+            override fun delete(key: String) { }
+        }
+        val transport = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request(); requests += request.url.encodedPath
+            assertEquals("Only loan sync may run", "/chip/sync", request.url.encodedPath)
+            app.mybooks.sources.libby.LibbyBrowserTransfer.purge()
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""{"cards":[{"cardId":"card","advantageKey":"deichman"}],"loans":[{"id":"42","cardId":"card","title":"Loan","type":"audiobook"}]}""".toResponseBody("application/json".toMediaType())).build()
+        }.build()
+        val client = app.mybooks.sources.libby.LibbyClient(secrets, transport, "https://sentry.libbyapp.com/".toHttpUrl(), "https://sentry.libbyapp.com/".toHttpUrl(), "https://libbyapp.com/".toHttpUrl())
+        val c = coordinator(libby = { client })
+        val loan = app.mybooks.sources.libby.LibbyLoan("42", "card", "Loan", "", null, libraryKey = "deichman")
+        val id = c.enqueue("Loan", LibbyReference.encode("card", "42"), TransferKind.LIBBY)
+        stageLibbyPlan(loan, id)
+        assertTrue(c.resumePreparedLibby(id))
+        c.await(id, TransferStates.WAITING_LIBBY)
+        assertEquals(listOf("/chip/sync"), requests.toList())
+        assertTrue(completed.isEmpty())
+    }
+
+    private fun stageLibbyPlan(loan: app.mybooks.sources.libby.LibbyLoan, jobId: String) {
+        val transfer = app.mybooks.sources.libby.LibbyBrowserTransfer
+        val request = requireNotNull(transfer.request(transfer.begin(loan, jobId)))
+        val web = "https://fixture.listen.libbyapp.com/player".toHttpUrl()
+        val plan = app.mybooks.sources.libby.LibbyAudioPlan(listOf(app.mybooks.sources.libby.LibbyPart(web.resolve("one.mp3?fixture=yes")!!, 3)), emptyList())
+        transfer.stage(request, web, plan, emptyMap())
+    }
+
+    @Test fun uploadRunsWithoutDownloadFolderAndNeverImportsAudio() {
+        dest = null
+        val c = coordinator(upload = { _, progress -> progress(0, 10, 10) })
+        val id = c.enqueue("Upload", "abs-upload:00000000-0000-0000-0000-000000000001", TransferKind.UPLOAD)
+        val done = c.await(id, TransferStates.READY)
+        assertEquals(10L, done.downloadedBytes)
+        assertTrue(completed.isEmpty())
+        assertEquals(1, serviceStarts.get())
+        assertTrue(out.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun interruptedUploadIsPausedUntilExplicitResume() {
+        val source = "abs-upload:00000000-0000-0000-0000-000000000001"
+        val record = JobRecord("00000000-0000-0000-0000-000000000002", "Upload", source, TransferKind.UPLOAD, 1).apply {
+            state = TransferStates.DOWNLOADING; downloadedBytes = 5; totalBytes = 10
+        }
+        JobStore(File(root, "jobs-v${JobStore.SCHEMA}.json")).save(listOf(record))
+        val calls = AtomicInteger()
+        val c = coordinator(upload = { _, _ -> calls.incrementAndGet() })
+        val restored = c.jobs.value.single()
+        assertEquals(TransferStates.PAUSED, restored.state)
+        assertEquals(5L, restored.downloadedBytes)
+        assertEquals(0, calls.get())
+        assertEquals(0, serviceStarts.get())
+    }
+
+    private fun magnet(h: Char = 'a') = "magnet:?xt=urn:btih:" + h.toString().repeat(40)
+
+    private fun nativeCoordinator(onRemove: (String) -> Unit = {}, attempt: suspend (String) -> DownloadedAudio?): Pair<DownloadCoordinator, AtomicInteger> {
+        val legacyCalls = AtomicInteger()
+        val native = object : NativeProtectedAudioEngine {
+            override suspend fun tryDownload(id: String, locator: String, title: String, onStatus: (String, String?) -> Unit, onProgress: (Long, Long) -> Unit) = attempt(id)
+            override suspend fun remove(id: String) { onRemove(id) }
+        }
+        val secrets = object : app.mybooks.sources.auth.SecretStore {
+            override fun read(key: String): String? = null
+            override fun write(key: String, value: String) {}
+            override fun delete(key: String) {}
+        }
+        val legacy = ProtectedAudioEngine(secrets, HttpDownloader(), resolve = {
+            legacyCalls.incrementAndGet(); throw TransferFailure("Legacy fixture reached")
+        }, convert = { _, _, _, _, _ -> error("unused") })
+        return DownloadCoordinator(destination = { null }, onComplete = { t, a -> completed += t.title to a }, root = root,
+            publisher = publisher, http = HttpDownloader(), validate = { _, _ -> null }, startService = {},
+            torrentFactory = { error("unused") }, streamFactory = { error("unused") },
+            protectedAudioFactory = { legacy }, nativeAudioFactory = { native }).also { made += it } to legacyCalls
+    }
+
+    @Test fun nativeProtectedPackageReachesLibraryWithoutSafDestinationOrLegacy() {
+        val (c, legacy) = nativeCoordinator { id -> DownloadedAudio("audible-offline://$id", "Book", "audio/mp4", offlinePackage = true, durationMs = 9000, sizeBytes = 1234) }
+        val id = c.enqueue("Book", "audible:B000000ABC", TransferKind.AAXC)
+        assertTrue(c.await(id, TransferStates.READY).offlinePackage)
+        assertEquals(0, legacy.get())
+        assertEquals(9000L, completed.single().second.single().durationMs)
+    }
+
+    @Test fun unsupportedNativeAttemptsLegacyExactlyOnce() {
+        val (c, legacy) = nativeCoordinator { null }
+        val id = c.enqueue("Book", "audible:B000000ABC", TransferKind.AAXC)
+        c.await(id, TransferStates.FAILED)
+        assertEquals(1, legacy.get())
+    }
+
+    @Test fun explicitProtectedChoiceNeverSilentlyFallsBack() {
+        val (c, legacy) = nativeCoordinator { null }
+        val id = c.enqueue("Book", "audible:B000000ABC.enhanced", TransferKind.AAXC)
+        val failed = c.await(id, TransferStates.FAILED)
+        assertTrue(failed.error.orEmpty().contains("Download M4B"))
+        assertEquals(0, legacy.get())
+    }
+
+    @Test fun explicitPortableChoiceSkipsNative() {
+        val nativeCalls = AtomicInteger()
+        val (c, legacy) = nativeCoordinator { nativeCalls.incrementAndGet(); null }
+        val id = c.enqueue("Book", "audible:B000000ABC.portable", TransferKind.AAXC)
+        c.await(id, TransferStates.FAILED)
+        assertEquals(0, nativeCalls.get())
+        assertEquals(1, legacy.get())
+    }
+
+    @Test fun alternateChoiceCannotCreateConcurrentDuplicateRecording() = runBlocking {
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val (c, _) = nativeCoordinator { started.complete(Unit); kotlinx.coroutines.awaitCancellation() }
+        val id = c.enqueue("Book", "audible:B000000ABC.enhanced", TransferKind.AAXC)
+        kotlinx.coroutines.withTimeout(5000) { started.await() }
+        val failure = assertThrows(TransferFailure::class.java) {
+            c.enqueue("Book", "audible:B000000ABC.portable", TransferKind.AAXC)
+        }
+        assertTrue(failure.message.orEmpty().contains("Open Downloads"))
+        assertEquals(id, c.jobs.value.single().id)
+        assertEquals("audible:B000000ABC.enhanced", c.jobs.value.single().source)
+        c.pause(id); c.await(id, TransferStates.PAUSED)
+        assertThrows(TransferFailure::class.java) { c.enqueue("Book", "audible:B000000ABC.portable", TransferKind.AAXC) }
+        assertEquals(TransferStates.PAUSED, c.jobs.value.single().state)
+    }
+
+    @Test fun pausedLegacyPartialSkipsNativeAndKeepsLegacyRepresentation() {
+        val id = "11111111-1111-1111-1111-111111111111"
+        val record = JobRecord(id, "Book", "audible:B000000ABC", TransferKind.AAXC, 1)
+        record.state = TransferStates.PAUSED
+        JobStore(File(root, "jobs-v1.json")).save(listOf(record))
+        File(root, "jobs/$id/protected.part").apply { parentFile!!.mkdirs(); writeText("legacy partial") }
+        val nativeCalls = AtomicInteger()
+        val (c, legacy) = nativeCoordinator { nativeCalls.incrementAndGet(); null }
+        c.resume(id); c.await(id, TransferStates.FAILED)
+        assertEquals(0, nativeCalls.get()); assertEquals(1, legacy.get())
+    }
+
+    @Test fun nativePauseRetainsPendingWorkButExplicitCancelRemovesIt() = runBlocking {
+        val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val removed = AtomicInteger()
+        val (c, legacy) = nativeCoordinator(onRemove = { removed.incrementAndGet() }) {
+            started.complete(Unit); kotlinx.coroutines.awaitCancellation()
+        }
+        val id = c.enqueue("Book", "audible:B000000ABC", TransferKind.AAXC)
+        kotlinx.coroutines.withTimeout(5000) { started.await() }
+        c.pause(id); c.await(id, TransferStates.PAUSED)
+        assertEquals(0, removed.get()); assertEquals(0, legacy.get())
+        c.cancel(id); c.await(id, TransferStates.CANCELLED)
+        assertEquals(1, removed.get())
+    }
+
+    @Test fun nativeDenialNeverFallsBackToLegacy() {
+        val (c, legacy) = nativeCoordinator { throw TransferFailure("Provider denied", httpStatus = 403) }
+        val id = c.enqueue("Book", "audible:B000000ABC", TransferKind.AAXC)
+        c.await(id, TransferStates.FAILED)
+        assertEquals(0, legacy.get())
+    }
+
+    @Test fun audiblePreparationReplacesCompletedByteProgressAndResetsBetweenPasses() = runBlocking {
+        val releaseConversion = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val releaseVerification = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val body = ByteArray(128).apply { "ftypaaxc".toByteArray().copyInto(this, 4) }
+        server.enqueue(okhttp3.mockwebserver.MockResponse().setBody(okio.Buffer().write(body)))
+        val secrets = object : app.mybooks.sources.auth.SecretStore {
+            val values = mutableMapOf<String, String>()
+            override fun read(key: String) = values[key]
+            override fun write(key: String, value: String) { values[key] = value }
+            override fun delete(key: String) { values.remove(key) }
+        }
+        val engine = ProtectedAudioEngine(secrets, HttpDownloader(allowCleartext = true, spaceReserve = 0),
+            resolve = { ProtectedAudioInput(server.url("/audio").toString(), "01".repeat(16), "02".repeat(16)) },
+            convert = { _, output, _, _, report ->
+                report(AudioPreparationProgress(AudioPreparationStep.CONVERTING, 2500, 10_000))
+                releaseConversion.await()
+                report(AudioPreparationProgress(AudioPreparationStep.VERIFYING, 5000, 10_000))
+                releaseVerification.await()
+                output.writeText("playable fixture")
+            }, spaceReserve = 0, validUrl = { true })
+        val coordinator = DownloadCoordinator(
+            destination = { dest }, onComplete = { _, _ -> }, root = root, publisher = publisher,
+            http = HttpDownloader(), validate = { _, _ -> null }, startService = {},
+            torrentFactory = { error("unused") }, streamFactory = { error("unused") }, protectedAudioFactory = { engine },
+        ).also { made += it }
+        val id = coordinator.enqueue("Book", "audible:B000000ABC", TransferKind.AAXC)
+        kotlinx.coroutines.withTimeout(5000) {
+            while (coordinator.jobs.value.firstOrNull()?.detail != AudioPreparationStep.CONVERTING.label) delay(10)
+        }
+        val preparing = coordinator.jobs.value.single()
+        assertEquals(128L, preparing.downloadedBytes)
+        assertEquals(128L, preparing.totalBytes)
+        assertEquals(.25f, preparing.progress)
+        releaseConversion.complete(Unit)
+        kotlinx.coroutines.withTimeout(5000) {
+            while (coordinator.jobs.value.single().detail != AudioPreparationStep.VERIFYING.label) delay(10)
+        }
+        assertEquals(.5f, coordinator.jobs.value.single().progress)
+        assertNull(coordinator.jobs.value.single().estimatedRemainingSeconds)
+        releaseVerification.complete(Unit)
+        assertEquals(1f, coordinator.await(id, TransferStates.READY).progress)
+    }
+
+    @Test fun httpJobEndsAsFileInBookFolderAndHandsAssetsToLibrary() {
+        val data = audioBytes(120_000)
+        server.dispatcher = RangeDispatcher(data)
+        val c = coordinator()
+        val id = c.enqueue("My Book", server.url("/book.mp3").toString(), TransferKind.HTTP)
+        val job = c.await(id, TransferStates.READY)
+        assertEquals(1f, job.progress)
+        val asset = completed.single().second.single()
+        assertEquals("My Book", completed.single().first)
+        assertArrayEquals(data, File(java.net.URI(asset.uri)).readBytes())
+        assertEquals("My Book", File(java.net.URI(asset.uri)).parentFile!!.name)
+        assertFalse(asset.offlinePackage)
+        assertEquals(1, serviceStarts.get())
+        assertFalse("staging removed", File(root, "jobs/$id").exists())
+        assertEquals(setOf(File(root, "jobs-v1.json").name), root.list()!!.filter { it.endsWith(".json") }.toSet())
+    }
+
+    @Test fun invalidSourceFailsImmediatelyWithoutServiceOrNetwork() {
+        val c = coordinator(validate = UrlRules::problem)
+        val id = c.enqueue("x", "http://example.org/a.mp3", TransferKind.HTTP)
+        val job = c.jobs.value.single { it.id == id }
+        assertEquals(TransferStates.FAILED, job.state); assertNotNull(job.error)
+        assertEquals(0, serviceStarts.get())
+    }
+
+    @Test fun duplicateEnqueueReturnsTheSameJob() {
+        server.dispatcher = RangeDispatcher(audioBytes(1000), path = "/never")
+        val c = coordinator(); val u = server.url("/book.mp3").toString()
+        val a = c.enqueue("x", u, TransferKind.HTTP); val b = c.enqueue("x", u, TransferKind.HTTP)
+        assertEquals(a, b)
+    }
+
+    @Test fun restartRestoresInterruptedJobsPausedAndRunsNothing() {
+        val store = JobStore(File(root, "jobs-v1.json"))
+        val r = JobRecord("11111111-1111-1111-1111-111111111111", "T", server.url("/book.mp3").toString(), TransferKind.HTTP, 1)
+        r.state = TransferStates.DOWNLOADING
+        val q = JobRecord("22222222-2222-2222-2222-222222222222", "Q", server.url("/q.mp3").toString(), TransferKind.HTTP, 2)
+        q.state = TransferStates.QUEUED
+        store.save(listOf(r, q))
+        server.dispatcher = RangeDispatcher(audioBytes(1000))
+        val c = coordinator()
+        Thread.sleep(300)
+        assertEquals(listOf(TransferStates.PAUSED, TransferStates.PAUSED), c.jobs.value.map { it.state })
+        assertEquals("newest first", listOf(q.id, r.id), c.jobs.value.map { it.id })
+        assertEquals(0, server.requestCount); assertEquals(0, serviceStarts.get())
+        c.resume(r.id)
+        c.await(r.id, TransferStates.READY)
+        assertEquals(1, serviceStarts.get())
+    }
+
+    @Test fun orphanStagingDirsArePrunedOnStartup() {
+        val orphan = File(root, "jobs/33333333-3333-3333-3333-333333333333").also { it.mkdirs(); File(it, "a").writeText("x") }
+        val store = JobStore(File(root, "jobs-v1.json"))
+        store.save(listOf(JobRecord("44444444-4444-4444-4444-444444444444", "T", "https://e.org/a.mp3", TransferKind.HTTP, 1)))
+        coordinator()
+        assertFalse(orphan.exists())
+    }
+
+    @Test fun pauseKeepsPartialAndResumeContinuesWithRange() {
+        val data = audioBytes(400_000)
+        val d = RangeDispatcher(data, throttleBytes = 25_000, throttleMs = 100).also { server.dispatcher = it }
+        val c = coordinator()
+        val id = c.enqueue("Slow", server.url("/book.mp3").toString(), TransferKind.HTTP)
+        runBlocking { val t0 = System.currentTimeMillis(); while (c.jobs.value[0].downloadedBytes == 0L && System.currentTimeMillis() - t0 < 8000) delay(20) }
+        c.pause(id); c.await(id, TransferStates.PAUSED)
+        val part = File(root, "jobs/$id/data.part")
+        assertTrue("partial kept on pause", part.length() in 1 until data.size.toLong())
+        d.requests.clear()
+        c.resume(id); c.await(id, TransferStates.READY)
+        assertTrue(d.requests.first().getHeader("Range")!!.startsWith("bytes="))
+        assertArrayEquals(data, File(java.net.URI(completed.single().second.single().uri)).readBytes())
+    }
+
+    @Test fun cancelRemovesStagingAndIsNotPersisted() {
+        server.dispatcher = RangeDispatcher(audioBytes(400_000), throttleBytes = 25_000, throttleMs = 100)
+        val c = coordinator()
+        val id = c.enqueue("Slow", server.url("/book.mp3").toString(), TransferKind.HTTP)
+        runBlocking { val t0 = System.currentTimeMillis(); while (c.jobs.value[0].downloadedBytes == 0L && System.currentTimeMillis() - t0 < 8000) delay(20) }
+        c.cancel(id); c.await(id, TransferStates.CANCELLED)
+        assertFalse(File(root, "jobs/$id").exists())
+        assertTrue(completed.isEmpty())
+        Thread.sleep(200)
+        assertTrue(coordinator().jobs.value.none { it.id == id })
+    }
+
+    @Test fun missingFolderKeepsDownloadedDataAndWaitsForStorageAccess() {
+        server.dispatcher = RangeDispatcher(audioBytes(5000))
+        dest = null
+        val c = coordinator()
+        val id = c.enqueue("B", server.url("/book.mp3").toString(), TransferKind.HTTP)
+        val job = c.await(id, TransferStates.NEEDS_STORAGE)
+        assertTrue(job.error!!.contains("folder"))
+        assertTrue(File(root, "jobs/$id/data.audio").isFile)
+        assertTrue(completed.isEmpty())
+        dest = "dest"
+        val before = server.requestCount
+        c.resume(id); c.await(id, TransferStates.READY)
+        assertEquals("no second download", before, server.requestCount)
+    }
+
+    @Test fun revokedPermissionAtPublishTimeIsRecoverable() {
+        server.dispatcher = RangeDispatcher(audioBytes(5000))
+        publisher.writable = "The app no longer has permission to write to the chosen folder."
+        val c = coordinator()
+        val id = c.enqueue("B", server.url("/book.mp3").toString(), TransferKind.HTTP)
+        c.await(id, TransferStates.NEEDS_STORAGE)
+        publisher.writable = null
+        c.resume(id); c.await(id, TransferStates.READY)
+        assertEquals(1, completed.size)
+    }
+
+    @Test fun torrentWaitsForSelectionAndFetchesOnlyChosenAudio() {
+        val entries = listOf(
+            TorrentEngine.Entry(0, "T/cover.jpg", 10), TorrentEngine.Entry(1, "T/01 One.mp3", 100),
+            TorrentEngine.Entry(2, "T/book.pdf", 10), TorrentEngine.Entry(3, "T/02 Two.m4b", 200),
+        )
+        val fake = FakeTorrent(entries)
+        val c = coordinator(torrent = { fake })
+        val id = c.enqueue("Tor", magnet(), TransferKind.TORRENT)
+        val job = c.await(id, TransferStates.SELECTING_FILES)
+        assertEquals(listOf(1, 3), job.files.map { it.index })
+        Thread.sleep(400)
+        assertTrue("no payload before selection", fake.downloads.isEmpty())
+        c.selectFiles(id, emptySet()); c.selectFiles(id, setOf(0, 2, 99))
+        assertEquals(TransferStates.SELECTING_FILES, c.jobs.value.single().state)
+        assertNotNull(c.jobs.value.single().error)
+        c.selectFiles(id, setOf(3))
+        c.await(id, TransferStates.READY)
+        assertEquals(listOf(setOf(3)), fake.downloads.toList())
+        val names = completed.single().second.map { it.name }
+        assertEquals(listOf("02 Two.m4b"), names)
+        assertEquals(setOf("02 Two.m4b"), File(out, "Tor").list()!!.toSet())
+    }
+
+    @Test fun nativeTorrentPublishesSelectedFilesInNaturalSourcePathOrderNotIndexOrNameOrder() {
+        // Scrambled file indices; flattened names alone would sort 1,2,3,10 and interleave the discs.
+        val entries = listOf(
+            TorrentEngine.Entry(0, "B/Disc 2/Chapter 3.mp3", 40), TorrentEngine.Entry(1, "B/Disc 1/Chapter 10.mp3", 30),
+            TorrentEngine.Entry(2, "B/Disc 2/Chapter 1.mp3", 20), TorrentEngine.Entry(3, "B/Disc 1/Chapter 2.mp3", 14),
+            TorrentEngine.Entry(4, "B/cover.jpg", 5),
+        )
+        val c = coordinator(torrent = { FakeTorrent(entries) })
+        val id = c.enqueue("Ordered", magnet(), TransferKind.TORRENT)
+        val job = c.await(id, TransferStates.SELECTING_FILES)
+        val expected = listOf("Chapter 2.mp3", "Chapter 10.mp3", "Chapter 1.mp3", "Chapter 3.mp3")
+        assertEquals(listOf(3, 1, 2, 0), job.files.map { it.index })
+        c.selectFiles(id, setOf(0, 1, 2, 3))
+        c.await(id, TransferStates.READY)
+        assertEquals(expected, completed.single().second.map { it.name })
+    }
+
+    @Test fun torrentSelectionSurvivesRestartWithoutRefetchingMetadata() {
+        val entries = listOf(TorrentEngine.Entry(0, "T/a.mp3", 50), TorrentEngine.Entry(1, "T/b.mp3", 60))
+        val fake = FakeTorrent(entries)
+        val c1 = coordinator(torrent = { fake })
+        val id = c1.enqueue("Tor", magnet('b'), TransferKind.TORRENT)
+        c1.await(id, TransferStates.SELECTING_FILES)
+        Thread.sleep(200)
+        val fake2 = FakeTorrent(entries)
+        val c2 = coordinator(torrent = { fake2 })
+        val restored = c2.jobs.value.single { it.id == id }
+        assertEquals(TransferStates.SELECTING_FILES, restored.state)
+        assertEquals(2, restored.files.size)
+        c2.selectFiles(id, setOf(0)); c2.await(id, TransferStates.READY)
+        assertEquals(0, fake2.metadataCalls.get())
+        assertEquals(1, fake2.downloads.size)
+    }
+
+    @Test fun singleAudioFileTorrentIsSelectedAutomaticallyAndNonAudioIgnored() {
+        val fake = FakeTorrent(listOf(TorrentEngine.Entry(0, "T/cover.jpg", 10), TorrentEngine.Entry(1, "T/only.mp3", 100), TorrentEngine.Entry(2, "T/x.pdf", 5)))
+        val c = coordinator(torrent = { fake })
+        val id = c.enqueue("Tor", magnet('f'), TransferKind.TORRENT)
+        c.await(id, TransferStates.READY)
+        assertEquals(listOf(setOf(1)), fake.downloads.toList())
+        assertEquals(listOf("only.mp3"), completed.single().second.map { it.name })
+        assertTrue("never asked", c.jobs.value.none { it.state == TransferStates.SELECTING_FILES })
+    }
+
+    @Test fun restoredSingleFileSelectionIsAutoSelectedAndWaitsForResume() {
+        val entries = listOf(TorrentEngine.Entry(0, "T/a.mp3", 50))
+        // Simulate a job persisted by an older build: one audio file, waiting for a choice that is no longer needed.
+        val rec = JobRecord("33333333-3333-3333-3333-333333333333", "Old", magnet('8'), TransferKind.TORRENT, 5)
+        rec.state = TransferStates.SELECTING_FILES
+        rec.files = listOf(TorrentFileChoice(0, "T/a.mp3", 50))
+        File(root, "jobs/${rec.id}").mkdirs(); File(root, "jobs/${rec.id}/meta.torrent").writeBytes("fake-torrent".toByteArray())
+        JobStore(File(root, "jobs-v1.json")).save(listOf(rec))
+        val fake2 = FakeTorrent(entries)
+        val c2 = coordinator(torrent = { fake2 })
+        val restored = c2.jobs.value.single { it.id == rec.id }
+        assertEquals(TransferStates.PAUSED, restored.state)
+        Thread.sleep(200); assertTrue("nothing runs after restart", fake2.downloads.isEmpty())
+        c2.resume(rec.id); c2.await(rec.id, TransferStates.READY)
+        assertEquals(listOf(setOf(0)), fake2.downloads.toList())
+        assertEquals(0, fake2.metadataCalls.get())
+    }
+
+    @Test fun jobsArePublishedNewestFirstButSchedulingStaysFifo() {
+        server.dispatcher = RangeDispatcher(audioBytes(1000), path = "/never")
+        val c = coordinator()
+        val a = c.enqueue("a", server.url("/a.mp3").toString(), TransferKind.HTTP); Thread.sleep(5)
+        val b = c.enqueue("b", server.url("/b.mp3").toString(), TransferKind.HTTP); Thread.sleep(5)
+        val d = c.enqueue("d", server.url("/d.mp3").toString(), TransferKind.HTTP)
+        assertEquals(listOf(d, b, a), c.jobs.value.map { it.id })
+    }
+
+    @Test fun nativeTorrentFailureIsAJobFailureNotACrash() {
+        val c = coordinator(torrent = { throw UnsatisfiedLinkError("libtorrent4j.so") })
+        val id = c.enqueue("Tor", magnet('c'), TransferKind.TORRENT)
+        val job = c.await(id, TransferStates.FAILED)
+        assertTrue(job.error!!.contains("unavailable"))
+        assertNull(job.files.firstOrNull())
+    }
+
+    @Test fun metadataTimeoutIsInformativeAndResumable() {
+        val t = object : TorrentEngine() {
+            override suspend fun fetchMetadata(magnet: String, timeoutSec: Int, tempDir: File): ByteArray? = null
+        }
+        val c = coordinator(torrent = { t })
+        val id = c.enqueue("Tor", magnet('d'), TransferKind.TORRENT)
+        val job = c.await(id, TransferStates.FAILED)
+        assertTrue(job.error!!.contains("metadata") && job.error!!.contains("resume"))
+        c.resume(id); c.await(id, TransferStates.FAILED)
+    }
+
+    @Test fun torrentWithoutAudioFailsAndNeverOffersFiles() {
+        val fake = FakeTorrent(listOf(TorrentEngine.Entry(0, "T/movie.mkv", 5), TorrentEngine.Entry(1, "T/x.exe", 5)))
+        val c = coordinator(torrent = { fake })
+        val id = c.enqueue("Tor", magnet('e'), TransferKind.TORRENT)
+        val job = c.await(id, TransferStates.FAILED)
+        assertTrue(job.error!!.contains("no audio"))
+        assertTrue(fake.downloads.isEmpty())
+    }
+
+    @Test fun foregroundTimeoutPausesActiveJobsAndKeepsPartials() {
+        val data = audioBytes(400_000)
+        server.dispatcher = RangeDispatcher(data, throttleBytes = 25_000, throttleMs = 100)
+        val c = coordinator()
+        val id = c.enqueue("Slow", server.url("/book.mp3").toString(), TransferKind.HTTP)
+        runBlocking { val t0 = System.currentTimeMillis(); while (c.jobs.value[0].downloadedBytes == 0L && System.currentTimeMillis() - t0 < 8000) delay(20) }
+        c.onForegroundTimeout()
+        val job = c.await(id, TransferStates.PAUSED)
+        assertTrue(job.error!!.contains("Android"))
+        assertTrue(File(root, "jobs/$id/data.part").length() > 0)
+    }
+
+    @Test fun publishFailureRemovesNothingForeignAndDeletesOnlyOwnPendingDocOnRetry() {
+        server.dispatcher = RangeDispatcher(audioBytes(3000))
+        val unrelated = File(out, "My Book/unrelated.txt").also { it.parentFile!!.mkdirs(); it.writeText("keep") }
+        val c = coordinator()
+        val id = c.enqueue("My Book", server.url("/book.mp3").toString(), TransferKind.HTTP)
+        c.await(id, TransferStates.READY)
+        assertTrue(unrelated.exists())
+        c.cancel(id) // no-op for finished jobs
+        assertEquals(TransferStates.READY, c.jobs.value.single().state)
+        assertTrue(unrelated.exists())
+        assertEquals(setOf("book.mp3", "unrelated.txt"), File(out, "My Book").list()!!.toSet())
+    }
+
+    @Test fun drmOnlyModeUsesNativeProtectedDownloadWithoutDecryptFallback() {
+        val removed = mutableListOf<String>()
+        val nativeSuccess = object : NativeProtectedAudioEngine {
+            override suspend fun tryDownload(id: String, locator: String, title: String, onStatus: (String, String?) -> Unit, onProgress: (Long, Long) -> Unit) =
+                DownloadedAudio("audible-offline://$id", "Book", "audio/mp4", offlinePackage = true, durationMs = 5000, sizeBytes = 400)
+            override suspend fun remove(id: String) { removed += id }
+        }
+        val playCoordinator = DownloadCoordinator(
+            destination = { null },
+            onComplete = { t, a -> completed += t.title to a },
+            root = root,
+            publisher = publisher,
+            http = HttpDownloader(),
+            validate = { _, _ -> null },
+            startService = {},
+            torrentFactory = { error("unused") },
+            streamFactory = { error("unused") },
+            protectedAudioFactory = null,
+            nativeAudioFactory = { nativeSuccess },
+        ).also { made += it }
+        // Even a restored .portable locator runs through native protected playback when decryption is disabled.
+        val okId = playCoordinator.enqueue("Book", "audible:B000000ABC.portable", TransferKind.AAXC)
+        assertTrue(playCoordinator.await(okId, TransferStates.READY).offlinePackage)
+        assertEquals(1, completed.size)
+
+        val nativeUnsupported = object : NativeProtectedAudioEngine {
+            override suspend fun tryDownload(id: String, locator: String, title: String, onStatus: (String, String?) -> Unit, onProgress: (Long, Long) -> Unit): DownloadedAudio? = null
+            override suspend fun remove(id: String) { removed += id }
+        }
+        val playUnsupported = DownloadCoordinator(
+            destination = { null },
+            onComplete = { t, a -> completed += t.title to a },
+            root = root,
+            publisher = publisher,
+            http = HttpDownloader(),
+            validate = { _, _ -> null },
+            startService = {},
+            torrentFactory = { error("unused") },
+            streamFactory = { error("unused") },
+            protectedAudioFactory = null,
+            nativeAudioFactory = { nativeUnsupported },
+        ).also { made += it }
+        val failId = playUnsupported.enqueue("Book 2", "audible:B000000XYZ", TransferKind.AAXC)
+        val failed = playUnsupported.await(failId, TransferStates.FAILED)
+        assertTrue(failed.error!!.contains("Protected offline audio is unavailable"))
+        playUnsupported.cancel(failId)
+        playUnsupported.await(failId, TransferStates.CANCELLED)
+        assertTrue(failId in removed)
+    }
+}

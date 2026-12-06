@@ -1,0 +1,19 @@
+<resources>
+    <string name="player_display_section">Display</string>
+    <string name="player_display_help">Choose which book and chapter times the player shows.</string>
+    <string name="player_resume_section">When you resume</string>
+    <string name="player_timer_section">Sleep timer defaults</string>
+    <string name="player_timer_help">Used for manual and automatic timers. Start or stop a timer from Sleep in the player.</string>
+    <string name="player_timer_minutes">Default duration · %1$d minutes</string>
+    <string name="player_fade_duration">Fade out · %1$s</string>
+    <string name="player_snooze_title">Shake or turn to snooze</string>
+    <string name="player_snooze_help">Near the end, or within 2 minutes after the timer stops, shake or turn the phone over to keep listening.</string>
+    <string name="player_automatic_section">Automatic timer</string>
+    <string name="player_automatic_title">Start at night</string>
+    <string name="player_automatic_help">Start a sleep timer when you listen during nighttime hours.</string>
+    <string name="player_night_hours">Nighttime · %1$d:00–06:00</string>
+    <string name="player_sleep_sound_section">Sleep mode sound</string>
+    <string name="player_sleep_sound_help">Applies while a timer runs with Sleep mode enabled. Enable it from Sleep in the player. Your normal playback speed stays saved.</string>
+    <string name="player_sleep_speed">Speed · %1$.2f×</string>
+    <string name="player_sleep_pitch">Pitch · %1$.2f×</string>
+</resources>

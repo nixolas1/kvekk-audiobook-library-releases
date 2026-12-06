@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="worldcat_library_lookup">Find in a library</string>
+    <string name="worldcat_library_lookup_note">Search WorldCat · opens website</string>
+</resources>

@@ -1,0 +1,22 @@
+<resources>
+    <string name="frog_game_title">Frog hop</string>
+    <string name="frog_game_version_action">Play Frog hop</string>
+    <string name="frog_game_instruction">Tap to hop. Hold to jump higher.</string>
+    <string name="frog_game_motion_note">This optional game involves moving scenery.</string>
+    <string name="frog_game_score">%1$d points</string>
+    <string name="frog_game_play">Play</string>
+    <string name="frog_game_pause">Pause</string>
+    <string name="frog_game_resume">Resume</string>
+    <string name="frog_game_restart">Restart</string>
+    <string name="frog_game_close">Close</string>
+    <string name="frog_game_jump">Jump</string>
+    <string name="frog_game_high_jump">Jump higher</string>
+    <string name="frog_game_paused">Tap to resume</string>
+    <string name="frog_game_ended">Try again</string>
+    <string name="frog_run_welcome">Run welcome setup</string>
+    <string name="frog_game_arena">Woodland hopping game</string>
+    <string name="frog_game_retry">Tap anywhere to hop again</string>
+    <string name="frog_game_point">1 point</string>
+    <string name="frog_game_invitation">Tap to hop</string>
+    <string name="frog_game_hold_hint">Hold to jump higher</string>
+</resources>

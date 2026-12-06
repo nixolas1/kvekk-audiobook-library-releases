@@ -1,0 +1,11 @@
+{
+  "process_id": 12402,
+  "phase": "fresh-process-restore",
+  "decoded_rate_hz": 44100,
+  "decoded_channels": 2,
+  "license_duration_seconds": 9223372036854775807,
+  "playback_duration_seconds": 86169,
+  "offline_restore_network_callbacks": 0,
+  "complete": false,
+  "failure_type": "MediaDrmStateException"
+}

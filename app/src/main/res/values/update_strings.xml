@@ -1,0 +1,14 @@
+<resources>
+    <string name="update_heading">App updates</string>
+    <string name="update_explanation">Updates come from GitHub. Android asks before installing.</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_available">Version %1$s is available.</string>
+    <string name="update_current">No newer public version is available.</string>
+    <string name="update_none_published">No public Android update information is available yet.</string>
+    <string name="update_network_error">Could not connect to GitHub. Check your connection and try again.</string>
+    <string name="update_rate_limited">GitHub is limiting update checks. Try again later.</string>
+    <string name="update_invalid">The release information could not be verified. Try again later.</string>
+    <string name="update_service_error">GitHub could not provide release information. Try again later.</string>
+    <string name="update_download">Download update</string>
+</resources>

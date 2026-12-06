@@ -1,0 +1,125 @@
+{
+  "id": "audiobookbay",
+  "name": "AudiobookBay",
+  "description": "audiobookbay.lu torrent index. Search is public; sign-in is optional. Torrents are fetched by the app's torrent engine.",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "execution": "declarative-html",
+  "capabilities": ["catalog.search", "acquisition.resolve", "account.sign-in"],
+  "domains": ["audiobookbay.lu", "www.audiobookbay.lu"],
+  "baseUrl": "https://audiobookbay.lu/",
+  "coverPolicy": "any-https",
+  "bookPath": { "prefix": "/abss/", "suffix": "/", "maxSegment": 300 },
+  "search": {
+    "url": "https://audiobookbay.lu/?s={query}",
+    "lowercaseQuery": true,
+    "queryEncoding": "plus",
+    "recognize": "h1.archiveTitle",
+    "loginRequired": "form input[type=password]",
+    "item": "div.post",
+    "maxResults": 50,
+    "fields": {
+      "id": { "selector": "div.postTitle h2 a[href]", "attr": "href" },
+      "title": {
+        "selector": "div.postTitle h2 a",
+        "transforms": [{ "type": "splitLast", "separator": " - ", "part": "before" }]
+      },
+      "author": {
+        "selector": "div.postTitle h2 a",
+        "transforms": [{ "type": "splitLast", "separator": " - ", "part": "after" }]
+      },
+      "cover": { "selector": "p.center img[src]", "attr": "src" },
+      "tags": {
+        "parts": [
+          {
+            "selector": "div.postInfo",
+            "text": "raw",
+            "transforms": [
+              { "type": "between", "start": "Category:", "end": "Language:" },
+              { "type": "split", "separators": [" ", "\n"] }
+            ]
+          },
+          {
+            "selector": "div.postInfo",
+            "text": "raw",
+            "transforms": [
+              { "type": "between", "start": "Keywords:" },
+              { "type": "split", "separators": [" ", "\n"] }
+            ]
+          }
+        ]
+      },
+      "description": {
+        "join": " · ",
+        "parts": [
+          {
+            "selector": "div.postInfo",
+            "text": "raw",
+            "transforms": [
+              { "type": "between", "start": "Language:", "end": "Keywords:" },
+              { "type": "trim" },
+              { "type": "prefix", "text": "Language: " }
+            ]
+          },
+          { "selector": "p[style*=text-align:center]", "pick": "last" }
+        ]
+      },
+      "sizeBytes": {
+        "selector": "p[style*=text-align:center]",
+        "pick": "last",
+        "transforms": [
+          { "type": "between", "start": "File Size:" },
+          { "type": "sizeToBytes" }
+        ]
+      }
+    }
+  },
+  "detail": {
+    "recognize": "div.postTitle h1",
+    "title": "div.postTitle h1",
+    "loginRequired": "form input[type=password]",
+    "magnet": "a[href^=magnet:]",
+    "table": { "rows": "table tr", "label": "td:nth-child(1)", "value": "td:nth-child(2)" },
+    "infoHashLabels": ["info hash"],
+    "trackerLabels": ["tracker", "announce url"],
+    "trackerSchemes": ["http", "https", "udp"],
+    "maxTrackers": 12
+  },
+  "authentication": {
+    "type": "html-form",
+    "cookieHosts": ["audiobookbay.lu"],
+    "loginUrl": "https://audiobookbay.lu/member/login.php",
+    "form": {
+      "selector": "form:has(input[type=password][name])",
+      "username": "input[type=text][name], input[type=email][name], input[name]:not([type])",
+      "password": "input[type=password][name]",
+      "hidden": "input[type=hidden][name]",
+      "imageSubmit": "input[type=image][name]"
+    },
+    "challenge": {
+      "markers": ["g-recaptcha", "h-captcha", "cf-turnstile", "captcha"],
+      "noticeSelector": ".warning, .error, #content h2, #content h3, #content p",
+      "noticeWords": ["captcha", "are you human", "are you a human", "verify you are", "security check"]
+    },
+    "verify": {
+      "url": "https://audiobookbay.lu/member/users/",
+      "loginHints": ["/member/login", "takelogin", "/login.php"],
+      "loginForms": [
+        "form[action*='/member/login']:has(input[type=password])",
+        "form[action*='takelogin']:has(input[type=password])",
+        "form:has(input[type=password]):has(input[name=username], input[name=user], input[name=login], input[name=email])"
+      ],
+      "authenticated": [
+        { "selector": "a[href*='logout'], a[href*='signout'], a[href*='sign-out'], a[href*='logoff'], a:containsOwn(log out), a:containsOwn(sign out)" },
+        {
+          "all": [
+            { "selector": "a[href*='/member/users'], a[href*='/member/account'], a[href*='/member/usercp'], a[href*='/member/profile'], a[href*='/member/mytorrents'], a[href*='/member/messages'], a[href*='/member/inbox'], a[href*='/member/bookmarks'], a[href*='/member/invite'], a[href*='/member/settings']" },
+            { "textAny": ["ratio", "uploaded", "downloaded", "seeding", "leeching", "bonus", "invites", "inbox", "my torrents", "edit profile"], "minMatches": 2 }
+          ]
+        }
+      ]
+    },
+    "logout": { "linkSelector": "a[href*='logout'], a[href*='signout'], a[href*='sign-out'], a[href*='logoff']" },
+    "recheckSeconds": 300
+  }
+}

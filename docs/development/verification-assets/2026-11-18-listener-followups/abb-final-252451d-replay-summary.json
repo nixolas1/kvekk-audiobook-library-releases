@@ -1,0 +1,256 @@
+{
+  "sourceCommit": "252451d98c66558f3bec3c841e9f13bc278e0039",
+  "freshCapturedRows": 24,
+  "freshCapturedPairs": 219,
+  "freshRowsWithMatch": 18,
+  "offlineFinalRowsWithMatch": 21,
+  "offlineFinalPairs": 219,
+  "queryStringsChanged": 0,
+  "changes": [
+    {
+      "asin": "B0FXYG2KS5",
+      "volume": "1",
+      "series": "Life Reset",
+      "href": "/abss/lxife-reset-new-era-online-book-1-shemer-kuznits/",
+      "title": "Life Reset: New Era Online, Book 1 ",
+      "author": "Shemer Kuznits",
+      "accepted": true,
+      "manual_same_work": null,
+      "prior_accepted": false
+    },
+    {
+      "asin": "B0FY3PSSBP",
+      "volume": "2",
+      "series": "Life Reset",
+      "href": "/abss/lifeo-reset-evp-environment-vs-player-new-era-online-book-2-shemer-kuznits/",
+      "title": "Life Reset: EvP (Environment vs. Player): New Era Online, Book 2  ",
+      "author": "Shemer Kuznits",
+      "accepted": true,
+      "manual_same_work": null,
+      "prior_accepted": false
+    },
+    {
+      "asin": "B09XY39B53",
+      "volume": "1",
+      "series": "Unbound",
+      "href": "/abss/discsonance-unbound-1-nicoli-gonnella/",
+      "title": "Dissonance, Unbound #1",
+      "author": "Nicoli Gonnella",
+      "accepted": true,
+      "manual_same_work": null,
+      "prior_accepted": false
+    },
+    {
+      "asin": "B09XY39B53",
+      "volume": "1",
+      "series": "Unbound",
+      "href": "/abss/dissosnance-unbound-book-1-nicoli-gonnella/",
+      "title": "Dissonance Unbound, Book 1 ",
+      "author": "Nicoli Gonnella",
+      "accepted": true,
+      "manual_same_work": null,
+      "prior_accepted": false
+    }
+  ],
+  "baseline130Counts": {
+    "true_positive": 11,
+    "false_positive": 0,
+    "false_negative": 0,
+    "true_negative": 113,
+    "unresolved": 6
+  },
+  "perTitle": [
+    {
+      "series": "Dungeon Crawler Carl",
+      "volume": "1",
+      "asin": "B08V8B2CGV",
+      "query": "Dungeon Crawler Carl",
+      "beforeMatches": 0,
+      "afterMatches": 0
+    },
+    {
+      "series": "Dungeon Crawler Carl",
+      "volume": "2",
+      "asin": "B0934GTSGT",
+      "query": "Carl's Doomsday Scenario",
+      "beforeMatches": 1,
+      "afterMatches": 1
+    },
+    {
+      "series": "Chrysalis",
+      "volume": "1",
+      "asin": "B0B135B28T",
+      "query": "The Antventure Begins",
+      "beforeMatches": 1,
+      "afterMatches": 1
+    },
+    {
+      "series": "Chrysalis",
+      "volume": "2",
+      "asin": "B0BM4XV6Y6",
+      "query": "Upping the Ante",
+      "beforeMatches": 1,
+      "afterMatches": 1
+    },
+    {
+      "series": "He Who Fights with Monsters",
+      "volume": "1",
+      "asin": "1774248182",
+      "query": "He Who Fights with Monsters",
+      "beforeMatches": 1,
+      "afterMatches": 1
+    },
+    {
+      "series": "He Who Fights with Monsters",
+      "volume": "2",
+      "asin": "1774249162",
+      "query": "He Who Fights with Monsters 2",
+      "beforeMatches": 2,
+      "afterMatches": 2
+    },
+    {
+      "series": "Defiance of the Fall",
+      "volume": "1",
+      "asin": "B094JZMCJX",
+      "query": "Defiance of the Fall",
+      "beforeMatches": 1,
+      "afterMatches": 1
+    },
+    {
+      "series": "Defiance of the Fall",
+      "volume": "2",
+      "asin": "B099SH77S4",
+      "query": "Defiance of the Fall 2",
+      "beforeMatches": 1,
+      "afterMatches": 1
+    },
+    {
+      "series": "The Primal Hunter",
+      "volume": "1",
+      "asin": "B09MWP4277",
+      "query": "The Primal Hunter",
+      "beforeMatches": 0,
+      "afterMatches": 0
+    },
+    {
+      "series": "The Primal Hunter",
+      "volume": "2",
+      "asin": "B09V5RZFDG",
+      "query": "The Primal Hunter 2",
+      "beforeMatches": 1,
+      "afterMatches": 1
+    },
+    {
+      "series": "Azarinth Healer",
+      "volume": "1",
+      "asin": "B0BLZNZ47B",
+      "query": "Azarinth Healer 1",
+      "beforeMatches": 1,
+      "afterMatches": 1
+    },
+    {
+      "series": "Azarinth Healer",
+      "volume": "2",
+      "asin": "B0C2QQNGWT",
+      "query": "Azarinth Healer 2",
+      "beforeMatches": 1,
+      "afterMatches": 1
+    },
+    {
+      "series": "The Ripple System",
+      "volume": "1",
+      "asin": "B08V4MTZTP",
+      "query": "Shadeslinger",
+      "beforeMatches": 1,
+      "afterMatches": 1
+    },
+    {
+      "series": "The Ripple System",
+      "volume": "2",
+      "asin": "B09GW6QH6B",
+      "query": "Black Sand Baron",
+      "beforeMatches": 1,
+      "afterMatches": 1
+    },
+    {
+      "series": "Life Reset",
+      "volume": "1",
+      "asin": "B0FXYG2KS5",
+      "query": "Life Reset: New Era Online: Life Reset, Book 1",
+      "beforeMatches": 0,
+      "afterMatches": 1
+    },
+    {
+      "series": "Life Reset",
+      "volume": "2",
+      "asin": "B0FY3PSSBP",
+      "query": "Life Reset: EvP: (Environment vs. Player): New Era Online: Life Reset, Book 2",
+      "beforeMatches": 0,
+      "afterMatches": 1
+    },
+    {
+      "series": "Divine Dungeon",
+      "volume": "1",
+      "asin": "B06XQ78XLP",
+      "query": "Dungeon Born: Divine Dungeon Series, Book 1",
+      "beforeMatches": 1,
+      "afterMatches": 1
+    },
+    {
+      "series": "Divine Dungeon",
+      "volume": "2",
+      "asin": "B0764H7Y83",
+      "query": "Dungeon Madness: Divine Dungeon Series, Book 2",
+      "beforeMatches": 1,
+      "afterMatches": 1
+    },
+    {
+      "series": "The Completionist Chronicles",
+      "volume": "1",
+      "asin": "B07BTHWMFF",
+      "query": "Ritualist",
+      "beforeMatches": 1,
+      "afterMatches": 1
+    },
+    {
+      "series": "The Completionist Chronicles",
+      "volume": "2",
+      "asin": "B07FKYC3LD",
+      "query": "Regicide: The Completionist Chronicles Series, Book 2",
+      "beforeMatches": 1,
+      "afterMatches": 1
+    },
+    {
+      "series": "The Land",
+      "volume": "1",
+      "asin": "B071DNLS1F",
+      "query": "The Land: Founding: A LitRPG Saga",
+      "beforeMatches": 1,
+      "afterMatches": 1
+    },
+    {
+      "series": "The Land",
+      "volume": "2",
+      "asin": "B072VTTP23",
+      "query": "The Land: Forging",
+      "beforeMatches": 1,
+      "afterMatches": 1
+    },
+    {
+      "series": "Unbound",
+      "volume": "1",
+      "asin": "B09XY39B53",
+      "query": "Dissonance",
+      "beforeMatches": 0,
+      "afterMatches": 2
+    },
+    {
+      "series": "Unbound",
+      "volume": "2",
+      "asin": "B0B1N8QZZ4",
+      "query": "Silence",
+      "beforeMatches": 0,
+      "afterMatches": 0
+    }
+  ]
+}

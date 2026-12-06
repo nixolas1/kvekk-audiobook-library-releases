@@ -1,0 +1,1581 @@
+{
+ "schema": 1,
+ "generatedFrom": {
+  "libraries": "release-artifact-libraries.xml",
+  "componentCount": 135
+ },
+ "disclaimer": "Evidence inventory generated from the build's resolved dependencies and cached artifacts. It is not a legal opinion and does not claim complete licence compliance.",
+ "licenses": [
+  {
+   "id": "apache-2.0",
+   "name": "Apache License 2.0",
+   "spdx": "Apache-2.0",
+   "file": "notices/licenses/apache-2.0.txt",
+   "source": "androidx.activity:activity:1.10.1 :: META-INF/androidx/activity/activity/LICENSE.txt",
+   "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+  },
+  {
+   "id": "mit-jsoup",
+   "name": "MIT License (jsoup)",
+   "spdx": "MIT",
+   "file": "notices/licenses/mit-jsoup.txt",
+   "source": "org.jsoup:jsoup:1.21.2 :: META-INF/jsoup/LICENSE",
+   "sha256": "12f89090b34132ac86980044fba5f6d45cfbc02c1eb08e0b53a22b7cb40be446"
+  },
+  {
+   "id": "mit-libtorrent4j",
+   "name": "MIT License (libtorrent4j)",
+   "spdx": "MIT",
+   "file": "notices/licenses/mit-libtorrent4j.txt",
+   "source": "https://raw.githubusercontent.com/aldenml/libtorrent4j/master/LICENSE.md",
+   "sha256": "2e9e1fc1ea3cb3fb2431c5250b653c29e2977545fa7e77ae6f741a0611767f04"
+  },
+  {
+   "id": "bsd-3-smart-exception",
+   "name": "BSD 3-Clause License (smart-exception)",
+   "spdx": "BSD-3-Clause",
+   "file": "notices/licenses/bsd-3-smart-exception.txt",
+   "source": "https://raw.githubusercontent.com/tanersener/smart-exception/master/LICENSE",
+   "sha256": "6f175f503ff4cd705891a490c86bd4282256076cdb293cfb4bc26453188f15ff"
+  },
+  {
+   "id": "gpl-3.0",
+   "name": "GNU General Public License v3.0 (incorporated by LGPL v3)",
+   "spdx": "GPL-3.0-only",
+   "file": "notices/licenses/gpl-3.0.txt",
+   "source": "https://www.gnu.org/licenses/gpl-3.0.txt",
+   "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+  },
+  {
+   "id": "lgpl-3.0",
+   "name": "GNU Lesser General Public License v3.0 (FFmpeg)",
+   "spdx": "LGPL-3.0-or-later",
+   "file": "notices/licenses/lgpl-3.0.txt",
+   "source": "app/libs/ffmpeg-audio-6.0.4.aar :: res/raw/license.txt (preserved parent resource)",
+   "sha256": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118"
+  },
+  {
+   "id": "ffmpeg-distribution",
+   "name": "FFmpeg source distribution and library modification permissions",
+   "spdx": "LGPL-3.0-or-later",
+   "file": "notices/licenses/ffmpeg-distribution.txt",
+   "source": "app/src/main/assets/notices/FFMPEG-DISTRIBUTION.txt",
+   "sha256": "23ac589e194921eae18c7625390a45c9d8bc3e84b34bf6e9e90aa3d103c8a799"
+  },
+  {
+   "id": "ffmpeg-dav1d",
+   "name": "dav1d licence (BSD 2-Clause)",
+   "spdx": "BSD-2-Clause",
+   "file": "notices/licenses/ffmpeg-dav1d.txt",
+   "source": "app/libs/ffmpeg-audio-6.0.4.aar :: res/raw/license_dav1d.txt (preserved parent resource)",
+   "sha256": "b327887de263238deaa80c34cdd2ff3e0ba1d35db585ce14a37ce3e74ee389e9"
+  },
+  {
+   "id": "ffmpeg-libaom",
+   "name": "libaom licence (BSD 2-Clause + AOM patent licence)",
+   "spdx": "BSD-2-Clause",
+   "file": "notices/licenses/ffmpeg-libaom.txt",
+   "source": "app/libs/ffmpeg-audio-6.0.4.aar :: res/raw/license_libaom.txt (preserved parent resource)",
+   "sha256": "60f3f7e003a4a7736aad7c008380fbfbcd3bf19544c589efebba824a2b9e145b"
+  },
+  {
+   "id": "ffmpeg-libogg",
+   "name": "libogg licence (BSD-style)",
+   "spdx": "BSD-3-Clause",
+   "file": "notices/licenses/ffmpeg-libogg.txt",
+   "source": "app/libs/ffmpeg-audio-6.0.4.aar :: res/raw/license_libogg.txt (preserved parent resource)",
+   "sha256": "d2ab5758336489da61c12cc5bb757da5339c4ae9001f9bb0562b4370249af814"
+  },
+  {
+   "id": "ffmpeg-libvorbis",
+   "name": "libvorbis licence (BSD-style)",
+   "spdx": "BSD-3-Clause",
+   "file": "notices/licenses/ffmpeg-libvorbis.txt",
+   "source": "app/libs/ffmpeg-audio-6.0.4.aar :: res/raw/license_libvorbis.txt (preserved parent resource)",
+   "sha256": "ec1815db59fcd302846df949d7424876cb2e2dc5ed1606c5fb0b36787b1cf43a"
+  },
+  {
+   "id": "ffmpeg-libvpx",
+   "name": "libvpx licence (BSD-style)",
+   "spdx": "BSD-3-Clause",
+   "file": "notices/licenses/ffmpeg-libvpx.txt",
+   "source": "app/libs/ffmpeg-audio-6.0.4.aar :: res/raw/license_libvpx.txt (preserved parent resource)",
+   "sha256": "aa56ba9024f01edde9bfa5f5364644e6dd305874c3da8b73b92eb8af05539861"
+  },
+  {
+   "id": "ffmpeg-opus",
+   "name": "Opus licence (BSD-style)",
+   "spdx": "BSD-3-Clause",
+   "file": "notices/licenses/ffmpeg-opus.txt",
+   "source": "app/libs/ffmpeg-audio-6.0.4.aar :: res/raw/license_opus.txt (preserved parent resource)",
+   "sha256": "8338ce8d922bb4416ce3dd1e5680173332435e3f0755007ac7801ccd674fe682"
+  },
+  {
+   "id": "ffmpeg-speex",
+   "name": "Speex licence (BSD-style)",
+   "spdx": "BSD-3-Clause",
+   "file": "notices/licenses/ffmpeg-speex.txt",
+   "source": "app/libs/ffmpeg-audio-6.0.4.aar :: res/raw/license_speex.txt (preserved parent resource)",
+   "sha256": "2654a4264b2bfe298dedc508748d140111840c315cc8eb646a3a68c13fa75b01"
+  },
+  {
+   "id": "ffmpeg-cpu-features",
+   "name": "cpu-features licence (Apache 2.0)",
+   "spdx": "Apache-2.0",
+   "file": "notices/licenses/ffmpeg-cpu-features.txt",
+   "source": "app/libs/ffmpeg-audio-6.0.4.aar :: res/raw/license_cpu_features.txt (preserved parent resource)",
+   "sha256": "af272c1b4dd08dd61d43e001d3134119d03ca7a2b057a64f7355fdf27fbea3dd"
+  },
+  {
+   "id": "libtorrent-bundled",
+   "name": "libtorrent licence file (BSD-3-Clause; also lists zlib, Boost and ed25519 terms)",
+   "spdx": "BSD-3-Clause AND Zlib AND BSL-1.0",
+   "file": "notices/licenses/libtorrent-bundled.txt",
+   "source": "https://raw.githubusercontent.com/arvidn/libtorrent/RC_2_0/LICENSE",
+   "sha256": "fb9511990f5349d8a54271b3bd9513162ec6f6591151c0a246980628094a2dcf"
+  },
+  {
+   "id": "llvm-apache-exception",
+   "name": "LLVM Project licence (Apache 2.0 with LLVM Exceptions)",
+   "spdx": "Apache-2.0 WITH LLVM-exception",
+   "file": "notices/licenses/llvm-apache-exception.txt",
+   "source": "https://llvm.org/LICENSE.txt",
+   "sha256": "3340babe8ac7bc6ae294d93aa01c310a250d43d5b760e5c12954882d4e5c83c7"
+  },
+  {
+   "id": "okhttp-publicsuffix",
+   "name": "OkHttp public suffix data notice",
+   "spdx": "MPL-2.0",
+   "file": "notices/licenses/okhttp-publicsuffix.txt",
+   "source": "com.squareup.okhttp3:okhttp:4.12.0 :: okhttp3/internal/publicsuffix/NOTICE",
+   "sha256": "8a9c58fbded5ea3474315e4a9824ca8b1486098a1a03e897e0b19419d5e1876a"
+  },
+  {
+   "id": "mit-loot-table",
+   "name": "MIT License (Loot Table, series picks)",
+   "spdx": "MIT",
+   "file": "series-picks/LICENSE.txt",
+   "source": "app/src/main/assets/series-picks/LICENSE.txt (existing, preserved)",
+   "sha256": null
+  }
+ ],
+ "components": [
+  {
+   "id": "::",
+   "name": ":",
+   "version": "",
+   "licenses": [],
+   "evidence": "unknown",
+   "url": null
+  },
+  {
+   "id": "androidx.activity:activity:1.10.1",
+   "name": "androidx.activity:activity",
+   "version": "1.10.1",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.activity:activity-compose:1.10.1",
+   "name": "androidx.activity:activity-compose",
+   "version": "1.10.1",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.activity:activity-ktx:1.10.1",
+   "name": "androidx.activity:activity-ktx",
+   "version": "1.10.1",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.annotation:annotation-experimental:1.4.1",
+   "name": "androidx.annotation:annotation-experimental",
+   "version": "1.4.1",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.annotation:annotation-jvm:1.9.1",
+   "name": "androidx.annotation:annotation-jvm",
+   "version": "1.9.1",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.appcompat:appcompat:1.6.1",
+   "name": "androidx.appcompat:appcompat",
+   "version": "1.6.1",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.appcompat:appcompat-resources:1.6.1",
+   "name": "androidx.appcompat:appcompat-resources",
+   "version": "1.6.1",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.arch.core:core-common:2.2.0",
+   "name": "androidx.arch.core:core-common",
+   "version": "2.2.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.arch.core:core-runtime:2.2.0",
+   "name": "androidx.arch.core:core-runtime",
+   "version": "2.2.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.autofill:autofill:1.0.0",
+   "name": "androidx.autofill:autofill",
+   "version": "1.0.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.collection:collection-jvm:1.5.0",
+   "name": "androidx.collection:collection-jvm",
+   "version": "1.5.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.collection:collection-ktx:1.5.0",
+   "name": "androidx.collection:collection-ktx",
+   "version": "1.5.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.compose.animation:animation-android:1.9.0",
+   "name": "androidx.compose.animation:animation-android",
+   "version": "1.9.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.compose.animation:animation-core-android:1.9.0",
+   "name": "androidx.compose.animation:animation-core-android",
+   "version": "1.9.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.compose.foundation:foundation-android:1.9.0",
+   "name": "androidx.compose.foundation:foundation-android",
+   "version": "1.9.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.compose.foundation:foundation-layout-android:1.9.0",
+   "name": "androidx.compose.foundation:foundation-layout-android",
+   "version": "1.9.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.compose.material:material-icons-core-android:1.7.8",
+   "name": "androidx.compose.material:material-icons-core-android",
+   "version": "1.7.8",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.compose.material:material-icons-extended-android:1.7.8",
+   "name": "androidx.compose.material:material-icons-extended-android",
+   "version": "1.7.8",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.compose.material:material-ripple-android:1.9.0",
+   "name": "androidx.compose.material:material-ripple-android",
+   "version": "1.9.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.compose.material3:material3-android:1.3.2",
+   "name": "androidx.compose.material3:material3-android",
+   "version": "1.3.2",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.compose.runtime:runtime-android:1.9.0",
+   "name": "androidx.compose.runtime:runtime-android",
+   "version": "1.9.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.compose.runtime:runtime-annotation-android:1.9.0",
+   "name": "androidx.compose.runtime:runtime-annotation-android",
+   "version": "1.9.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.compose.runtime:runtime-saveable-android:1.9.0",
+   "name": "androidx.compose.runtime:runtime-saveable-android",
+   "version": "1.9.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.compose.ui:ui-android:1.9.0",
+   "name": "androidx.compose.ui:ui-android",
+   "version": "1.9.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.compose.ui:ui-geometry-android:1.9.0",
+   "name": "androidx.compose.ui:ui-geometry-android",
+   "version": "1.9.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.compose.ui:ui-graphics-android:1.9.0",
+   "name": "androidx.compose.ui:ui-graphics-android",
+   "version": "1.9.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.compose.ui:ui-text-android:1.9.0",
+   "name": "androidx.compose.ui:ui-text-android",
+   "version": "1.9.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.compose.ui:ui-tooling-preview-android:1.9.0",
+   "name": "androidx.compose.ui:ui-tooling-preview-android",
+   "version": "1.9.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.compose.ui:ui-unit-android:1.9.0",
+   "name": "androidx.compose.ui:ui-unit-android",
+   "version": "1.9.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.compose.ui:ui-util-android:1.9.0",
+   "name": "androidx.compose.ui:ui-util-android",
+   "version": "1.9.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.concurrent:concurrent-futures:1.1.0",
+   "name": "androidx.concurrent:concurrent-futures",
+   "version": "1.1.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.core:core:1.17.0",
+   "name": "androidx.core:core",
+   "version": "1.17.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.core:core-ktx:1.17.0",
+   "name": "androidx.core:core-ktx",
+   "version": "1.17.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.core:core-viewtree:1.0.0",
+   "name": "androidx.core:core-viewtree",
+   "version": "1.0.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.cursoradapter:cursoradapter:1.0.0",
+   "name": "androidx.cursoradapter:cursoradapter",
+   "version": "1.0.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.customview:customview:1.0.0",
+   "name": "androidx.customview:customview",
+   "version": "1.0.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.customview:customview-poolingcontainer:1.0.0",
+   "name": "androidx.customview:customview-poolingcontainer",
+   "version": "1.0.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.documentfile:documentfile:1.1.0",
+   "name": "androidx.documentfile:documentfile",
+   "version": "1.1.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.drawerlayout:drawerlayout:1.0.0",
+   "name": "androidx.drawerlayout:drawerlayout",
+   "version": "1.0.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.emoji2:emoji2:1.4.0",
+   "name": "androidx.emoji2:emoji2",
+   "version": "1.4.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.emoji2:emoji2-views-helper:1.4.0",
+   "name": "androidx.emoji2:emoji2-views-helper",
+   "version": "1.4.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.exifinterface:exifinterface:1.3.7",
+   "name": "androidx.exifinterface:exifinterface",
+   "version": "1.3.7",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.fragment:fragment:1.3.6",
+   "name": "androidx.fragment:fragment",
+   "version": "1.3.6",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.graphics:graphics-path:1.0.1",
+   "name": "androidx.graphics:graphics-path",
+   "version": "1.0.1",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.interpolator:interpolator:1.0.0",
+   "name": "androidx.interpolator:interpolator",
+   "version": "1.0.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.legacy:legacy-support-core-utils:1.0.0",
+   "name": "androidx.legacy:legacy-support-core-utils",
+   "version": "1.0.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.lifecycle:lifecycle-common-java8:2.9.2",
+   "name": "androidx.lifecycle:lifecycle-common-java8",
+   "version": "2.9.2",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.lifecycle:lifecycle-common-jvm:2.9.2",
+   "name": "androidx.lifecycle:lifecycle-common-jvm",
+   "version": "2.9.2",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.lifecycle:lifecycle-livedata:2.9.2",
+   "name": "androidx.lifecycle:lifecycle-livedata",
+   "version": "2.9.2",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.lifecycle:lifecycle-livedata-core:2.9.2",
+   "name": "androidx.lifecycle:lifecycle-livedata-core",
+   "version": "2.9.2",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.lifecycle:lifecycle-livedata-core-ktx:2.9.2",
+   "name": "androidx.lifecycle:lifecycle-livedata-core-ktx",
+   "version": "2.9.2",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.lifecycle:lifecycle-process:2.9.2",
+   "name": "androidx.lifecycle:lifecycle-process",
+   "version": "2.9.2",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.lifecycle:lifecycle-runtime-android:2.9.2",
+   "name": "androidx.lifecycle:lifecycle-runtime-android",
+   "version": "2.9.2",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.lifecycle:lifecycle-runtime-compose-android:2.9.2",
+   "name": "androidx.lifecycle:lifecycle-runtime-compose-android",
+   "version": "2.9.2",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.lifecycle:lifecycle-runtime-ktx-android:2.9.2",
+   "name": "androidx.lifecycle:lifecycle-runtime-ktx-android",
+   "version": "2.9.2",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.lifecycle:lifecycle-viewmodel:2.9.2",
+   "name": "androidx.lifecycle:lifecycle-viewmodel",
+   "version": "2.9.2",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.lifecycle:lifecycle-viewmodel-android:2.9.2",
+   "name": "androidx.lifecycle:lifecycle-viewmodel-android",
+   "version": "2.9.2",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.lifecycle:lifecycle-viewmodel-compose-android:2.9.2",
+   "name": "androidx.lifecycle:lifecycle-viewmodel-compose-android",
+   "version": "2.9.2",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.2",
+   "name": "androidx.lifecycle:lifecycle-viewmodel-ktx",
+   "version": "2.9.2",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.lifecycle:lifecycle-viewmodel-savedstate-android:2.9.2",
+   "name": "androidx.lifecycle:lifecycle-viewmodel-savedstate-android",
+   "version": "2.9.2",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.loader:loader:1.0.0",
+   "name": "androidx.loader:loader",
+   "version": "1.0.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.localbroadcastmanager:localbroadcastmanager:1.0.0",
+   "name": "androidx.localbroadcastmanager:localbroadcastmanager",
+   "version": "1.0.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.media:media:1.7.0",
+   "name": "androidx.media:media",
+   "version": "1.7.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.media3:media3-cast:1.8.0",
+   "name": "androidx.media3:media3-cast",
+   "version": "1.8.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.media3:media3-common:1.8.0",
+   "name": "androidx.media3:media3-common",
+   "version": "1.8.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.media3:media3-container:1.8.0",
+   "name": "androidx.media3:media3-container",
+   "version": "1.8.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.media3:media3-database:1.8.0",
+   "name": "androidx.media3:media3-database",
+   "version": "1.8.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.media3:media3-datasource:1.8.0",
+   "name": "androidx.media3:media3-datasource",
+   "version": "1.8.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.media3:media3-decoder:1.8.0",
+   "name": "androidx.media3:media3-decoder",
+   "version": "1.8.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.media3:media3-exoplayer:1.8.0",
+   "name": "androidx.media3:media3-exoplayer",
+   "version": "1.8.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.media3:media3-exoplayer-dash:1.8.0",
+   "name": "androidx.media3:media3-exoplayer-dash",
+   "version": "1.8.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.media3:media3-exoplayer-hls:1.8.0",
+   "name": "androidx.media3:media3-exoplayer-hls",
+   "version": "1.8.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.media3:media3-extractor:1.8.0",
+   "name": "androidx.media3:media3-extractor",
+   "version": "1.8.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.media3:media3-session:1.8.0",
+   "name": "androidx.media3:media3-session",
+   "version": "1.8.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.mediarouter:mediarouter:1.8.1",
+   "name": "androidx.mediarouter:mediarouter",
+   "version": "1.8.1",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.palette:palette:1.0.0",
+   "name": "androidx.palette:palette",
+   "version": "1.0.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.print:print:1.0.0",
+   "name": "androidx.print:print",
+   "version": "1.0.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.profileinstaller:profileinstaller:1.4.0",
+   "name": "androidx.profileinstaller:profileinstaller",
+   "version": "1.4.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.recyclerview:recyclerview:1.1.0",
+   "name": "androidx.recyclerview:recyclerview",
+   "version": "1.1.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.resourceinspection:resourceinspection-annotation:1.0.1",
+   "name": "androidx.resourceinspection:resourceinspection-annotation",
+   "version": "1.0.1",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.room:room-common-jvm:2.7.2",
+   "name": "androidx.room:room-common-jvm",
+   "version": "2.7.2",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.room:room-ktx:2.7.2",
+   "name": "androidx.room:room-ktx",
+   "version": "2.7.2",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.room:room-runtime-android:2.7.2",
+   "name": "androidx.room:room-runtime-android",
+   "version": "2.7.2",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.savedstate:savedstate-android:1.3.1",
+   "name": "androidx.savedstate:savedstate-android",
+   "version": "1.3.1",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.savedstate:savedstate-compose-android:1.3.1",
+   "name": "androidx.savedstate:savedstate-compose-android",
+   "version": "1.3.1",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.savedstate:savedstate-ktx:1.3.1",
+   "name": "androidx.savedstate:savedstate-ktx",
+   "version": "1.3.1",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.sqlite:sqlite-android:2.5.1",
+   "name": "androidx.sqlite:sqlite-android",
+   "version": "2.5.1",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.sqlite:sqlite-framework-android:2.5.1",
+   "name": "androidx.sqlite:sqlite-framework-android",
+   "version": "2.5.1",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.startup:startup-runtime:1.1.1",
+   "name": "androidx.startup:startup-runtime",
+   "version": "1.1.1",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.tracing:tracing:1.2.0",
+   "name": "androidx.tracing:tracing",
+   "version": "1.2.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.vectordrawable:vectordrawable:1.1.0",
+   "name": "androidx.vectordrawable:vectordrawable",
+   "version": "1.1.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.vectordrawable:vectordrawable-animated:1.1.0",
+   "name": "androidx.vectordrawable:vectordrawable-animated",
+   "version": "1.1.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.versionedparcelable:versionedparcelable:1.1.1",
+   "name": "androidx.versionedparcelable:versionedparcelable",
+   "version": "1.1.1",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.viewpager:viewpager:1.0.0",
+   "name": "androidx.viewpager:viewpager",
+   "version": "1.0.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "androidx.webkit:webkit:1.14.0",
+   "name": "androidx.webkit:webkit",
+   "version": "1.14.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://developer.android.com/jetpack/androidx"
+  },
+  {
+   "id": "com.arthenica:smart-exception-common:0.2.1",
+   "name": "com.arthenica:smart-exception-common",
+   "version": "0.2.1",
+   "licenses": [],
+   "evidence": "unknown",
+   "url": "https://github.com/tanersener/smart-exception"
+  },
+  {
+   "id": "com.arthenica:smart-exception-java:0.2.1",
+   "name": "com.arthenica:smart-exception-java",
+   "version": "0.2.1",
+   "licenses": [],
+   "evidence": "unknown",
+   "url": "https://github.com/tanersener/smart-exception"
+  },
+  {
+   "id": "com.google.accompanist:accompanist-drawablepainter:0.32.0",
+   "name": "com.google.accompanist:accompanist-drawablepainter",
+   "version": "0.32.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": null
+  },
+  {
+   "id": "com.google.android.datatransport:transport-api:3.0.0",
+   "name": "com.google.android.datatransport:transport-api",
+   "version": "3.0.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": null
+  },
+  {
+   "id": "com.google.android.datatransport:transport-backend-cct:3.1.3",
+   "name": "com.google.android.datatransport:transport-backend-cct",
+   "version": "3.1.3",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": null
+  },
+  {
+   "id": "com.google.android.datatransport:transport-runtime:3.1.3",
+   "name": "com.google.android.datatransport:transport-runtime",
+   "version": "3.1.3",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": null
+  },
+  {
+   "id": "com.google.android.gms:play-services-base:18.5.0",
+   "name": "com.google.android.gms:play-services-base",
+   "version": "18.5.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": null
+  },
+  {
+   "id": "com.google.android.gms:play-services-basement:18.4.0",
+   "name": "com.google.android.gms:play-services-basement",
+   "version": "18.4.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": null
+  },
+  {
+   "id": "com.google.android.gms:play-services-cast:21.5.0",
+   "name": "com.google.android.gms:play-services-cast",
+   "version": "21.5.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": null
+  },
+  {
+   "id": "com.google.android.gms:play-services-cast-framework:21.5.0",
+   "name": "com.google.android.gms:play-services-cast-framework",
+   "version": "21.5.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": null
+  },
+  {
+   "id": "com.google.android.gms:play-services-flags:18.1.0",
+   "name": "com.google.android.gms:play-services-flags",
+   "version": "18.1.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": null
+  },
+  {
+   "id": "com.google.android.gms:play-services-tasks:18.2.0",
+   "name": "com.google.android.gms:play-services-tasks",
+   "version": "18.2.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": null
+  },
+  {
+   "id": "com.google.firebase:firebase-encoders:17.0.0",
+   "name": "com.google.firebase:firebase-encoders",
+   "version": "17.0.0",
+   "licenses": [],
+   "evidence": "unknown",
+   "url": null
+  },
+  {
+   "id": "com.google.firebase:firebase-encoders-json:18.0.0",
+   "name": "com.google.firebase:firebase-encoders-json",
+   "version": "18.0.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": null
+  },
+  {
+   "id": "com.google.firebase:firebase-encoders-proto:16.0.0",
+   "name": "com.google.firebase:firebase-encoders-proto",
+   "version": "16.0.0",
+   "licenses": [],
+   "evidence": "unknown",
+   "url": null
+  },
+  {
+   "id": "com.google.guava:failureaccess:1.0.2",
+   "name": "com.google.guava:failureaccess",
+   "version": "1.0.2",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://github.com/google/guava"
+  },
+  {
+   "id": "com.google.guava:guava:33.3.1-android",
+   "name": "com.google.guava:guava",
+   "version": "33.3.1-android",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://github.com/google/guava"
+  },
+  {
+   "id": "com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava",
+   "name": "com.google.guava:listenablefuture",
+   "version": "9999.0-empty-to-avoid-conflict-with-guava",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://github.com/google/guava"
+  },
+  {
+   "id": "com.squareup.okhttp3:okhttp:4.12.0",
+   "name": "com.squareup.okhttp3:okhttp",
+   "version": "4.12.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://square.github.io/okhttp/"
+  },
+  {
+   "id": "com.squareup.okio:okio-jvm:3.9.0",
+   "name": "com.squareup.okio:okio-jvm",
+   "version": "3.9.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://square.github.io/okhttp/"
+  },
+  {
+   "id": "io.coil-kt:coil:2.7.0",
+   "name": "io.coil-kt:coil",
+   "version": "2.7.0",
+   "licenses": [],
+   "evidence": "unknown",
+   "url": "https://coil-kt.github.io/coil/"
+  },
+  {
+   "id": "io.coil-kt:coil-base:2.7.0",
+   "name": "io.coil-kt:coil-base",
+   "version": "2.7.0",
+   "licenses": [],
+   "evidence": "unknown",
+   "url": "https://coil-kt.github.io/coil/"
+  },
+  {
+   "id": "io.coil-kt:coil-compose:2.7.0",
+   "name": "io.coil-kt:coil-compose",
+   "version": "2.7.0",
+   "licenses": [],
+   "evidence": "unknown",
+   "url": "https://coil-kt.github.io/coil/"
+  },
+  {
+   "id": "io.coil-kt:coil-compose-base:2.7.0",
+   "name": "io.coil-kt:coil-compose-base",
+   "version": "2.7.0",
+   "licenses": [],
+   "evidence": "unknown",
+   "url": "https://coil-kt.github.io/coil/"
+  },
+  {
+   "id": "javax.inject:javax.inject:1",
+   "name": "javax.inject:javax.inject",
+   "version": "1",
+   "licenses": [],
+   "evidence": "unknown",
+   "url": null
+  },
+  {
+   "id": "org.jetbrains:annotations:23.0.0",
+   "name": "org.jetbrains:annotations",
+   "version": "23.0.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://kotlinlang.org"
+  },
+  {
+   "id": "org.jetbrains.kotlin:kotlin-stdlib:2.2.10",
+   "name": "org.jetbrains.kotlin:kotlin-stdlib",
+   "version": "2.2.10",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://kotlinlang.org"
+  },
+  {
+   "id": "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.9.0",
+   "name": "org.jetbrains.kotlin:kotlin-stdlib-jdk7",
+   "version": "1.9.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://kotlinlang.org"
+  },
+  {
+   "id": "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.0",
+   "name": "org.jetbrains.kotlin:kotlin-stdlib-jdk8",
+   "version": "1.9.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://kotlinlang.org"
+  },
+  {
+   "id": "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2",
+   "name": "org.jetbrains.kotlinx:kotlinx-coroutines-android",
+   "version": "1.10.2",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://kotlinlang.org"
+  },
+  {
+   "id": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2",
+   "name": "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm",
+   "version": "1.10.2",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://kotlinlang.org"
+  },
+  {
+   "id": "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.8.1",
+   "name": "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm",
+   "version": "1.8.1",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://kotlinlang.org"
+  },
+  {
+   "id": "org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.8.1",
+   "name": "org.jetbrains.kotlinx:kotlinx-serialization-json-jvm",
+   "version": "1.8.1",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://kotlinlang.org"
+  },
+  {
+   "id": "org.jsoup:jsoup:1.21.2",
+   "name": "org.jsoup:jsoup",
+   "version": "1.21.2",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://jsoup.org"
+  },
+  {
+   "id": "org.jspecify:jspecify:1.0.0",
+   "name": "org.jspecify:jspecify",
+   "version": "1.0.0",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "evidence": "publisher",
+   "url": "https://jspecify.dev"
+  },
+  {
+   "id": "org.libtorrent4j:libtorrent4j:2.1.0-39",
+   "name": "org.libtorrent4j:libtorrent4j",
+   "version": "2.1.0-39",
+   "licenses": [],
+   "evidence": "unknown",
+   "url": "https://github.com/aldenml/libtorrent4j"
+  },
+  {
+   "id": "org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-39",
+   "name": "org.libtorrent4j:libtorrent4j-android-arm64",
+   "version": "2.1.0-39",
+   "licenses": [],
+   "evidence": "unknown",
+   "url": "https://github.com/aldenml/libtorrent4j"
+  },
+  {
+   "id": "org.libtorrent4j:libtorrent4j-android-x86_64:2.1.0-39",
+   "name": "org.libtorrent4j:libtorrent4j-android-x86_64",
+   "version": "2.1.0-39",
+   "licenses": [],
+   "evidence": "unknown",
+   "url": "https://github.com/aldenml/libtorrent4j"
+  },
+  {
+   "id": "kvekk:ffmpeg-audio:6.0.4",
+   "name": "kvekk:ffmpeg-audio",
+   "version": "6.0.4",
+   "licenses": [
+    "lgpl-3.0"
+   ],
+   "evidence": "artifact",
+   "url": "https://github.com/ffmpegkit-maintained/ffmpeg"
+  }
+ ],
+ "native": [
+  {
+   "id": "ffmpeg",
+   "name": "FFmpeg (Kvekk audio native build, original FFmpegKit wrapper)",
+   "via": "kvekk:ffmpeg-audio:6.0.4",
+   "licenses": [
+    "lgpl-3.0",
+    "gpl-3.0",
+    "ffmpeg-distribution"
+   ],
+   "url": "https://github.com/ffmpegkit-maintained/ffmpeg",
+   "evidence": "Custom AAR is SHA-256 locked; libavutil.so reports 'LGPL version 3 or later'; build flags include --enable-version3 and omit --enable-gpl; shipped as replaceable shared .so files."
+  },
+  {
+   "id": "codec-speex",
+   "name": "speex",
+   "via": "kvekk:ffmpeg-audio:6.0.4",
+   "licenses": [
+    "ffmpeg-speex"
+   ],
+   "url": null,
+   "evidence": "Enabled in the FFmpeg build flags (libspeex); license resource retained from parent AAR."
+  },
+  {
+   "id": "codec-cpu-features",
+   "name": "cpu-features",
+   "via": "kvekk:ffmpeg-audio:6.0.4",
+   "licenses": [
+    "ffmpeg-cpu-features"
+   ],
+   "url": null,
+   "evidence": "Retained inside the original FFmpegKit JNI wrapper; source and license supplied with the parent sources."
+  },
+  {
+   "id": "libtorrent",
+   "name": "libtorrent (+ bundled zlib, Boost, ed25519 sources)",
+   "via": "org.libtorrent4j:libtorrent4j:2.1.0-39",
+   "licenses": [
+    "libtorrent-bundled"
+   ],
+   "url": "https://github.com/arvidn/libtorrent",
+   "evidence": "Native library libtorrent4j.so embeds libtorrent; terms taken from libtorrent's upstream LICENSE file, not from a manifest of this exact binary."
+  },
+  {
+   "id": "openssl",
+   "name": "OpenSSL",
+   "via": "org.libtorrent4j:libtorrent4j:2.1.0-39",
+   "licenses": [
+    "apache-2.0"
+   ],
+   "url": "https://www.openssl.org",
+   "evidence": "OpenSSL 3.5.5 (version string found in libtorrent4j.so). OpenSSL 3.x is Apache-2.0; no OpenSSL notice file ships in the artifact."
+  },
+  {
+   "id": "libcxx",
+   "name": "LLVM libc++ runtime (libc++_shared.so)",
+   "via": "kvekk:ffmpeg-audio:6.0.4",
+   "licenses": [
+    "llvm-apache-exception"
+   ],
+   "url": "https://libcxx.llvm.org",
+   "evidence": "Shared library bundled inside the FFmpegKit AAR; version and NDK origin are not documented there."
+  },
+  {
+   "id": "okhttp-publicsuffix",
+   "name": "Public suffix list data inside OkHttp",
+   "via": "com.squareup.okhttp3:okhttp:4.12.0",
+   "licenses": [
+    "okhttp-publicsuffix"
+   ],
+   "url": "https://publicsuffix.org",
+   "evidence": "NOTICE file shipped in the OkHttp JAR."
+  },
+  {
+   "id": "loot-table",
+   "name": "Loot Table scoring concept (series picks)",
+   "via": "project source",
+   "licenses": [
+    "mit-loot-table"
+   ],
+   "url": "https://github.com/Feanaroo/loot-table",
+   "evidence": "Code adapted under MIT (c) 2026 Feanaro; the dataset and artwork are not bundled."
+  }
+ ],
+ "gaps": [
+  "FFmpeg: custom AAR, original parent AAR, build recipe and native library hashes are pinned in scripts/ffmpeg-source-lock.json. The corresponding-source archive accompanies public APK releases. Both ABI libraries were built and checked for wrapper symbol compatibility and ELF alignment; bit-for-bit rebuild reproducibility and modified-APK relinking have not been established.",
+  "FFmpeg dependencies: the audio variant uses the pinned Speex 1.2.1 sources; cpu_features 0.8.0 remains in the unchanged parent FFmpegKit wrapper. Original parent dependency sources and license resources are retained in the source bundle, without claiming all of those codecs are enabled in the custom native libraries.",
+  "libtorrent4j: the publisher gives no manifest of the native build. libtorrent, Boost, zlib and ed25519 terms come from upstream's licence file, and OpenSSL's licence from its version string. Needed: the exact third-party versions and notices for libtorrent4j 2.1.0-39.",
+  "libc++_shared.so: the matched publisher release identifies NDK r27c (27.2.12479018); the LLVM licence text is from llvm.org, not from the artifact. The exact runtime bytes have not been independently matched to an NDK archive.",
+  "Series picks: Loot Table's catalogue data and artwork are not bundled or relicensed; attribution for the preserved MIT code is unchanged.",
+  "60 Maven components have no cached POM or licence file; their Apache-2.0 licence is the publisher's published licence, not read from the artifact: androidx.annotation:annotation-experimental:1.4.1, androidx.appcompat:appcompat:1.6.1, androidx.appcompat:appcompat-resources:1.6.1, androidx.arch.core:core-common:2.2.0, androidx.arch.core:core-runtime:2.2.0, androidx.autofill:autofill:1.0.0, androidx.compose.material:material-icons-core-android:1.7.8, androidx.compose.material:material-icons-extended-android:1.7.8, androidx.compose.material3:material3-android:1.3.2, androidx.concurrent:concurrent-futures:1.1.0, androidx.cursoradapter:cursoradapter:1.0.0, androidx.customview:customview:1.0.0, androidx.customview:customview-poolingcontainer:1.0.0, androidx.drawerlayout:drawerlayout:1.0.0, androidx.emoji2:emoji2:1.4.0, androidx.emoji2:emoji2-views-helper:1.4.0, androidx.exifinterface:exifinterface:1.3.7, androidx.fragment:fragment:1.3.6, androidx.graphics:graphics-path:1.0.1, androidx.interpolator:interpolator:1.0.0, androidx.legacy:legacy-support-core-utils:1.0.0, androidx.loader:loader:1.0.0, androidx.localbroadcastmanager:localbroadcastmanager:1.0.0, androidx.media:media:1.7.0, androidx.media3:media3-cast:1.8.0, androidx.media3:media3-common:1.8.0, androidx.media3:media3-container:1.8.0, androidx.media3:media3-database:1.8.0, androidx.media3:media3-datasource:1.8.0, androidx.media3:media3-decoder:1.8.0, androidx.media3:media3-exoplayer:1.8.0, androidx.media3:media3-exoplayer-dash:1.8.0, androidx.media3:media3-exoplayer-hls:1.8.0, androidx.media3:media3-extractor:1.8.0, androidx.media3:media3-session:1.8.0, androidx.palette:palette:1.0.0, androidx.print:print:1.0.0, androidx.recyclerview:recyclerview:1.1.0, androidx.resourceinspection:resourceinspection-annotation:1.0.1, androidx.startup:startup-runtime:1.1.1, androidx.tracing:tracing:1.2.0, androidx.vectordrawable:vectordrawable:1.1.0, androidx.vectordrawable:vectordrawable-animated:1.1.0, androidx.versionedparcelable:versionedparcelable:1.1.1, androidx.viewpager:viewpager:1.0.0, com.google.accompanist:accompanist-drawablepainter:0.32.0, com.google.guava:failureaccess:1.0.2, com.google.guava:guava:33.3.1-android, com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava, com.squareup.okhttp3:okhttp:4.12.0, com.squareup.okio:okio-jvm:3.9.0, org.jetbrains:annotations:23.0.0, org.jetbrains.kotlin:kotlin-stdlib:2.2.10, org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.9.0, org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.0, org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2, org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2, org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.8.1, org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.8.1, org.jspecify:jspecify:1.0.0",
+  "No licence evidence at all for: ::, com.arthenica:smart-exception-common:0.2.1, com.arthenica:smart-exception-java:0.2.1, com.google.firebase:firebase-encoders:17.0.0, com.google.firebase:firebase-encoders-proto:16.0.0, io.coil-kt:coil:2.7.0, io.coil-kt:coil-base:2.7.0, io.coil-kt:coil-compose:2.7.0, io.coil-kt:coil-compose-base:2.7.0, javax.inject:javax.inject:1, org.libtorrent4j:libtorrent4j:2.1.0-39, org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-39, org.libtorrent4j:libtorrent4j-android-x86_64:2.1.0-39"
+ ]
+}

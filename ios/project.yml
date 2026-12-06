@@ -1,0 +1,181 @@
+name: MyAudiobooks
+options:
+  minimumXcodeGenVersion: 2.43.0
+  deploymentTarget:
+    iOS: '26.0'
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    IPHONEOS_DEPLOYMENT_TARGET: '26.0'
+    TARGETED_DEVICE_FAMILY: '1'
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    MARKETING_VERSION: '0.6.3'
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
+    "CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]": YES
+    "CODE_SIGNING_REQUIRED[sdk=iphonesimulator*]": NO
+    CURRENT_PROJECT_VERSION: '26'
+packages:
+  GoogleCast:
+    path: Packages/GoogleCastBinary
+  SwiftSoup:
+    url: https://github.com/scinfu/SwiftSoup.git
+    exactVersion: 2.14.3
+targets:
+  MyAudiobooks:
+    type: application
+    platform: iOS
+    sources:
+      - path: MyAudiobooks
+        excludes: ["Resources/**/*.svg", "Resources/**/provenance.json"]
+      - path: MyAudiobooksTests/Fixtures/Playback/chapters.m4b
+        buildPhase: resources
+      - path: MyAudiobooksTests/Fixtures/PublicLibrary
+        buildPhase: resources
+        includes:
+          - "*.xml"
+      - path: MyAudiobooksTests/Fixtures/HTMLSources
+        buildPhase: resources
+        includes:
+          - "*.html"
+      - path: ThirdPartyNotices
+        buildPhase: resources
+      - path: ../marketplace/marketplace.json
+        buildPhase: resources
+      - path: ../marketplace/plugins
+        buildPhase: resources
+        includes:
+          - librivox-archive.source.json
+          - openlibrary-metadata.source.json
+          - deichman-libby.source.json
+          - goodreads.source.json
+          - audiobookbay.source.json
+      - path: ../app/src/test/resources/fixtures/plugins
+        buildPhase: resources
+        includes:
+          - archive-librivox-search.json
+          - archive-metadata-pride-and-prejudice.json
+          - openlibrary-search.json
+          - deichman-libby-search.json
+    dependencies:
+      - package: GoogleCast
+        product: GoogleCastDynamic
+      - package: SwiftSoup
+      - framework: ThirdParty/ProtectedAudio/MAFFmpeg.xcframework
+        embed: false
+      - framework: NativeTorrent/Frameworks/NativeTorrent.xcframework
+        embed: false
+    info:
+      path: Generated/MyAudiobooks-Info.plist
+      properties:
+        CFBundleDisplayName: Kvekk
+        UIAppFonts: [Roboto.ttf, NotoSerif.ttf, Fraunces-SemiBold.ttf]
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleURLTypes:
+          - CFBundleURLName: app.mybooks.sources
+            CFBundleURLSchemes: [myaudiobooks]
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations: {}
+        NSLocalNetworkUsageDescription: Kvekk uses your local network to discover Cast devices and stream the downloaded book you choose to them.
+        NSBonjourServices: [_googlecast._tcp, _CC1AD845._googlecast._tcp]
+        UIBackgroundModes: [audio, processing]
+        BGTaskSchedulerPermittedIdentifiers: ["$(PRODUCT_BUNDLE_IDENTIFIER).download.*"]
+        UISupportsDocumentBrowser: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.mybooks.ios
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": Simulator.entitlements
+        TARGETED_DEVICE_FAMILY: '1'
+        GENERATE_INFOPLIST_FILE: NO
+        SWIFT_OBJC_BRIDGING_HEADER: $(SRCROOT)/MyAudiobooks/Downloads/ProtectedAudio/MAProtectedAudioBridge.h
+        FRAMEWORK_SEARCH_PATHS: '$(inherited) $(SRCROOT)/../shared-core/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)'
+        OTHER_LDFLAGS: '$(inherited) -framework SharedCore -lc++ -framework Security -framework CoreFoundation -framework SystemConfiguration'
+    preBuildScripts:
+      - name: Build SharedCore
+        script: |
+          cd "$SRCROOT/.."
+          ./gradlew :shared-core:embedAndSignAppleFrameworkForXcode
+        basedOnDependencyAnalysis: false
+  MyAudiobooksTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: MyAudiobooksTests
+        excludes: ["PlaybackPerformanceTests.swift", "**/*.md", "**/*.py", "**/LICENSE*", "**/SHA256SUMS", "Fixtures/NativeOpus/PROVENANCE.json", "Fixtures/FiniteStreams", "Fixtures/HTMLSources", "Fixtures/Playback", "Fixtures/PublicLibrary"]
+      - path: MyAudiobooksTests/Fixtures/FiniteStreams
+        type: folder
+        buildPhase: resources
+      - path: MyAudiobooksTests/Fixtures/HTMLSources
+        type: folder
+        buildPhase: resources
+      - path: MyAudiobooksTests/Fixtures/Playback
+        type: folder
+        buildPhase: resources
+      - path: MyAudiobooksTests/Fixtures/PublicLibrary
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - target: MyAudiobooks
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: app.mybooks.ios.tests
+  MyAudiobooksPerformanceTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [MyAudiobooksTests/PlaybackPerformanceTests.swift]
+    dependencies:
+      - target: MyAudiobooks
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: app.mybooks.ios.performancetests
+  MyAudiobooksCPUControlUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [MyAudiobooksUITests/BackgroundCPUControlTests.swift]
+    dependencies:
+      - target: MyAudiobooks
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: app.mybooks.ios.cpucontrol
+  MyAudiobooksUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: MyAudiobooksUITests
+        excludes: ["BackgroundCPUControlTests.swift"]
+    dependencies:
+      - target: MyAudiobooks
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: app.mybooks.ios.uitests
+schemes:
+  MyAudiobooks:
+    build:
+      targets:
+        MyAudiobooks: all
+    test:
+      targets: [MyAudiobooksTests, MyAudiobooksUITests]
+  MyAudiobooksPerformance:
+    build:
+      targets:
+        MyAudiobooks: all
+    test:
+      targets: [MyAudiobooksPerformanceTests]
+  MyAudiobooksCPUControl:
+    build:
+      targets:
+        MyAudiobooks: all
+    test:
+      targets: [MyAudiobooksCPUControlUITests]

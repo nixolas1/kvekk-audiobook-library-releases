@@ -1,0 +1,34 @@
+[
+  {
+    "bookId": "254258085",
+    "bookUrl": "/book/show/254258085-study-guide",
+    "title": "Study Guide: Rogue Protocol by Martha Wells (SuperSummary)",
+    "bookTitleBare": "Study Guide: Rogue Protocol by Martha Wells",
+    "avgRating": 0.0,
+    "ratingsCount": 0,
+    "description": {
+      "html": "<b>Analyzing literature can be hard — we make it easy!</b> This in-depth study guide offers summaries &amp; analyses for all 6 chapters of <i>Rogue Protocol</i> by Martha Wells. Get more out of…",
+      "truncated": true
+    },
+    "imageUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1781857472i/254258085._SX50_.jpg",
+    "author": {
+      "name": "SuperSummary"
+    }
+  },
+  {
+    "bookId": "35519101",
+    "bookUrl": "/book/show/35519101-rogue-protocol",
+    "title": "Rogue Protocol (The Murderbot Diaries, #3)",
+    "bookTitleBare": "Rogue Protocol",
+    "avgRating": "4.23",
+    "ratingsCount": 191293,
+    "description": {
+      "html": "Sci-Fi&apos;s favorite antisocial AI is back on a mission. The case against the too-big-to-fail GrayCris Corporation is floundering, and more importantly, authorities are beginning…",
+      "truncated": true
+    },
+    "imageUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1506001607i/35519101._SY75_.jpg",
+    "author": {
+      "name": "Martha Wells"
+    }
+  }
+]

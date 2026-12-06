@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="about_title">About &amp; Help</string>
+    <string name="app_name">Kvekk</string>
+    <string name="about_app_name">Kvekk Audiobook Library</string>
+    <string name="about_version">Version %1$s (build %2$d)</string>
+    <string name="about_tagline">Browse, compare, download and play audiobooks. Your library and listening progress live on this phone.</string>
+
+    <string name="about_privacy_heading">Local first</string>
+    <string name="about_privacy_no_account">There is no Kvekk account to create or sign in to. The app has no analytics, advertising or crash-reporting service, and it does not automatically send diagnostic reports to the developer.</string>
+    <string name="about_privacy_stored">Your library, listening positions, settings and series rankings are stored on this phone. Sign-in sessions and API keys are encrypted on it. Uninstalling the app removes its private data. Save a backup and keep your audio separately before changing phones. Disconnect services in Sources or Downloads. Delete backups using your file manager.</string>
+    <string name="about_privacy_network_heading">When the app uses the internet</string>
+    <string name="about_privacy_network_search">Searching and browsing sends your search words to the catalog sources you have installed, such as Open Library, LibriVox and Internet Archive, Deichman/Libby, AudiobookDB, Audible and AudiobookBay. Cover images load from those providers too.</string>
+    <string name="about_privacy_network_accounts">Public catalog browsing can contact Audible and AudiobookBay without signing in. Connecting a service also sends authentication and library requests to that service. Audible sign-in uses Amazon’s official sign-in page; the app stores session credentials, not your Amazon password.</string>
+    <string name="about_privacy_network_downloads">Downloads contact the file host. Torrent downloads also contact trackers and other peers, who can see your network address. TorBox downloads go through your TorBox account instead.</string>
+    <string name="about_privacy_network_github">Source catalogs and the series picks catalog are fetched from GitHub when you open the marketplace or load series picks.</string>
+    <string name="about_privacy_third_parties">Each provider has its own terms and privacy practices, which this app does not control. Only install community sources you trust.</string>
+
+    <string name="about_help_heading">Help and support</string>
+    <string name="about_help_body">Report bugs, suggest improvements or ask for help on GitHub Issues. Until the repository becomes public, you need an account with repository access.</string>
+    <string name="about_help_open_project">Open GitHub Issues</string>
+    <string name="about_help_open_sources">Open source catalog repository</string>
+    <string name="about_link_failed">No app could open this link. Project page: %1$s</string>
+
+    <string name="about_limits_heading">Known limits</string>
+    <string name="about_limit_autoplay">Downloads and audio preparation continue in the background. Android may pause long-running transfers; open Downloads to resume. Start playback with Play when the audio is ready.</string>
+    <string name="about_limit_unofficial">Audible and AudiobookBay are reached through unofficial interfaces that can change without notice. Store and library previews are not full audiobooks.</string>
+    <string name="about_limit_series">Series picks uses a dated community snapshot. Its tags and completion estimates are AI-assisted and may be wrong, and it does not show what is available in your region.</string>
+    <string name="about_limit_affiliation">Not affiliated with Audible, Amazon or Reddit.</string>
+
+    <string name="about_credits_heading">Series picks attribution</string>
+    <string name="about_credits_body">Series picks adapts the scoring idea and code of Loot Table by Feanaro, used under the MIT License. Its catalog data and artwork are not bundled; the app loads the public catalog from the upstream project only when you ask.</string>
+    <string name="about_credits_open_upstream">Open Loot Table on GitHub</string>
+    <string name="about_credits_show_license">Show MIT License</string>
+    <string name="about_credits_hide_license">Hide MIT License</string>
+    <string name="about_text_unavailable">This text could not be read from the app.</string>
+
+    <string name="about_diag_heading">Diagnostics for a bug report</string>
+    <string name="about_diag_body">Preview app and Android versions, phone model, CPU types, and installed source status. Account names, credentials and library details are excluded. Network access is not tested.</string>
+    <string name="about_diag_label_app">App</string>
+    <string name="about_diag_label_android">Android</string>
+    <string name="about_diag_label_abis">CPU</string>
+    <string name="about_diag_copy">Copy</string>
+    <string name="about_diag_copied">Copied</string>
+    <string name="about_diag_share">Share</string>
+    <string name="about_diag_share_title">Share diagnostics</string>
+    <string name="about_diag_clipboard_label">Kvekk diagnostics</string>
+
+    <string name="about_notices_heading">Open-source notices</string>
+    <string name="about_notices_intro">Kvekk includes the open-source libraries below. Licence texts are bundled so you can read them offline.</string>
+    <string name="about_notices_unavailable">The notices could not be read from the app.</string>
+    <string name="about_notices_counts">%1$d libraries and %2$d bundled native components</string>
+    <string name="about_notices_licenses">Licences</string>
+    <string name="about_notices_license_count">%1$s: %2$d</string>
+    <string name="about_notices_gaps_heading">Incomplete evidence (%1$d)</string>
+    <string name="about_notices_gaps_intro">These items could not be confirmed from the bundled artifacts. The notices are not a claim of complete licence compliance.</string>
+    <string name="about_notices_components">Libraries (%1$d)</string>
+    <string name="about_notices_native">Native components (%1$d)</string>
+    <string name="about_notices_full_texts">Full licence texts</string>
+    <string name="about_notices_native_via">Included through %1$s</string>
+    <string name="about_expand">Show</string>
+    <string name="about_collapse">Hide</string>
+    <string name="about_app_license_heading">App license</string>
+    <string name="about_app_license_body">Original app code is licensed under the GNU General Public License v3.0 (GPL-3.0). Trademarks, the Kvekk name, and brand artwork are reserved (see TRADEMARKS.md). Third-party components keep their own licenses.</string>
+    <string name="about_app_license_show">Read app license</string>
+    <string name="about_app_license_hide">Hide app license</string>
+    <string name="about_contribute_heading">Contribute &amp; create add-ons</string>
+    <string name="about_contribute_body">Help with bugs, documentation or new catalog sources. Supported add-ons are JSON files hosted in your own repository; you do not need to change the Android app. The guide includes templates and instructions for coding agents.</string>
+    <string name="about_contribute_open">Open contributor guide</string>
+</resources>

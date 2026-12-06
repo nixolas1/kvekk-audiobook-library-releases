@@ -1,0 +1,106 @@
+{
+  "device": "Pixel 10 Pro",
+  "scrcpy": "5.0.1 official static macOS arm64",
+  "capture": {
+    "audio_source": "playback",
+    "audio_dup": true,
+    "audio_codec": "raw",
+    "container": "wav",
+    "expected_sample_rate_hz": 48000,
+    "channels": 2,
+    "sample_bits": 16,
+    "host_playback": false,
+    "policy": "normal playback capture; app opt-out respected"
+  },
+  "route": "built-in speaker; Bluetooth off as found",
+  "music_volume": {
+    "index": 17,
+    "max": 25,
+    "changed": false
+  },
+  "apps": {
+    "app.mybooks": [
+      "versionCode=48 minSdk=26 targetSdk=36",
+      "versionName=0.12.17"
+    ],
+    "com.audible.application": [
+      "versionCode=2090264107 minSdk=28 targetSdk=37",
+      "versionName=26.41.07"
+    ]
+  },
+  "passage": {
+    "chapter": "49",
+    "mybooks_chapter_start_ms": 57566836,
+    "mybooks_capture_start_ms": 57581926,
+    "audible_capture_start_ms": 15090
+  },
+  "mybooks_as_found": {
+    "speed": 1,
+    "pitch_semitones": 0,
+    "balance": 0,
+    "eq_enabled": true,
+    "eq_gains_db": [
+      0,
+      8,
+      0,
+      0,
+      0
+    ],
+    "per_output": true,
+    "sleep_active": false
+  },
+  "mybooks_neutral": {
+    "temporary_eq_disabled": true,
+    "gains_preserved": true
+  },
+  "audible": {
+    "speed": 1,
+    "download_quality": "High observed earlier",
+    "other_processing": "not independently inspected"
+  },
+  "recordings": [
+    {
+      "name": "mybooks-eq-on.wav",
+      "sample_rate_hz": 48000,
+      "channels": 2,
+      "sample_bits": 16,
+      "duration_seconds": 35.861333333333334,
+      "sha256": "7501d7da24d40fb0d4f4a90f9a6988056c8521e6ab8f288fd8c752787b997dad"
+    },
+    {
+      "name": "mybooks-neutral-1.wav",
+      "sample_rate_hz": 48000,
+      "channels": 2,
+      "sample_bits": 16,
+      "duration_seconds": 35.904,
+      "sha256": "037ce8fc08ad39aa685e0ca2f784c868f01892f624793450c81b5373f2c71454"
+    },
+    {
+      "name": "audible-1.wav",
+      "sample_rate_hz": 48000,
+      "channels": 2,
+      "sample_bits": 16,
+      "duration_seconds": 35.754666666666665,
+      "sha256": "c6dd1aeb6454757b8c9604b73f65bdeb659ef266c1d91d5b1337f28882ad5cd1"
+    },
+    {
+      "name": "mybooks-neutral-2.wav",
+      "sample_rate_hz": 48000,
+      "channels": 2,
+      "sample_bits": 16,
+      "duration_seconds": 35.882666666666665,
+      "sha256": "e83b157b31668f1913a8f7a0a5dd82ca4749be10f230de7bc91d4d46768840ac"
+    },
+    {
+      "name": "audible-2.wav",
+      "sample_rate_hz": 48000,
+      "channels": 2,
+      "sample_bits": 16,
+      "duration_seconds": 35.776,
+      "sha256": "b7f7d9817991991b36b3f6e3313a5c6bd0ceff9a95ad3d29bf88d59825fb25bb"
+    }
+  ],
+  "capture_startup_note": "Initial all-zero audible-feasibility.wav was invalid due buffered readiness; corrected PTY live readiness before valid captures. It was not an app capture-policy rejection.",
+  "restoration_verified": true,
+  "audio_files_committed": false
+}

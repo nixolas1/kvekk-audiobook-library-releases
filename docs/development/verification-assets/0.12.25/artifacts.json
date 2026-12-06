@@ -1,0 +1,20 @@
+{
+  "base_commit": "6138a4657ed5cca4974a4612ba85723b4dc41fc4",
+  "app_diff_sha256": "0ecbc1c7c8a0633a02c1e0f690b017f6a7ebcc678cfc4399e00ee1be00d97a79",
+  "version": "0.12.25",
+  "version_code": 56,
+  "jvm": {
+    "tests": 904,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 2
+  },
+  "lint_summary": "0 errors, 130 warnings",
+  "focused_jvm_cases": 9,
+  "runtime_cases_passed_across_runs": 7,
+  "nonzero_chapter_runtime_verified": false,
+  "apks": {
+    "MyAudiobooks-v0.12.25.apk": "ddb26c41375585613e3ed3165be4cb65e03dfb17e6c29298a23e4f02568a4c12",
+    "MyAudiobooks-v0.12.25-arm64-v8a.apk": "328cbbdfb8976afefd662c64fae67431a0574e544686bcf67303b99ca4070445"
+  }
+}

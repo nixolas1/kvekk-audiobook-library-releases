@@ -1,0 +1,91 @@
+{
+  "user_info": {
+    "signed_in": false
+  },
+  "data": {
+    "audiobook": {
+      "id": 469204,
+      "title": "A Witch's Guide to Magical Innkeeping",
+      "isbn": 9780593825969,
+      "updated_at": "2026-11-05T06:00:19.388Z",
+      "description": "<p>Fixture description replaces the publisher synopsis.</p>",
+      "abridged": false,
+      "series": null,
+      "series_num": null,
+      "lead": null,
+      "genres": [
+        {
+          "id": 5,
+          "name": "Fiction",
+          "html_name": "fiction-literature"
+        },
+        {
+          "id": 28,
+          "name": "Fantasy",
+          "html_name": "fantasy"
+        },
+        {
+          "id": 10,
+          "name": "Romance",
+          "html_name": "romance"
+        }
+      ],
+      "audiobook_info": {
+        "narrators": [
+          "Samara MacLaren"
+        ],
+        "version_num": 1,
+        "tracks_updated_at": "2025-07-02T14:15:04.809Z",
+        "duration": 35585,
+        "size_bytes": 232869290,
+        "track_count": 38,
+        "parts_count": 2,
+        "pdf_extras": [],
+        "audio_language": "eng",
+        "audio_language_display": "English",
+        "ai_narrated": false
+      },
+      "authors": [
+        "Sangu Mandanna"
+      ],
+      "cover_url": "//covers.libro.fm/9780593825969_1120.jpg",
+      "catalog_info": {
+        "bookseller_pick": true,
+        "new_release": false,
+        "coming_soon": false
+      },
+      "subtitle": null,
+      "publisher": "Penguin Random House Audio Publishing Group",
+      "publication_date": "2025-07-15T00:00:00.000Z",
+      "created_at": "2023-07-29T03:17:23.864Z"
+    },
+    "purchase_info": {
+      "action_properties": {
+        "action_available": false,
+        "action_copy": null,
+        "action": "purchase",
+        "action_cost": null,
+        "action_primary_additional_copy": null,
+        "action_secondary_additional_copy": null
+      },
+      "owned": false,
+      "pending_preorder": false,
+      "bookseller_alc": false,
+      "publisher_alc": false,
+      "purchase_available": true,
+      "preorder_available": false,
+      "publication_date": "July 15, 2025",
+      "bestseller_rank": 16,
+      "best_genre_rank": {
+        "name": "Fantasy",
+        "rank": 2
+      },
+      "credit_restricted": false,
+      "price": "22.0",
+      "for_sale": true,
+      "requires_drm": false,
+      "wishlist_status": false
+    },
+    "sample_url": "https://cdn.libro.fm/samples/fixture-sample.mp3"
+  }
+}

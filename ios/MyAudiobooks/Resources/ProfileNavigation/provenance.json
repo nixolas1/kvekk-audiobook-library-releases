@@ -1,0 +1,10 @@
+{
+  "source": "Android FrogArtwork.kt squat frog path, existing selected and outlined iOS variants unchanged",
+  "logicalSizePoints": 24,
+  "renderedPixelSizes": [
+    24,
+    48,
+    72
+  ],
+  "generator": "rsvg-convert width and height = 24 * scale; no crop or artwork changes"
+}

@@ -1,0 +1,229 @@
+name: Public Android and website deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: Optional reviewed public release notes (never private commit messages)
+        required: false
+        type: string
+        default: ''
+      dry_run:
+        description: Build and stage only; do not tag, publish, push, or deploy
+        required: false
+        type: boolean
+        default: false
+      preflight_only:
+        description: Run all preflights, token/source checks, and website build only (skip Android build and publish)
+        required: false
+        type: boolean
+        default: false
+      run_checks:
+        description: Run JVM unit tests and release lint during Android build (normally verified before pushing)
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  TZ: Europe/Oslo
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: production
+    steps:
+      - name: Verify main branch ref
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Deploy workflow may only run from refs/heads/main (got $GITHUB_REF)."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          ref: main
+          # Steps that push inject their credential through GIT_CONFIG_* environment
+          # variables; no write-capable token stays on disk for other steps to read.
+          persist-credentials: false
+
+      - name: Configure git identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Set up Java 17
+        if: ${{ !inputs.preflight_only }}
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        if: ${{ !inputs.preflight_only }}
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+          log-accepted-android-sdk-licenses: false
+
+      - name: Set up Gradle
+        if: ${{ !inputs.preflight_only }}
+        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Install website dependencies
+        working-directory: website
+        run: bun install --frozen-lockfile
+
+      - name: Check signing secrets
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          missing=0
+          for name in RELEASE_KEYSTORE_BASE64 RELEASE_KEYSTORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing required signing secret: $name"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Check public release token
+        env:
+          GH_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
+        run: python3 scripts/deploy_ci.py check-public-token
+
+      - name: Check browser verification preflight
+        run: python3 scripts/verify_website_release.py --preflight
+
+      - name: Check FFmpeg source archive
+        run: python3 scripts/deploy_ci.py check-source-archive
+
+      - name: Write public release notes input
+        env:
+          RELEASE_NOTES_INPUT: ${{ inputs.release_notes }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/kvekk-deploy"
+          printf '%s' "$RELEASE_NOTES_INPUT" > "$RUNNER_TEMP/public-notes.md"
+
+      - name: Prepare release
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/deploy_ci.py prepare \
+            --output "$RUNNER_TEMP/kvekk-deploy" \
+            --notes-file "$RUNNER_TEMP/public-notes.md"
+
+      - name: Restore signing key
+        if: ${{ !inputs.preflight_only }}
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          umask 077
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/myaudiobooks-release.jks"
+
+      - name: Build signed Android release
+        if: ${{ !inputs.preflight_only }}
+        env:
+          RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/myaudiobooks-release.jks
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          RUN_CHECKS: ${{ inputs.run_checks }}
+        run: |
+          if [ "$RUN_CHECKS" = "true" ]; then
+            python3 scripts/deploy_ci.py build --output "$RUNNER_TEMP/kvekk-deploy"
+          else
+            python3 scripts/deploy_ci.py build --output "$RUNNER_TEMP/kvekk-deploy" --skip-checks
+          fi
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/myaudiobooks-release.jks"
+
+      - name: Stage public release assets
+        if: ${{ !inputs.preflight_only }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/deploy_ci.py stage --output "$RUNNER_TEMP/kvekk-deploy"
+
+      - name: Tag private source release
+        if: ${{ !inputs.dry_run && !inputs.preflight_only }}
+        env:
+          GIT_PUSH_TOKEN: ${{ github.token }}
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: credential.helper
+          GIT_CONFIG_VALUE_0: '!f() { printf "username=x-access-token\n"; printf "password=%s\n" "$GIT_PUSH_TOKEN"; }; f'
+        run: python3 scripts/deploy_ci.py tag --output "$RUNNER_TEMP/kvekk-deploy"
+
+      - name: Publish public GitHub release
+        if: ${{ !inputs.dry_run && !inputs.preflight_only }}
+        env:
+          GH_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
+        run: python3 scripts/deploy_ci.py publish-public --output "$RUNNER_TEMP/kvekk-deploy"
+
+      - name: Verify public GitHub release
+        if: ${{ !inputs.dry_run && !inputs.preflight_only }}
+        run: python3 scripts/deploy_ci.py verify-public --output "$RUNNER_TEMP/kvekk-deploy"
+
+      - name: Push release commit to main
+        if: ${{ !inputs.dry_run && !inputs.preflight_only }}
+        env:
+          GIT_PUSH_TOKEN: ${{ github.token }}
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: credential.helper
+          GIT_CONFIG_VALUE_0: '!f() { printf "username=x-access-token\n"; printf "password=%s\n" "$GIT_PUSH_TOKEN"; }; f'
+        run: python3 scripts/deploy_ci.py push-release --output "$RUNNER_TEMP/kvekk-deploy"
+
+      - name: Record deployment evidence
+        if: ${{ !inputs.dry_run && !inputs.preflight_only }}
+        run: python3 scripts/deploy_ci.py record-evidence --output "$RUNNER_TEMP/kvekk-deploy"
+
+      - name: Write deployment summary
+        if: always()
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          PREFLIGHT_ONLY: ${{ inputs.preflight_only }}
+        run: |
+          if [ "$PREFLIGHT_ONLY" = "true" ]; then
+            python3 scripts/deploy_ci.py summary --output "$RUNNER_TEMP/kvekk-deploy" --preflight-only
+          elif [ "$DRY_RUN" = "true" ]; then
+            python3 scripts/deploy_ci.py summary --output "$RUNNER_TEMP/kvekk-deploy" --dry-run
+          else
+            python3 scripts/deploy_ci.py summary --output "$RUNNER_TEMP/kvekk-deploy"
+          fi
+
+      - name: Upload deployment evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kvekk-deploy-evidence-${{ github.run_id }}
+          if-no-files-found: ignore
+          retention-days: 30
+          path: |
+            ${{ runner.temp }}/kvekk-deploy/*.json
+            ${{ runner.temp }}/kvekk-deploy/public-notes.md
+            ${{ runner.temp }}/kvekk-deploy/website-production.png
+            ${{ runner.temp }}/kvekk-deploy/website-deployment.txt
+            ${{ runner.temp }}/kvekk-deploy/build.log
+            ${{ runner.temp }}/kvekk-deploy/logs/**

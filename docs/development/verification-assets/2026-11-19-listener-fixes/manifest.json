@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "environment": {
+    "serial": "emulator-5556",
+    "avd": "MyAudiobooks_API36",
+    "api": 36,
+    "package": "app.mybooks.dialqa",
+    "font_scale": 1.0
+  },
+  "runs": {
+    "initial": {
+      "source_commit": "1147104bf92cdc2bb253da5b8e2387a3f9c04c85",
+      "app_apk_sha256": "b7fc278f0c531cfb39e3284680edd6df042244ff53cce084b641afe1906a0579",
+      "test_apk_sha256": "34ccbff2126fcb2b8ed2b57c0115bbc9e5a9dcd72cd1a8f916baff686451627e",
+      "note": "Initial 28 selected cases passed across initial and corrected-selector runs; unchanged summary/library surfaces"
+    },
+    "final": {
+      "production_source_commit": "c07232ed07b49e44a8c360d5d7760f6ce00b678b",
+      "test_source_note": "Same commit plus test-only useUnmergedTree=true mini-player-caption finder correction",
+      "app_apk_sha256": "ea0c4ac10f8ab0834c5ccb84f1f3e2d4e3686d18feb086d7646420fdc83a2a25",
+      "test_apk_sha256": "476322d5861ca2612e7cfd961e175c94853eabbef3e2dd7dcf9c35794cfc1c44",
+      "instrumentation_rechecks": {
+        "source_cards_and_multi_loan": 4,
+        "terminal_completion": 1
+      },
+      "focused_jvm_cases": 2
+    }
+  },
+  "checks": {
+    "initial_jvm": {
+      "cases": 1514,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 2
+    },
+    "python": {
+      "cases": 119,
+      "failures": 0,
+      "skipped": 1
+    },
+    "distinct_instrumentation_cases": 29
+  },
+  "instrumentation_methods": [
+    "retainedSavedAndDownloadedRowsRenderOneLibraryBook",
+    "longFlattenedSummaryReadsAsParagraphsInActualBookDetails",
+    "realPlaybackLogsActionsAndFinalCompletionOpensFinishedDetailsOnce",
+    "populatedProfileShowsPeriodCompletionsAndOffersSessionHistory",
+    "emptyProfileDoesNotBackfillFinishedLibraryFlags",
+    "profileUpdateDisclosureAndPeriodSelection",
+    "borrowedCardsManageOnlyMatchingLoansAndRefreshTheirAccess",
+    "exactOwnedLibroEditionIsDefaultAndOtherRecordingRemainsReachable",
+    "holdDoesNotStartListening",
+    "darkBorrowOfferKeepsOfflineAction",
+    "refreshErrorOffersRecovery",
+    "wrongCardDoesNotRoute",
+    "signedOutContextKeepsTitleAndSetupVisible",
+    "borrowAndDownloadRoutesOnlyFreshExactLoan",
+    "persistedDownloadedLoanOffersPlayInProfile",
+    "resumedEntryWithDelayedSyncKeepsBorrowingOptions",
+    "wrongTitleDoesNotRoute",
+    "inProgressLoanRoutesToDownloadsFromTitleContext",
+    "borrowedTitleShowsManagementForEachMatchingCard",
+    "missingFreshLoanDoesNotRoute",
+    "wrongLibraryDoesNotRoute",
+    "retainedOldRowsSharePresentationBookmarksAndExplicitFinishedMutation",
+    "audibleSaveThenAbbDownloadKeepsOneBookAndItsPlaybackState",
+    "clearingFinishedPreservesSavedPlaybackAcrossRepositoryReads",
+    "savesImportsDownloadsAndUndoPreserveExplicitMembership",
+    "audibleDetailsAutomaticallyOfferOnlyMatchingChrysalisRecording",
+    "actualSeriesSheetKeepsUnreadLanguageAndEditionControlTogether",
+    "lightMenuDraftCancelSaveNextUnreadAndPersistence",
+    "oneLoanDownloadsDirectlyAndExistingPrimaryActionsStaySuppressed"
+  ],
+  "assets": [
+    {
+      "file": "mini-player-finished-black.png",
+      "sha256": "b4b6d8d7b35bbcafca602c77677ae954c6f0241d046a7461515cd59801964b33",
+      "run": "final",
+      "theme": "BLACK",
+      "font_scale": 1.0,
+      "capture_scope": "full-screen",
+      "synthetic_data": true,
+      "state": "Natural WAV completion, detail dismissed, idle mini-player Finished caption"
+    },
+    {
+      "file": "libro-edition-light.png",
+      "sha256": "596f369a2033df29524af4bfa6bab07903c6bb0739535b9dbf039f5dc2495e4e",
+      "run": "final",
+      "theme": "LIGHT",
+      "font_scale": 1.0,
+      "capture_scope": "full-screen",
+      "synthetic_data": true,
+      "state": "Actual catalog details, single Libro.fm card with alternate edition selected"
+    },
+    {
+      "file": "libby-borrowed-light.png",
+      "sha256": "dc59ee7931f3a2499855e2c3e0e349acd54976d1d7b73afa16de0f6eac94124a",
+      "run": "final",
+      "theme": "LIGHT",
+      "font_scale": 1.0,
+      "capture_scope": "full-screen",
+      "synthetic_data": true,
+      "state": "Actual catalog details, two matching borrowed cards, one Manage loans action"
+    },
+    {
+      "file": "summary-paragraphs-black.png",
+      "sha256": "880ed23275a17f46a1a3eb6b81419f288de1458e41ddb07f88d3e0b56d59f557",
+      "run": "initial",
+      "theme": "BLACK",
+      "font_scale": 1.0,
+      "capture_scope": "full-screen",
+      "synthetic_data": true,
+      "state": "Actual saved-book detail scrolled to older flattened description, displayed as paragraphs"
+    },
+    {
+      "file": "library-one-item-black.png",
+      "sha256": "0ff6ea7e2f12ab10e9e0f78d462dd7d0f499d9b17325e30e46422184aad32a23",
+      "run": "initial",
+      "theme": "BLACK",
+      "font_scale": 1.0,
+      "capture_scope": "full-screen",
+      "synthetic_data": true,
+      "state": "Actual library, one visible book backed by two retained source records"
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+Official LibriVox API response fetched 2026-10-24.
+https://librivox.org/api/feed/audiobooks?title=Jabberwocky&format=json&extended=1&coverart=1&limit=3
+Contract: https://librivox.org/api/info
+Project852, LewisCarroll's public-domain Jabberwocky,34 volunteer readings.
+Fixture contains public metadata and original audio URLs; no account or secrets.

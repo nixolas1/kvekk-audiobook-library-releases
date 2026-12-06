@@ -1,0 +1,15 @@
+{
+  "device_model": "Pixel 10 Pro",
+  "package": "app.mybooks",
+  "before": {
+    "version_code": 50,
+    "version_name": "0.12.19"
+  },
+  "after": {
+    "version_code": 51,
+    "version_name": "0.12.20"
+  },
+  "certificate_match": true,
+  "install_replace_only": true,
+  "playback_or_library_actions": false
+}

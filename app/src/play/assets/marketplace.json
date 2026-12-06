@@ -1,0 +1,76 @@
+{
+  "catalogVersion": 1,
+  "name": "Kvekk sources",
+  "plugins": [
+    {
+      "id": "no.deichman.libby",
+      "name": "Deichman via Libby (borrow)",
+      "description": "English audiobooks in Oslo's Deichman library catalogue, with narrators, durations and whether a copy is available now. Borrowing or placing a hold needs a Deichman library card and happens in Libby. Opens the title's Libby share page to find it at your library.",
+      "version": "1.0.1",
+      "kind": "Library loans",
+      "tags": [
+        "Norway",
+        "Deichman",
+        "Libby",
+        "English"
+      ],
+      "package": "plugins/deichman-libby.source.json",
+      "sha256": "20f26068ec63a5730fc387bb56015d1af9e53189115b6e177be83e85ff17437c"
+    },
+    {
+      "id": "goodreads",
+      "name": "Goodreads",
+      "description": "Public Goodreads book search with reader rating, rating count, cover and a short description when available. Book metadata only; it does not supply audiobook recordings or a full synopsis. Public shelves can be imported by user ID when available.",
+      "version": "1.0.0",
+      "kind": "Metadata and public shelves",
+      "tags": [
+        "Book ratings",
+        "Book metadata",
+        "Public Goodreads shelves"
+      ],
+      "package": "plugins/goodreads.source.json",
+      "sha256": "e2693acac540b57963b692e79a5b283d2f88f6303d2a7f9ec7c3115a76f4d7ad"
+    },
+    {
+      "id": "org.archive.librivox",
+      "name": "LibriVox",
+      "description": "Free public-domain audiobooks read by LibriVox volunteers, searched by title through the LibriVox catalogue, with narrators, running time, language and genres. Downloads the original MP3 chapter files from archive.org.",
+      "version": "2.0.0",
+      "kind": "Free downloads",
+      "tags": [
+        "Public domain",
+        "MP3 chapters",
+        "Classics"
+      ],
+      "package": "plugins/librivox-archive.source.json",
+      "sha256": "ee525d4661a1c72f99e8791e71a5120b4e26652a02c87c295e632ebb5c9de352"
+    },
+    {
+      "id": "org.archive.audiobooks",
+      "name": "Internet Archive audiobooks",
+      "description": "Audiobooks uploaded to archive.org and tagged audiobook, most popular first. Excludes LibriVox (its own source), library-lending and print-disabled items. Quality and rights vary by upload; check the item page. Downloads the item's audio files.",
+      "version": "1.0.0",
+      "kind": "Free archive",
+      "tags": [
+        "Internet Archive",
+        "MP3 files",
+        "Mixed rights"
+      ],
+      "package": "plugins/internet-archive-audiobooks.source.json",
+      "sha256": "84990877a3f46cd3a2b099e5927cf0c16dcc9fc034a514f114535f0cd23c48f6"
+    },
+    {
+      "id": "org.openlibrary.metadata",
+      "name": "Open Library (book metadata)",
+      "description": "Book metadata and covers from Open Library. Metadata only: it does not tell whether an audiobook exists and provides no audio. Opens the work page on openlibrary.org.",
+      "version": "1.0.0",
+      "kind": "Metadata only",
+      "tags": [
+        "Book covers",
+        "Book metadata"
+      ],
+      "package": "plugins/openlibrary-metadata.source.json",
+      "sha256": "25b6dae5ce429e647c182ccd5481c094af232706ca5c060910fb3ac6d6b2baf1"
+    }
+  ]
+}

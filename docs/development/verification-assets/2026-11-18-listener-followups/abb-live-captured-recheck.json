@@ -1,0 +1,1691 @@
+{
+  "checked_at": "2026-11-18T21:08:12.746198+00:00",
+  "scope": "public metadata only; extracted inputs require manual comparison, matcher acceptance is not ground truth",
+  "requests": [
+    {
+      "url": "https://audiobookbay.lu/?s=dungeon+crawler+carl",
+      "status": 200
+    },
+    {
+      "url": "https://api.audible.com/1.0/catalog/products?keywords=Dungeon+Crawler+Carl&num_results=25&products_sort_by=Relevance&response_groups=contributors%2Cmedia%2Cproduct_attrs%2Cproduct_desc%2Cseries%2Crating%2Csample&image_sizes=500",
+      "status": 200
+    },
+    {
+      "url": "https://audiobookbay.lu/?s=dungeon+crawler+carl%3A+dungeon+crawler+carl%2C+book+1",
+      "status": 200
+    },
+    {
+      "url": "https://audiobookbay.lu/?s=carl%27s+doomsday+scenario",
+      "status": 200
+    },
+    {
+      "url": "https://api.audible.com/1.0/catalog/products?keywords=Chrysalis&num_results=25&products_sort_by=Relevance&response_groups=contributors%2Cmedia%2Cproduct_attrs%2Cproduct_desc%2Cseries%2Crating%2Csample&image_sizes=500",
+      "status": 200
+    },
+    {
+      "url": "https://audiobookbay.lu/?s=the+antventure+begins",
+      "status": 200
+    },
+    {
+      "url": "https://audiobookbay.lu/?s=upping+the+ante",
+      "status": 200
+    },
+    {
+      "url": "https://api.audible.com/1.0/catalog/products?keywords=He+Who+Fights+with+Monsters&num_results=25&products_sort_by=Relevance&response_groups=contributors%2Cmedia%2Cproduct_attrs%2Cproduct_desc%2Cseries%2Crating%2Csample&image_sizes=500",
+      "status": 200
+    },
+    {
+      "url": "https://audiobookbay.lu/?s=a+litrpg+adventure%3A+he+who+fights+with+monsters%2C+book+1",
+      "status": 200
+    },
+    {
+      "url": "https://audiobookbay.lu/?s=he+who+fights+with+monsters+2%3A+a+litrpg+adventure",
+      "status": 200
+    },
+    {
+      "url": "https://api.audible.com/1.0/catalog/products?keywords=Defiance+of+the+Fall&num_results=25&products_sort_by=Relevance&response_groups=contributors%2Cmedia%2Cproduct_attrs%2Cproduct_desc%2Cseries%2Crating%2Csample&image_sizes=500",
+      "status": 200
+    },
+    {
+      "url": "https://audiobookbay.lu/?s=defiance+of+the+fall",
+      "status": 200
+    },
+    {
+      "url": "https://audiobookbay.lu/?s=defiance+of+the+fall+2",
+      "status": 200
+    },
+    {
+      "url": "https://api.audible.com/1.0/catalog/products?keywords=The+Primal+Hunter&num_results=25&products_sort_by=Relevance&response_groups=contributors%2Cmedia%2Cproduct_attrs%2Cproduct_desc%2Cseries%2Crating%2Csample&image_sizes=500",
+      "status": 200
+    },
+    {
+      "url": "https://audiobookbay.lu/?s=the+primal+hunter",
+      "status": 200
+    },
+    {
+      "url": "https://audiobookbay.lu/?s=the+primal+hunter+2",
+      "status": 200
+    },
+    {
+      "url": "https://api.audible.com/1.0/catalog/products?keywords=Azarinth+Healer&num_results=25&products_sort_by=Relevance&response_groups=contributors%2Cmedia%2Cproduct_attrs%2Cproduct_desc%2Cseries%2Crating%2Csample&image_sizes=500",
+      "status": 200
+    },
+    {
+      "url": "https://audiobookbay.lu/?s=book+one",
+      "status": 200
+    },
+    {
+      "url": "https://audiobookbay.lu/?s=book+two",
+      "status": 200
+    },
+    {
+      "url": "https://api.audible.com/1.0/catalog/products?keywords=The+Ripple+System&num_results=25&products_sort_by=Relevance&response_groups=contributors%2Cmedia%2Cproduct_attrs%2Cproduct_desc%2Cseries%2Crating%2Csample&image_sizes=500",
+      "status": 200
+    },
+    {
+      "url": "https://audiobookbay.lu/?s=shadeslinger%3A+the+ripple+system%2C+book+1+%28a+fantasy+litrpg+series%29",
+      "status": 200
+    },
+    {
+      "url": "https://audiobookbay.lu/?s=black+sand+baron",
+      "status": 200
+    },
+    {
+      "url": "https://api.audible.com/1.0/catalog/products?keywords=Life+Reset&num_results=25&products_sort_by=Relevance&response_groups=contributors%2Cmedia%2Cproduct_attrs%2Cproduct_desc%2Cseries%2Crating%2Csample&image_sizes=500",
+      "status": 200
+    },
+    {
+      "url": "https://api.audible.com/1.0/catalog/products?keywords=Divine+Dungeon&num_results=25&products_sort_by=Relevance&response_groups=contributors%2Cmedia%2Cproduct_attrs%2Cproduct_desc%2Cseries%2Crating%2Csample&image_sizes=500",
+      "status": 200
+    },
+    {
+      "url": "https://api.audible.com/1.0/catalog/products?keywords=The+Completionist+Chronicles&num_results=25&products_sort_by=Relevance&response_groups=contributors%2Cmedia%2Cproduct_attrs%2Cproduct_desc%2Cseries%2Crating%2Csample&image_sizes=500",
+      "status": 200
+    },
+    {
+      "url": "https://audiobookbay.lu/?s=ritualist",
+      "status": 200
+    },
+    {
+      "url": "https://audiobookbay.lu/?s=regicide%3A+the+completionist+chronicles+series%2C+book+2",
+      "status": 200
+    },
+    {
+      "url": "https://api.audible.com/1.0/catalog/products?keywords=The+Land&num_results=25&products_sort_by=Relevance&response_groups=contributors%2Cmedia%2Cproduct_attrs%2Cproduct_desc%2Cseries%2Crating%2Csample&image_sizes=500",
+      "status": 200
+    },
+    {
+      "url": "https://api.audible.com/1.0/catalog/products?keywords=Unbound&num_results=25&products_sort_by=Relevance&response_groups=contributors%2Cmedia%2Cproduct_attrs%2Cproduct_desc%2Cseries%2Crating%2Csample&image_sizes=500",
+      "status": 200
+    },
+    {
+      "url": "https://audiobookbay.lu/?s=dissonance%3A+a+litrpg+adventure",
+      "status": 200
+    },
+    {
+      "url": "https://audiobookbay.lu/?s=silence",
+      "status": 200
+    }
+  ],
+  "books": [
+    {
+      "selected_series": "Dungeon Crawler Carl",
+      "selected_volume": "1",
+      "status": "captured_needs_manual_review",
+      "seed_count": 1,
+      "seed": {
+        "asin": "B08V8B2CGV",
+        "title": "Dungeon Crawler Carl: Dungeon Crawler Carl, Book 1",
+        "author": "Matt Dinniman",
+        "series": "Dungeon Crawler Carl #1"
+      },
+      "query": "Dungeon Crawler Carl: Dungeon Crawler Carl, Book 1",
+      "abb_url": "https://audiobookbay.lu/?s=dungeon+crawler+carl%3A+dungeon+crawler+carl%2C+book+1",
+      "candidates": [
+        {
+          "href": "/abss/cellos-gate-sky-pirates-of-imperia-book-1-maurice-africh/",
+          "title": "Cello\u2019s Gate (Sky Pirates of Imperia book 1)",
+          "author": "Maurice Africh",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/athe-only-way-out-is-up-the-sigilist-book-1-litrpg-django-wexler/",
+          "title": "The Only Way Out Is Up: The Sigilist, Book 1",
+          "author": "Django Wexler",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/six-signs-an-alien-girl-is-into-you-space-prison-book-2-j-foster-ward/",
+          "title": "Six Signs an Alien Girl Is into You: Space Prison, Book 2",
+          "author": "J Foster Ward",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/thei-gate-of-the-feral-gods-dungeon-crawler-carl-book-4-matt-dinniman/",
+          "title": "The Gate of the Feral Gods: Dungeon Crawler Carl, Book 4",
+          "author": "Matt Dinniman",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/thpe-eye-of-the-bedlam-bride-dungeon-crawler-carl-book-6-matt-dinniman/",
+          "title": "The Eye of the Bedlam Bride: Dungeon Crawler Carl, Book 6",
+          "author": "Matt Dinniman",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/the-ebye-of-the-bedlam-bride-dungeon-crawler-carl-book-6-matt-dinniman/",
+          "title": "The Eye of the Bedlam Bride: Dungeon Crawler Carl, Book 6",
+          "author": "Matt Dinniman",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/then-butchers-masquerade-dungeon-crawler-carl-book-5-matt-dinniman/",
+          "title": "The Butcher\u2019s Masquerade - Dungeon Crawler Carl, Book 5 ",
+          "author": "Matt Dinniman",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/dzungeon-crawler-carl-book-4-the-gates-of-the-feral-gods-matt-dinniman/",
+          "title": "Dungeon Crawler Carl, Book 4, The Gates of the Feral Gods",
+          "author": "Matt Dinniman",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/dungeonq-crawler-carl-book-3-the-dungeon-anarchists-cookbook-matt-dinniman/",
+          "title": "Dungeon Crawler Carl, Book 3, The Dungeon Anarchist\u2019s Cookbook",
+          "author": "Matt Dinniman",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        }
+      ],
+      "review_note": "First page has only unrelated/wrong-volume rows; later page linked, not examined.",
+      "rechecked_query": "Dungeon Crawler Carl"
+    },
+    {
+      "selected_series": "Dungeon Crawler Carl",
+      "selected_volume": "2",
+      "status": "captured_needs_manual_review",
+      "seed_count": 1,
+      "seed": {
+        "asin": "B0934GTSGT",
+        "title": "Carl's Doomsday Scenario: Dungeon Crawler Carl, Book 2",
+        "author": "Matt Dinniman",
+        "series": "Dungeon Crawler Carl #2"
+      },
+      "query": "Carl's Doomsday Scenario",
+      "abb_url": "https://audiobookbay.lu/?s=carl%27s+doomsday+scenario",
+      "candidates": [
+        {
+          "href": "/abss/entirve-audiobooks-collection-various/",
+          "title": "Entire Audiobooks Collection",
+          "author": "Various",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/duncgeon-crawler-carl-books-1-8-matt-dinniman/",
+          "title": "Dungeon Crawler Carl Books 1-8",
+          "author": "Matt Dinniman",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/dungeon-crawler-carl-season-2-book-2-episodes-1-7-audio-immersion-tunnel-matt-dinniman/",
+          "title": "Dungeon Crawler Carl - Season 2 (Book 2) Episodes 1-7 [Chapterised] - Audio Immersion Tunnel",
+          "author": "Matt Dinniman",
+          "accepted": false,
+          "manual_same_work": null,
+          "review_category": "adaptation_or_episodic_scope_unresolved",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/dungeon-crawler-carl-season-2-book-2-episode-7-audio-immersion-tunnel-matt-dinniman/",
+          "title": "Dungeon Crawler Carl - Season 2 (Book 2) Episode 7 - Audio Immersion Tunnel",
+          "author": "Matt Dinniman",
+          "accepted": false,
+          "manual_same_work": null,
+          "review_category": "adaptation_or_episodic_scope_unresolved",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/dungeon-crawler-carl-season-2-book-2-episode-6-audio-immersion-tunnel-matt-dinniman/",
+          "title": "Dungeon Crawler Carl - Season 2 (Book 2) Episode 6 - Audio Immersion Tunnel",
+          "author": "Matt Dinniman",
+          "accepted": false,
+          "manual_same_work": null,
+          "review_category": "adaptation_or_episodic_scope_unresolved",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/dungeon-crawler-carl-season-2-book-2-episode-5-audio-immersion-tunnel-matt-dinniman-2/",
+          "title": "Dungeon Crawler Carl - Season 2 (Book 2) Episode 5 - Audio Immersion Tunnel",
+          "author": "Matt Dinniman",
+          "accepted": false,
+          "manual_same_work": null,
+          "review_category": "adaptation_or_episodic_scope_unresolved",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/dungeon-crawler-carl-season-2-book-2-episode-4-audio-immersion-tunnel-matt-dinniman/",
+          "title": "Dungeon Crawler Carl - Season 2 (Book 2) Episode 4 - Audio Immersion Tunnel",
+          "author": "Matt Dinniman",
+          "accepted": false,
+          "manual_same_work": null,
+          "review_category": "adaptation_or_episodic_scope_unresolved",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/matt-dianniman-audio-book-collection-matt-dinniman/",
+          "title": "Matt Dinniman Audio Book Collection",
+          "author": "Matt Dinniman",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/dungeonx-crawler-carl-book-2-carls-doomsday-scenario-matt-dinniman/",
+          "title": "Dungeon Crawler Carl, Book 2: Carl\u2019s Doomsday Scenario",
+          "author": "Matt Dinniman",
+          "accepted": true,
+          "manual_same_work": true,
+          "review_category": "viable_individual_work",
+          "rechecked_accepted": true
+        }
+      ],
+      "review_note": "All captured heading rows manually compared with seed title, author and volume.",
+      "rechecked_query": "Carl's Doomsday Scenario"
+    },
+    {
+      "selected_series": "Chrysalis",
+      "selected_volume": "1",
+      "status": "captured_needs_manual_review",
+      "seed_count": 1,
+      "seed": {
+        "asin": "B0B135B28T",
+        "title": "Chrysalis: The Antventure Begins: A LitRPG Adventure",
+        "author": "RinoZ",
+        "series": "Chrysalis #1"
+      },
+      "query": "The Antventure Begins",
+      "abb_url": "https://audiobookbay.lu/?s=the+antventure+begins",
+      "candidates": [
+        {
+          "href": "/abss/chrylsalis-book-1-the-antventure-begins-rinoz/",
+          "title": "Chrysalis Book 1 - The Antventure Begins ",
+          "author": "RinoZ",
+          "accepted": true,
+          "manual_same_work": true,
+          "review_category": "viable_individual_work",
+          "rechecked_accepted": true
+        }
+      ],
+      "review_note": "All captured heading rows manually compared with seed title, author and volume.",
+      "rechecked_query": "The Antventure Begins"
+    },
+    {
+      "selected_series": "Chrysalis",
+      "selected_volume": "2",
+      "status": "captured_needs_manual_review",
+      "seed_count": 1,
+      "seed": {
+        "asin": "B0BM4XV6Y6",
+        "title": "Upping the Ante: Chrysalis, Book 2",
+        "author": "RinoZ",
+        "series": "Chrysalis #2"
+      },
+      "query": "Upping the Ante",
+      "abb_url": "https://audiobookbay.lu/?s=upping+the+ante",
+      "candidates": [
+        {
+          "href": "/abss/caughat-up-navessa-allen-2/",
+          "title": "Caught Up",
+          "author": "Navessa Allen",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/the-mdonsters-desire-a-monstrous-world-book-3-jillian-west/",
+          "title": "The Monster\u2019s Desire (A Monstrous World, Book 3)",
+          "author": "Jillian West",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/htow-to-survive-at-the-end-of-the-world-2-how-to-survive-at-the-end-of-the-world-book-2-r-c-joshua/",
+          "title": "How to Survive at the End of the World 2 - How to Survive at the End of the World, Book 2",
+          "author": "R. C. Joshua",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/the-greek-island-killer-di-jack-dawes-1-frances-lloyd/",
+          "title": "The Greek Island Killer (DI Jack Dawes #1",
+          "author": "Frances Lloyd",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/upbping-the-ante-chrysalis-book-2-rinoz/",
+          "title": "Upping the Ante Chrysalis, Book 2",
+          "author": "RinoZ",
+          "accepted": true,
+          "manual_same_work": true,
+          "review_category": "viable_individual_work",
+          "rechecked_accepted": true
+        },
+        {
+          "href": "/abss/the-mcacgregors-books-01-05-nora-roberts/",
+          "title": "The MacGregors: Books 01 - 05",
+          "author": "Nora Roberts",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/the-nuew-space-opera-2-ed-gardner-dozois-ed-jonathan-strahan/",
+          "title": "The New Space Opera 2",
+          "author": "ed. Gardner Dozois, ed. Jonathan Strahan",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/the-fprontiers-saga-i-1-15-ryk-brown/",
+          "title": "The Frontiers Saga I [1-15]",
+          "author": "Ryk Brown",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/dakrk-state-empire-games-book-2-the-merchant-princes-book-8-charles-stross/",
+          "title": "Dark State:  Empire Games, Book 2, The Merchant Princes, Book 8",
+          "author": "Charles Stross",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        }
+      ],
+      "review_note": "All captured heading rows manually compared with seed title, author and volume.",
+      "rechecked_query": "Upping the Ante"
+    },
+    {
+      "selected_series": "He Who Fights with Monsters",
+      "selected_volume": "1",
+      "status": "captured_needs_manual_review",
+      "seed_count": 1,
+      "seed": {
+        "asin": "1774248182",
+        "title": "He Who Fights with Monsters: A LitRPG Adventure: He Who Fights with Monsters, Book 1",
+        "author": "Shirtaloon, Travis Deverell",
+        "series": "He Who Fights with Monsters #1"
+      },
+      "query": "A LitRPG Adventure: He Who Fights with Monsters, Book 1",
+      "abb_url": "https://audiobookbay.lu/?s=a+litrpg+adventure%3A+he+who+fights+with+monsters%2C+book+1",
+      "candidates": [
+        {
+          "href": "/abss/hje-who-fights-with-monsters-books-1-12-shirtaloon/",
+          "title": "He Who Fights With Monsters, Books 1-12",
+          "author": "Shirtaloon",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/he-who-tfights-with-monsters-12-shirlatoon-travis-devrell/",
+          "title": "He Who Fights with Monsters 12",
+          "author": "Shirtaloon, Travis Devrell",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/he-whlo-fights-with-monsters-8-shirtaloon-travis-deverell/",
+          "title": "He Who Fights With Monsters 8",
+          "author": "Shirtaloon, Travis Deverell",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/zhe-who-fights-with-monsters-6-shirtaloon/",
+          "title": "He Who Fights With Monsters 6 ",
+          "author": "shirtaloon",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/he-bwho-fights-with-monsters-4-a-litrpg-adventure-he-who-fights-with-monsters-book-4-shirtaloon-travis-deverell/",
+          "title": "He Who Fights with Monsters 4 A LitRPG Adventure (He Who Fights with Monsters, Book 4)",
+          "author": "Shirtaloon, Travis Deverell",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/hoe-who-fights-with-monsters-book-3-a-litrpg-adventure-shirtaloon/",
+          "title": "He Who Fights with Monsters book 3 A LitRPG Adventure",
+          "author": "Shirtaloon",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/he-who-rfights-with-monsters-2-a-litrpg-adventure-he-who-fights-with-monsters-book-2-shirtaloon/",
+          "title": "He Who Fights with Monsters 2: A LitRPG Adventure (He Who Fights with Monsters, Book 2)",
+          "author": "Shirtaloon",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/hee-who-fights-with-monsters-2-a-litrpg-adventure-shirtaloon/",
+          "title": "He Who Fights with Monsters 2: A LitRPG Adventure",
+          "author": "Shirtaloon",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/he-bwho-fights-with-monsters-a-litrpg-adventure-book-1-shirtaloon/",
+          "title": "He Who Fights with Monsters - A LitRPG Adventure, Book 1",
+          "author": "Shirtaloon",
+          "accepted": false,
+          "manual_same_work": true,
+          "review_category": "viable_individual_work",
+          "review_note": "Viable exact work rejected by compiled matcher.",
+          "rechecked_accepted": true
+        }
+      ],
+      "review_note": "One viable Book 1 row rejected; query retains marketing and repeated series.",
+      "rechecked_query": "He Who Fights with Monsters"
+    },
+    {
+      "selected_series": "He Who Fights with Monsters",
+      "selected_volume": "2",
+      "status": "captured_needs_manual_review",
+      "seed_count": 1,
+      "seed": {
+        "asin": "1774249162",
+        "title": "He Who Fights with Monsters 2: A LitRPG Adventure (He Who Fights with Monsters, Book 2)",
+        "author": "Shirtaloon, Travis Deverell",
+        "series": "He Who Fights with Monsters #2"
+      },
+      "query": "He Who Fights with Monsters 2: A LitRPG Adventure",
+      "abb_url": "https://audiobookbay.lu/?s=he+who+fights+with+monsters+2%3A+a+litrpg+adventure",
+      "candidates": [
+        {
+          "href": "/abss/aura-farming-1-an-apocalypse-litrpg-adventure-omega_93/",
+          "title": "Aura Farming 1: An Apocalypse LitRPG Adventure",
+          "author": "Omega_93",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/hje-who-fights-with-monsters-books-1-12-shirtaloon/",
+          "title": "He Who Fights With Monsters, Books 1-12",
+          "author": "Shirtaloon",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/zadvent-of-the-apocalypse-a-litrpg-adventure-va-lewis-d-pidge/",
+          "title": "Advent of the Apocalypse: A LitRPG Adventure",
+          "author": "V.A. Lewis, D. Pidge",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/speemdrunning-the-multiverse-a-litrpg-adventure-book-1-adastra339/",
+          "title": "Speedrunning the Multiverse - A LitRPG Adventure - Book 1",
+          "author": "adastra339",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/systnem-universe-book-1-system-change-a-litrpg-adventure-sunrisecv/",
+          "title": "System Universe, Book 1, System Change: A LitRPG Adventure",
+          "author": "SunriseCV",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/hoe-who-fights-with-monsters-book-3-a-litrpg-adventure-shirtaloon/",
+          "title": "He Who Fights with Monsters book 3 A LitRPG Adventure",
+          "author": "Shirtaloon",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/he-who-rfights-with-monsters-2-a-litrpg-adventure-he-who-fights-with-monsters-book-2-shirtaloon/",
+          "title": "He Who Fights with Monsters 2: A LitRPG Adventure (He Who Fights with Monsters, Book 2)",
+          "author": "Shirtaloon",
+          "accepted": true,
+          "manual_same_work": true,
+          "review_category": "viable_individual_work",
+          "rechecked_accepted": true
+        },
+        {
+          "href": "/abss/hee-who-fights-with-monsters-2-a-litrpg-adventure-shirtaloon/",
+          "title": "He Who Fights with Monsters 2: A LitRPG Adventure",
+          "author": "Shirtaloon",
+          "accepted": false,
+          "manual_same_work": true,
+          "review_category": "viable_individual_work",
+          "review_note": "Viable exact work rejected by compiled matcher.",
+          "rechecked_accepted": true
+        }
+      ],
+      "review_note": "All captured heading rows manually compared with seed title, author and volume.",
+      "rechecked_query": "He Who Fights with Monsters 2"
+    },
+    {
+      "selected_series": "Defiance of the Fall",
+      "selected_volume": "1",
+      "status": "captured_needs_manual_review",
+      "seed_count": 1,
+      "seed": {
+        "asin": "B094JZMCJX",
+        "title": "Defiance of the Fall: A LitRPG Adventure",
+        "author": "TheFirstDefier, JF Brink",
+        "series": "Defiance of the Fall #1"
+      },
+      "query": "Defiance of the Fall",
+      "abb_url": "https://audiobookbay.lu/?s=defiance+of+the+fall",
+      "candidates": [
+        {
+          "href": "/abss/deyfiance-of-the-fall-book-7-thefirstdefier-jf-brink/",
+          "title": "Defiance Of The Fall Book 7",
+          "author": "TheFirstDefier, JF Brink",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/defiancle-of-the-fall-13-thefirstdefier-jf-brink/",
+          "title": "Defiance of the Fall 13",
+          "author": "TheFirstDefier, JF Brink",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/defianmce-of-the-fall-12-thefirstdefier-jf-brink/",
+          "title": "Defiance of the Fall 12",
+          "author": "TheFirstDefier, JF Brink",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/defiapnce-of-the-fall-11-thefirstdefier-jf-brink/",
+          "title": "Defiance of the Fall 11",
+          "author": "TheFirstDefier, JF Brink",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/duefiance-of-the-fall-book-10-thefirstdefier-jf-brink/",
+          "title": "Defiance of the Fall, Book 10",
+          "author": "TheFirstDefier, JF Brink",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/tdefiance-of-the-fall-6-vuze-thefirstdefier-jf-brink/",
+          "title": "Defiance of the Fall 6 - vuze",
+          "author": "TheFirstDefier, JF Brink",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/defriance-of-the-fall-6-thefirstdefier-jf-brink/",
+          "title": "Defiance of the Fall 6",
+          "author": "TheFirstDefier, JF Brink",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/dekfiance-of-the-fall-5-a-litrpg-adventure-thefirstdefier/",
+          "title": "Defiance of the Fall 5: A LitRPG Adventure",
+          "author": "TheFirstDefier",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/defiancbe-of-the-fall-book-4-jf-brink/",
+          "title": "Defiance of the Fall (Book 4)",
+          "author": "JF Brink",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        }
+      ],
+      "review_note": "First page has wrong volumes only; later page linked, not examined.",
+      "rechecked_query": "Defiance of the Fall"
+    },
+    {
+      "selected_series": "Defiance of the Fall",
+      "selected_volume": "2",
+      "status": "captured_needs_manual_review",
+      "seed_count": 1,
+      "seed": {
+        "asin": "B099SH77S4",
+        "title": "Defiance of the Fall 2: A LitRPG Adventure",
+        "author": "TheFirstDefier, JF Brink",
+        "series": "Defiance of the Fall #2"
+      },
+      "query": "Defiance of the Fall 2",
+      "abb_url": "https://audiobookbay.lu/?s=defiance+of+the+fall+2",
+      "candidates": [
+        {
+          "href": "/abss/defihance-of-the-fall-14-book-14-defiance-of-the-fall-series-thefirstdefier-jfbrink/",
+          "title": "Defiance of the Fall 14 - Defiance of the Fall Series",
+          "author": "TheFirstDefier, JF Brink",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/duefiance-of-the-fall-book-10-thefirstdefier-jf-brink/",
+          "title": "Defiance of the Fall, Book 10",
+          "author": "TheFirstDefier, JF Brink",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/dkefiance-of-the-fall-9-thefirstdefier-jf-brink/",
+          "title": "Defiance of the Fall 9",
+          "author": "TheFirstDefier, JF Brink",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/defiatnce-of-the-fall-anthology-books-1-7-ongoing-thefirstdefiler-jf-brink/",
+          "title": "Defiance of the Fall Anthology [Books 1-7] [Ongoing]",
+          "author": "TheFirstDefiler, J.F. Brink",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/impact-tof-the-fallen-white-mage-04-ben-hale/",
+          "title": "Impact of the Fallen [White Mage 04]",
+          "author": "Ben Hale",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/dekfiance-of-the-fall-5-a-litrpg-adventure-thefirstdefier/",
+          "title": "Defiance of the Fall 5: A LitRPG Adventure",
+          "author": "TheFirstDefier",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/defziance-of-the-fall-3-chapterized-thefirstdefier-jf-brink/",
+          "title": "Defiance of the Fall 3 (chapterized)",
+          "author": "TheFirstDefier, J.F. Brink",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/dhefiance-of-the-fall-2-a-litrpg-adventure-thefirstdefier-jf-brink/",
+          "title": "Defiance of the Fall 2: A LitRPG Adventure",
+          "author": "Thefirstdefier , JF Brink",
+          "accepted": true,
+          "manual_same_work": true,
+          "review_category": "viable_individual_work",
+          "rechecked_accepted": true
+        },
+        {
+          "href": "/abss/impfact-of-the-fallen-the-chronicles-of-lumineia-the-white-mage-saga-4-ben-hale/",
+          "title": "Impact of the Fallen (The Chronicles of Lumineia: The White Mage Saga #4)",
+          "author": "Ben Hale",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        }
+      ],
+      "review_note": "All captured heading rows manually compared with seed title, author and volume.",
+      "rechecked_query": "Defiance of the Fall 2"
+    },
+    {
+      "selected_series": "The Primal Hunter",
+      "selected_volume": "1",
+      "status": "captured_needs_manual_review",
+      "seed_count": 1,
+      "seed": {
+        "asin": "B09MWP4277",
+        "title": "The Primal Hunter: A LitRPG Adventure",
+        "author": "Zogarth",
+        "series": "The Primal Hunter #1"
+      },
+      "query": "The Primal Hunter",
+      "abb_url": "https://audiobookbay.lu/?s=the+primal+hunter",
+      "candidates": [
+        {
+          "href": "/abss/tehe-primal-hunter-15-zogarth/",
+          "title": "The Primal Hunter 15",
+          "author": "Zogarth",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/vthe-primal-hunter-1-100-full-cast-ga-zogarth/",
+          "title": "The Primal Hunter 1 - 100 [Full Cast] Dramatized Adaptation",
+          "author": "Zogarth",
+          "accepted": false,
+          "manual_same_work": null,
+          "review_category": "adaptation_or_episodic_scope_unresolved",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/the-priwmal-hunter-14-zogarth/",
+          "title": "The Primal Hunter 14",
+          "author": "Zogarth",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/tihe-primal-hunter-11-a-litrpg-adventure-zogarth/",
+          "title": "The Primal Hunter 11: A LitRPG Adventure",
+          "author": "Zogarth",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/the-proimal-hunter-10-zogarth/",
+          "title": "The Primal Hunter 10",
+          "author": "Zogarth",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/the-sprimal-hunter-9-zogarth/",
+          "title": "The Primal Hunter 9",
+          "author": "Zogarth",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/the-jprimal-hunter-7-a-litrpg-adventure-zogarth-2/",
+          "title": "The Primal Hunter 7 - A LitRPG Adventure",
+          "author": "Zogarth",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/hthe-primal-hunter-5-zogarth/",
+          "title": "The Primal Hunter 5",
+          "author": "Zogarth",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/the-prirmal-hunter-4-zogarth/",
+          "title": "The Primal Hunter 4",
+          "author": "Zogarth",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        }
+      ],
+      "review_note": "Wrong volumes plus ambiguous full-cast adaptation; later page linked.",
+      "rechecked_query": "The Primal Hunter"
+    },
+    {
+      "selected_series": "The Primal Hunter",
+      "selected_volume": "2",
+      "status": "captured_needs_manual_review",
+      "seed_count": 1,
+      "seed": {
+        "asin": "B09V5RZFDG",
+        "title": "The Primal Hunter 2: A LitRPG Adventure",
+        "author": "Zogarth",
+        "series": "The Primal Hunter #2"
+      },
+      "query": "The Primal Hunter 2",
+      "abb_url": "https://audiobookbay.lu/?s=the+primal+hunter+2",
+      "candidates": [
+        {
+          "href": "/abss/system-reset-02-resisting-the-apocalypse-timothy-mcgowen/",
+          "title": "System Reset 02 - Resisting the Apocalypse",
+          "author": "Timothy McGowen",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/thet-second-stage-a-litrpg-adventure-a-universe-of-bloody-evolution-book-2-chaos65/",
+          "title": "The Second Stage A LitRPG Adventure (A Universe of Bloody Evolution, Book 2)",
+          "author": "Chaos65",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/aadvent-of-the-apocalypse-book-2-va-lewis-d-pidge/",
+          "title": "Advent of the Apocalypse Book 2",
+          "author": "V.A. Lewis, D. Pidge",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/bthe-primal-hunter-books-1-11-zogath/",
+          "title": "The Primal Hunter Books 1-11",
+          "author": "Zogath",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/the-sprimal-hunter-9-zogarth/",
+          "title": "The Primal Hunter 9",
+          "author": "Zogarth",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/the-prirmal-hunter-4-zogarth/",
+          "title": "The Primal Hunter 4",
+          "author": "Zogarth",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/the-pjrimal-hunter-2-zogarth/",
+          "title": "The Primal Hunter 2",
+          "author": "Zogarth",
+          "accepted": true,
+          "manual_same_work": true,
+          "review_category": "viable_individual_work",
+          "rechecked_accepted": true
+        },
+        {
+          "href": "/abss/tkhe-primal-hunter-zogarth/",
+          "title": "The Primal Hunter",
+          "author": "Zogarth",
+          "accepted": true,
+          "manual_same_work": false,
+          "review_category": "wrong_volume_bare_series",
+          "review_note": "Bare series title supplies no support for volume 2; separate explicit volume 2 row adjacent. Must not offer as confirmed volume 2.",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/canyaon-the-traveler-book-2-tom-abrahams/",
+          "title": "Canyon: The Traveler, Book 2",
+          "author": "Tom Abrahams",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        }
+      ],
+      "review_note": "All captured heading rows manually compared with seed title, author and volume.",
+      "rechecked_query": "The Primal Hunter 2"
+    },
+    {
+      "selected_series": "Azarinth Healer",
+      "selected_volume": "1",
+      "status": "captured_needs_manual_review",
+      "seed_count": 1,
+      "seed": {
+        "asin": "B0BLZNZ47B",
+        "title": "Azarinth Healer: Book One: A LitRPG Adventure",
+        "author": "Rhaegar",
+        "series": "Azarinth Healer #1"
+      },
+      "query": "Book One",
+      "abb_url": "https://audiobookbay.lu/?s=book+one",
+      "candidates": [
+        {
+          "href": "/abss/volrik-bonded-souls-book-one-sj-tilly/",
+          "title": "VOLIK: Bonded Souls Book One",
+          "author": "S.J Tilly",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/memento-vivere-duet-books-one-and-two-blake-black/",
+          "title": "Memento Vivere Duet: Books One and Two",
+          "author": "Blake Black",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/coded-connections-books-one-and-two-blake-black/",
+          "title": "Coded Connections: Books One and Two",
+          "author": "Blake Black",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/burning-bridges-books-one-and-two-blake-black/",
+          "title": "Burning Bridges: Books One and Two",
+          "author": "Blake Black",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/a-lohnely-broadcast-book-one-kel-byron/",
+          "title": "A Lonely Broadcast: Book One",
+          "author": "Kel Byron",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/apowcalypse-redux-book-one-jakob-h-greif/",
+          "title": "Apocalypse Redux, Book One",
+          "author": "Jakob H. Greif",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/thde-sixth-demon-book-one-the-sixth-demon-series-book-1-ra-steffan/",
+          "title": "The Sixth Demon: Book One [The Sixth Demon Series, Book 1]",
+          "author": "R.A. Steffan",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/forslaken-fae-book-one-forsaken-fae-book-1-r-a-steffan/",
+          "title": "Forsaken Fae: Book One (Forsaken Fae, book 1)",
+          "author": "R. A. Steffan",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/the-oned-armed-warlock-book-one-durl-white/",
+          "title": "The One-Armed Warlock: Book One",
+          "author": "Durl White",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        }
+      ],
+      "review_note": "Generic Book One query lost series; unrelated page, not absent catalog.",
+      "rechecked_query": "Azarinth Healer 1"
+    },
+    {
+      "selected_series": "Azarinth Healer",
+      "selected_volume": "2",
+      "status": "captured_needs_manual_review",
+      "seed_count": 1,
+      "seed": {
+        "asin": "B0C2QQNGWT",
+        "title": "Azarinth Healer: Book Two",
+        "author": "Rhaegar",
+        "series": "Azarinth Healer #2"
+      },
+      "query": "Book Two",
+      "abb_url": "https://audiobookbay.lu/?s=book+two",
+      "candidates": [
+        {
+          "href": "/abss/apocfalypse-redux-book-two-jakob-h-greif-2/",
+          "title": "Apocalypse Redux, Book Two",
+          "author": "Jakob H. Greif",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/the-soixth-demon-book-two-the-sixth-demon-series-book-2-the-last-vampire-world-book-15-ra-steffan/",
+          "title": "The Sixth Demon: Book Two [The Sixth Demon Series, Book 2, The Last Vampire World, Book 15]",
+          "author": "R.A. Steffan",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/ucoven-master-book-two-nick-storming/",
+          "title": "Coven Master: Book Two",
+          "author": "Nick Storming",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/the-meotive-for-massacre-book-two-of-elmoryns-the-kinless-trilogy-chris-philbrook/",
+          "title": "The Motive for Massacre Book Two of Elmoryn\u2019s The Kinless Trilogy",
+          "author": "Chris Philbrook",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/the-oneq-armed-warlock-book-two-durl-white/",
+          "title": "The One-Armed Warlock: Book Two",
+          "author": "Durl White",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/a-betdter-world-the-brilliance-saga-book-two-marcus-sakey/",
+          "title": "A Better World (The Brilliance Saga, Book Two)",
+          "author": "Marcus Sakey",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/ameriican-meltdown-book-two-of-the-economic-collapse-chronicles-mark-goodwin/",
+          "title": "American Meltdown: Book Two of the Economic Collapse Chronicles",
+          "author": "Mark Goodwin",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/at-theo-gates-of-darkness-book-two-of-the-demonwar-saga/",
+          "title": "At the Gates of Darkness: Book Two of the Demonwar Saga",
+          "author": "",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        }
+      ],
+      "review_note": "Generic Book Two query lost series; unrelated page, not absent catalog.",
+      "rechecked_query": "Azarinth Healer 2"
+    },
+    {
+      "selected_series": "The Ripple System",
+      "selected_volume": "1",
+      "status": "captured_needs_manual_review",
+      "seed_count": 1,
+      "seed": {
+        "asin": "B08V4MTZTP",
+        "title": "Shadeslinger: The Ripple System, Book 1 (A Fantasy LitRPG Series)",
+        "author": "Kyle Kirrin, Portal Books",
+        "series": "The Ripple System #1"
+      },
+      "query": "Shadeslinger: The Ripple System, Book 1 (A Fantasy LitRPG Series)",
+      "abb_url": "https://audiobookbay.lu/?s=shadeslinger%3A+the+ripple+system%2C+book+1+%28a+fantasy+litrpg+series%29",
+      "candidates": [
+        {
+          "href": "/abss/yhuge-progression-fantasy-audiobook-collection-many/",
+          "title": "Huge Progression Fantasy Audiobook Collection",
+          "author": "Many",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        }
+      ],
+      "review_note": "Only multi-book collection visible; query retains decorated subtitle.",
+      "rechecked_query": "Shadeslinger"
+    },
+    {
+      "selected_series": "The Ripple System",
+      "selected_volume": "2",
+      "status": "captured_needs_manual_review",
+      "seed_count": 1,
+      "seed": {
+        "asin": "B09GW6QH6B",
+        "title": "Black Sand Baron: The Ripple System, Book 2",
+        "author": "Kyle Kirrin, Portal Books",
+        "series": "The Ripple System #2"
+      },
+      "query": "Black Sand Baron",
+      "abb_url": "https://audiobookbay.lu/?s=black+sand+baron",
+      "candidates": [
+        {
+          "href": "/abss/huge-kprogression-fantasy-audiobook-collection-update-2026-06-many/",
+          "title": "Huge Progression Fantasy Audiobook Collection [Update 2026-06]",
+          "author": "Many",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/entirve-audiobooks-collection-various/",
+          "title": "Entire Audiobooks Collection",
+          "author": "Various",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/docdtor-who-complete-collection-2026-bbc-big-finish/",
+          "title": "Doctor Who Complete Collection 2026",
+          "author": "BBC & Big Finish",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/hpuge-progression-fantasy-audiobook-collection-update-2025-12-many/",
+          "title": "Huge Progression Fantasy Audiobook Collection [Update 2025-12]",
+          "author": "Many",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/kevin-s-decker-and-william-irwin-editors-dune-and-philosophy-minds-monads-and-muaddib/",
+          "title": "Kevin S. Decker and  William Irwin (editors)",
+          "author": "Dune and Philosophy: Minds, Monads, and Muad\u2019Dib",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/lizes-and-weddings-kevin-kwan/",
+          "title": "Lies and Weddings",
+          "author": "Kevin Kwan",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/reseted-huge-progression-fantasy-audiobook-collection-many-many/",
+          "title": "REPOST -  Huge Progression Fantasy Audiobook Collection",
+          "author": "Many",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/yhuge-progression-fantasy-audiobook-collection-many/",
+          "title": "Huge Progression Fantasy Audiobook Collection",
+          "author": "Many",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/blasck-sand-baron-kyle-kirrin/",
+          "title": "Black Sand Baron",
+          "author": "Kyle Kirrin",
+          "accepted": true,
+          "manual_same_work": true,
+          "review_category": "viable_individual_work",
+          "rechecked_accepted": true
+        }
+      ],
+      "review_note": "All captured heading rows manually compared with seed title, author and volume.",
+      "rechecked_query": "Black Sand Baron"
+    },
+    {
+      "selected_series": "Life Reset",
+      "selected_volume": "1",
+      "status": "missing_or_ambiguous_seed",
+      "seed_count": 0,
+      "review_note": "All captured heading rows manually compared with seed title, author and volume."
+    },
+    {
+      "selected_series": "Life Reset",
+      "selected_volume": "2",
+      "status": "missing_or_ambiguous_seed",
+      "seed_count": 0,
+      "review_note": "All captured heading rows manually compared with seed title, author and volume."
+    },
+    {
+      "selected_series": "Divine Dungeon",
+      "selected_volume": "1",
+      "status": "missing_or_ambiguous_seed",
+      "seed_count": 0,
+      "review_note": "All captured heading rows manually compared with seed title, author and volume."
+    },
+    {
+      "selected_series": "Divine Dungeon",
+      "selected_volume": "2",
+      "status": "missing_or_ambiguous_seed",
+      "seed_count": 0,
+      "review_note": "All captured heading rows manually compared with seed title, author and volume."
+    },
+    {
+      "selected_series": "The Completionist Chronicles",
+      "selected_volume": "1",
+      "status": "captured_needs_manual_review",
+      "seed_count": 1,
+      "seed": {
+        "asin": "B07BTHWMFF",
+        "title": "Ritualist: Completionist Chronicles, Book 1",
+        "author": "Dakota Krout",
+        "series": "The Completionist Chronicles #1"
+      },
+      "query": "Ritualist",
+      "abb_url": "https://audiobookbay.lu/?s=ritualist",
+      "candidates": [
+        {
+          "href": "/abss/uncappeid-the-completionist-chronicles-book-14-dakota-krout/",
+          "title": "Uncapped: The Completionist Chronicles, Book 14",
+          "author": "Dakota Krout",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/book-14-uncapped-the-completionist-chronicles-dakota-krout/",
+          "title": "Book 14 Uncapped; The Completionist Chronicles",
+          "author": "Dakota Krout",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/unmappled-the-completionist-chronicles-book-13-dakota-krout-3/",
+          "title": "Unmapped: The Completionist Chronicles, Book 13",
+          "author": "Dakota Krout",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/unmaphped-the-completionist-chronicles-book-13-dakota-krout/",
+          "title": "Unmapped: The Completionist Chronicles, Book 13",
+          "author": "Dakota Krout",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/untappzed-the-completionist-chronicles-book-12-dakota-krout/",
+          "title": "Untapped - The Completionist Chronicles Book 12",
+          "author": "Dakota Krout",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/vindicaktions-path-a-litrpg-adventure-levi-werner/",
+          "title": "Vindication\u2019s Path: A LitRPG Adventure ",
+          "author": "Levi Werner",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/resdemptions-cost-a-litrpg-adventure-lich-lord-book-1-levi-werner/",
+          "title": "Redemption\u2019s Cost: A LitRPG Adventure Lich Lord, Book 1",
+          "author": "Levi Werner",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/rsitualist-completionist-chronicles-book-1-dakota-krout/",
+          "title": "Ritualist Completionist Chronicles, Book 1 ",
+          "author": "Dakota Krout",
+          "accepted": true,
+          "manual_same_work": true,
+          "review_category": "viable_individual_work",
+          "rechecked_accepted": true
+        }
+      ],
+      "review_note": "All captured heading rows manually compared with seed title, author and volume.",
+      "rechecked_query": "Ritualist"
+    },
+    {
+      "selected_series": "The Completionist Chronicles",
+      "selected_volume": "2",
+      "status": "captured_needs_manual_review",
+      "seed_count": 1,
+      "seed": {
+        "asin": "B07FKYC3LD",
+        "title": "Regicide: The Completionist Chronicles Series, Book 2",
+        "author": "Dakota Krout",
+        "series": "The Completionist Chronicles #2"
+      },
+      "query": "Regicide: The Completionist Chronicles Series, Book 2",
+      "abb_url": "https://audiobookbay.lu/?s=regicide%3A+the+completionist+chronicles+series%2C+book+2",
+      "candidates": [
+        {
+          "href": "/abss/huge-kprogression-fantasy-audiobook-collection-update-2026-06-many/",
+          "title": "Huge Progression Fantasy Audiobook Collection [Update 2026-06]",
+          "author": "Many",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/hpuge-progression-fantasy-audiobook-collection-update-2025-12-many/",
+          "title": "Huge Progression Fantasy Audiobook Collection [Update 2025-12]",
+          "author": "Many",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/regifcide-the-completionist-chronicles-series-book-2-dakota-krout/",
+          "title": "Regicide: The Completionist Chronicles Series, Book 2 ",
+          "author": " Dakota Krout",
+          "accepted": true,
+          "manual_same_work": true,
+          "review_category": "viable_individual_work",
+          "rechecked_accepted": true
+        }
+      ],
+      "review_note": "All captured heading rows manually compared with seed title, author and volume.",
+      "rechecked_query": "Regicide: The Completionist Chronicles Series, Book 2"
+    },
+    {
+      "selected_series": "The Land",
+      "selected_volume": "1",
+      "status": "missing_or_ambiguous_seed",
+      "seed_count": 0,
+      "review_note": "All captured heading rows manually compared with seed title, author and volume."
+    },
+    {
+      "selected_series": "The Land",
+      "selected_volume": "2",
+      "status": "missing_or_ambiguous_seed",
+      "seed_count": 0,
+      "review_note": "All captured heading rows manually compared with seed title, author and volume."
+    },
+    {
+      "selected_series": "Unbound",
+      "selected_volume": "1",
+      "status": "captured_needs_manual_review",
+      "seed_count": 1,
+      "seed": {
+        "asin": "B09XY39B53",
+        "title": "Dissonance: A LitRPG Adventure (Unbound Book 1)",
+        "author": "Nicoli Gonnella",
+        "series": "Unbound #1"
+      },
+      "query": "Dissonance: A LitRPG Adventure",
+      "abb_url": "https://audiobookbay.lu/?s=dissonance%3A+a+litrpg+adventure",
+      "candidates": [
+        {
+          "href": "/abss/unxbound-series-12-books-nicoli-gonella/",
+          "title": "Unbound series (12 books)",
+          "author": "Nicoli Gonnella",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/yhuge-progression-fantasy-audiobook-collection-many/",
+          "title": "Huge Progression Fantasy Audiobook Collection",
+          "author": "Many",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        }
+      ],
+      "review_note": "Only 12-book bundle and broad collection visible.",
+      "rechecked_query": "Dissonance"
+    },
+    {
+      "selected_series": "Unbound",
+      "selected_volume": "2",
+      "status": "captured_needs_manual_review",
+      "seed_count": 1,
+      "seed": {
+        "asin": "B0B1N8QZZ4",
+        "title": "Silence: Unbound, Book 2",
+        "author": "Nicoli Gonnella",
+        "series": "Unbound #2"
+      },
+      "query": "Silence",
+      "abb_url": "https://audiobookbay.lu/?s=silence",
+      "candidates": [
+        {
+          "href": "/abss/a-granite-silence-nina-allan/",
+          "title": "A Granite Silence",
+          "author": "Nina Allan",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/white-silence-elizabeth-cage-book-1-jodi-taylor/",
+          "title": "White Silence: Elizabeth Cage, Book 1",
+          "author": "Jodi Taylor",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/her-silence-s-t-ashman/",
+          "title": "Her Silence ",
+          "author": "S T Ashman",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/broken-silence-ds-nikki-parekh-2-liz-mistry/",
+          "title": "Broken Silence (DS Nikki Parekh #2",
+          "author": "Liz Mistry",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/silence-the-psychology-and-the-craft-for-emotional-wellbeing-olga-v-lehmann/",
+          "title": "Silence: The Psychology and the Craft for Emotional Wellbeing ",
+          "author": " Olga V. Lehmann",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/shameful-silence-what-you-dont-know-about-domestic-violence-alexandra-lozano/",
+          "title": "Shameful Silence: What You Don\u2019t Know About Domestic Violence ",
+          "author": " Alexandra Lozano",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/silence-a-literary-history-kate-mcloughlin/",
+          "title": "Silence: A Literary History ",
+          "author": "Kate McLoughlin",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/silence-object-lessons-john-biguenet/",
+          "title": "Silence: Object Lessons",
+          "author": " John Biguenet",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        },
+        {
+          "href": "/abss/siclence-of-the-lambs-thomas-harris/",
+          "title": "The Silence of the Lambs",
+          "author": "Thomas Harris",
+          "accepted": false,
+          "manual_same_work": false,
+          "review_category": "bundle_collection_or_other_work",
+          "rechecked_accepted": false
+        }
+      ],
+      "review_note": "Generic Silence query yields unrelated works; later page linked.",
+      "rechecked_query": "Silence"
+    }
+  ],
+  "manual_review": {
+    "reviewed_on": "2026-11-18",
+    "reviewer": "source metadata audit",
+    "candidate_count": 130,
+    "true_positive": 9,
+    "false_positive": 1,
+    "false_negative": 2,
+    "true_negative": 112,
+    "unresolved_adaptation_or_episodic": 6,
+    "recognizer": "Jsoup h1.archiveTitle present on all 18 captured search pages; div.post + div.postTitle h2 a href sequence identical to report for all 130 valid headings. Three hidden base64 re-ab div.post blocks lack selector title and are skipped by both approaches.",
+    "source_evidence_commit": "cb2a520",
+    "notes": "No audio downloaded; adaptation completeness and recording identity unverified. Classification is work/volume metadata, not a claim about audio contents."
+  },
+  "recheck_counts": {
+    "true_positive": 11,
+    "false_positive": 0,
+    "false_negative": 0,
+    "true_negative": 113,
+    "unresolved": 6
+  }
+}

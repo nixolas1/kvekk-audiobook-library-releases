@@ -1,0 +1,15 @@
+# Integrated iOS 0.5.0 (22)
+
+Pulled main `088a246` fast-forward from the last iOS delivery `2af7a50`: 189 incoming commits, including five iOS-touching commits and 117 changed iOS files. Existing Kvekk branding/onboarding, player maintenance/native local playback, Library/cover improvements and Audible metadata changes are included. Pending Android-only parity work was not ported by this release.
+
+Xcode 27.2 rebuilt the pinned protected-audio and torrent SDKs. Two bounded integration corrections were required: generated test fixtures now use explicit folder resources instead of duplicate PBX groups (new Xcode rejects those references), and the native CatalogBook initializer supplies nil for upstream's new nullable ISBN parameter. No shared source behavior changed. Version is 0.5.0/build 22; app.mybooks.ios identity is retained.
+
+The completed focused gate ran 112 cases: 111 pass, one established Simulator file-protection capability skip, zero failures. Four build-CLI tests also passed. Scope includes Audible account/download metadata, artwork, Library refresh/series recovery, onboarding, native torrent concurrency and continuation, plus non-output player presentation/maintenance rules. Real audio-output and even paused AVAudioPlayer preparation hit the Simulator audio-device start timeout (-66681); those attempts were stopped and are not passes. No test assertions were weakened.
+
+Normal-text [populated Library with mini player](verification-assets/2026-11-10/ios-0.5.0/library.png) and [paused player](verification-assets/2026-11-10/ios-0.5.0/player-initial.png) rendered clearly with native controls and no observed clipping. Fresh QA onboarding and Skip setup worked; the existing original-audio fixture remained in Library. These screenshots use DEBUG seedPresentation without starting an audio engine. [Scoped check receipt](verification-assets/2026-11-10/ios-0.5.0/checks.json).
+
+This is a source integration and signed-build checkpoint, not proof of physical speaker output, provider account journeys, uninterrupted locked downloads or universal parity. No real installation/data reset was performed.
+
+Signed artifact: exact source `29e7e76e9c2fd37997b62503d9350ed4a2cf1185`, optimized Release IPA 13,130,491 bytes, SHA-256 `bccb546635d9d4c97d4eb15e8c59890d2cc8a3a94c395485c538046089ff2e9c`. Strict signature, unchanged app/team identity, registered-device profile valid through 2027-10-24, Kvekk icon, monolithic executable and audio/processing modes verified. [Artifact receipt](verification-assets/2026-11-10/ios-0.5.0/artifact.json).
+
+Delivery: anonymous page, manifest, icon, complete IPA and range checks passed before the installer link was sent. [Transport receipt](verification-assets/2026-11-10/ios-0.5.0/anonymous-install-transport.json) and [GitHub publication](verification-assets/2026-11-10/ios-0.5.0/publication.json) preserve exact artifact identity without the temporary capability URL. Source and delivery documentation were pushed to main; the repository now resolves to nixolas1/kvekk-audiobook-library. User installation awaits confirmation.

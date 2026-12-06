@@ -1,0 +1,12 @@
+{
+  "source": "Existing Android bundled source logos; copied unchanged for native iOS source/game artwork.",
+  "files": [
+    "app/src/main/res/drawable-nodpi/source_logo_libby.png",
+    "app/src/main/res/drawable-nodpi/source_logo_audible.png",
+    "app/src/main/res/drawable-nodpi/source_logo_librivox.png",
+    "app/src/main/res/drawable-nodpi/source_logo_goodreads.png",
+    "app/src/main/res/drawable-nodpi/source_logo_openlibrary.png",
+    "app/src/main/res/drawable-nodpi/source_logo_audiobookbay.png"
+  ],
+  "gameCovers": "Authored vector miniature landscapes matching Android FrogGameArtwork.kt; synthetic illustrations, never user-library artwork."
+}

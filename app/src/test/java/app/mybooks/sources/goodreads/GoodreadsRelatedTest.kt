@@ -1,0 +1,152 @@
+package app.mybooks.sources.goodreads
+
+import app.mybooks.sources.CatalogBook
+import app.mybooks.sources.DeclarativeSource
+import app.mybooks.sources.SourcePackage
+import app.mybooks.sources.OkHttpFetcher
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class GoodreadsRelatedTest {
+    @get:Rule val temporary = TemporaryFolder()
+    private val seed = CatalogBook("goodreads", "53205854", "Fugitive Telemetry", "Martha Wells")
+    private fun fixture() = javaClass.getResource("/goodreads/similar.json")!!.readText()
+    private fun MockWebServer.bootstrap() {
+        enqueue(MockResponse().setBody("""<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"apiKey":"test-public-config"}}}</script><script src="/_next/static/chunks/pages/_app-abc123.js"></script>"""))
+        enqueue(MockResponse().setBody("test bundle"))
+    }
+    private fun MockWebServer.resolve() { enqueue(MockResponse().setBody("""{"data":{"getBookByLegacyId":{"id":"kca-test"}}}""")) }
+
+    @Test fun `real sanitized response keeps provider order and metadata boundary`() {
+        val books = GoodreadsRelated.parseSimilar(Json.parseToJsonElement(fixture()).jsonObject["data"]!!.jsonObject)
+        assertEquals(listOf("228928465", "232497556", "233717212"), books.map { it.id })
+        assertEquals("Matt Dinniman", books.first().author)
+        assertTrue(books.all { it.audioUrl == null && it.durationMs == 0L && it.sizeBytes == 0L && it.priceLabel == null && it.narrator == null })
+        assertEquals(4.6, books.first().goodreadsRating!!, .001)
+    }
+
+    @Test fun `identity rejects foreign URLs unknown authors and ambiguous matches`() = runBlocking {
+        assertNull(GoodreadsRelated.legacyId(seed.copy(sourceId = "local", goodreadsUrl = "https://evil.example/book/show/123")))
+        assertEquals("123", GoodreadsRelated.legacyId(seed.copy(sourceId = "local", goodreadsUrl = "https://www.goodreads.com/book/show/123-title")))
+        val adapter = GoodreadsRelated(temporary.newFolder(), { listOf(seed, seed.copy(id = "123")) })
+        assertTrue(adapter.load(seed.copy(sourceId = "local", id = "x")).warning!!.contains("unambiguously"))
+    }
+
+    @Test fun `decorated title matches safely and null optional metadata stays unknown`() = runBlocking {
+        val server = MockWebServer(); server.start()
+        try {
+            server.bootstrap(); server.resolve(); server.enqueue(MockResponse().setBody(fixture()))
+            var searched = ""
+            val adapter = GoodreadsRelated(temporary.newFolder(), { query -> searched = query; listOf(seed.copy(title = "Fugitive Telemetry (The Murderbot Diaries, #6)"), seed.copy(id = "124", author = "Another Author")) }, origin = server.url("/").toString().trimEnd('/'), allowTestEndpoint = true)
+            assertEquals(3, adapter.load(seed.copy(sourceId = "local", id = "x")).books.size)
+            assertEquals("Fugitive Telemetry Martha Wells", searched)
+            val data = Json.parseToJsonElement("""{"getSimilarBooks":{"edges":[{"node":{"legacyId":12,"title":"Title","imageUrl":null,"work":null,"primaryContributorEdge":{"node":{"name":"Author"}}}}]}}""").jsonObject
+            val book = GoodreadsRelated.parseSimilar(data).single()
+            assertNull(book.coverUrl); assertNull(book.goodreadsRating); assertNull(book.goodreadsRatingCount)
+        } finally { server.shutdown() }
+    }
+
+    @Test fun `cache survives restart stale fallback and 429 backoff avoid extra calls`() = runBlocking {
+        val server = MockWebServer(); server.start()
+        try {
+            var now = 1000L
+            val dir = temporary.newFolder()
+            fun adapter() = GoodreadsRelated(dir, { emptyList() }, origin = server.url("/").toString().trimEnd('/'), clock = { now }, allowTestEndpoint = true)
+            server.bootstrap(); server.resolve(); server.enqueue(MockResponse().setBody(fixture()))
+            val first = adapter().load(seed)
+            assertEquals(3, first.books.size)
+            assertEquals(4, server.requestCount)
+            val restarted = adapter()
+            now += 1
+            assertEquals(first, restarted.load(seed))
+            assertEquals(4, server.requestCount)
+            now += 8L * 24 * 60 * 60 * 1000
+            server.enqueue(MockResponse().setResponseCode(429).setHeader("Retry-After", "600"))
+            val stale = restarted.load(seed)
+            assertTrue(stale.stale); assertEquals(first.books, stale.books)
+            assertTrue(stale.warning!!.contains("rate limited"))
+            restarted.load(seed, true)
+            assertEquals(5, server.requestCount)
+        } finally { server.shutdown() }
+    }
+
+    @Test fun `concurrent refreshes coalesce one provider request sequence`() = runBlocking {
+        val server = MockWebServer(); server.start()
+        try {
+            server.bootstrap(); server.resolve()
+            server.enqueue(MockResponse().setBody(fixture()).setBodyDelay(100, java.util.concurrent.TimeUnit.MILLISECONDS))
+            val adapter = GoodreadsRelated(temporary.newFolder(), { emptyList() }, origin = server.url("/").toString().trimEnd('/'), allowTestEndpoint = true)
+            val results = listOf(async { adapter.load(seed, true) }, async { adapter.load(seed, true) }).awaitAll()
+            assertEquals(results[0], results[1]); assertEquals(4, server.requestCount)
+        } finally { server.shutdown() }
+    }
+
+    @Test fun `concurrent errors coalesce but a later refresh retries at the same clock time`() = runBlocking {
+        val server = MockWebServer(); server.start()
+        try {
+            server.bootstrap()
+            val errorBody = """{"errors":[{"message":"unavailable"}],"data":null}"""
+            server.enqueue(MockResponse().setBody(errorBody).setBodyDelay(100, java.util.concurrent.TimeUnit.MILLISECONDS))
+            server.enqueue(MockResponse().setBody(errorBody))
+            val adapter = GoodreadsRelated(temporary.newFolder(), { emptyList() }, origin = server.url("/").toString().trimEnd('/'), clock = { 1000L }, allowTestEndpoint = true)
+            val results = listOf(async { adapter.load(seed, true) }, async { adapter.load(seed, true) }).awaitAll()
+            assertNotNull(results[0].warning)
+            assertEquals(results[0], results[1]); assertEquals(3, server.requestCount)
+            assertNotNull(adapter.load(seed, true).warning)
+            assertEquals(4, server.requestCount)
+        } finally { server.shutdown() }
+    }
+
+    @Test fun `graphql errors and challenge status never become empty success`() = runBlocking {
+        for (status in listOf(200, 202)) {
+            val server = MockWebServer(); server.start()
+            try {
+                server.bootstrap()
+                server.enqueue(MockResponse().setResponseCode(status).setBody("""{"errors":[{"message":"provider error"}],"data":null}"""))
+                val result = GoodreadsRelated(temporary.newFolder(), { emptyList() }, origin = server.url("/").toString().trimEnd('/'), allowTestEndpoint = true).load(seed)
+                assertNotNull(result.warning); assertTrue(result.books.isEmpty()); assertFalse(result.stale)
+            } finally { server.shutdown() }
+        }
+    }
+
+    @Test fun `403 refreshes public configuration only once`() = runBlocking {
+        val server = MockWebServer(); server.start()
+        try {
+            server.bootstrap(); server.enqueue(MockResponse().setResponseCode(403))
+            server.bootstrap(); server.enqueue(MockResponse().setResponseCode(403))
+            val result = GoodreadsRelated(temporary.newFolder(), { emptyList() }, origin = server.url("/").toString().trimEnd('/'), allowTestEndpoint = true).load(seed)
+            assertNotNull(result.warning); assertEquals(6, server.requestCount)
+        } finally { server.shutdown() }
+    }
+
+    @Test fun `live title author lookup finds recommendations for a library book`() = runBlocking {
+        assumeTrue("Explicit live-provider opt in", System.getenv("MYBOOKS_LIVE_GOODREADS") == "1")
+        val manifest = listOf("../marketplace/plugins/goodreads.source.json", "marketplace/plugins/goodreads.source.json")
+            .map(::File).first { it.isFile }.readText()
+        val source = DeclarativeSource(SourcePackage.parse(manifest), OkHttpFetcher())
+        val result = GoodreadsRelated(temporary.newFolder(), source::search).load(seed.copy(sourceId = "local", id = "library-fixture"))
+        assertNull(result.warning)
+        assertFalse(result.stale)
+        assertTrue(result.books.isNotEmpty())
+    }
+
+    @Test fun `live anonymous Kotlin adapter returns Goodreads recommendations`() = runBlocking {
+        assumeTrue("Explicit live-provider opt in", System.getenv("MYBOOKS_LIVE_GOODREADS") == "1")
+        val result = GoodreadsRelated(temporary.newFolder(), { emptyList() }).load(seed)
+        assertNull(result.warning)
+        assertFalse(result.stale)
+        assertTrue(result.books.isNotEmpty())
+        assertTrue(result.books.all { it.sourceId == "goodreads" && it.audioUrl == null })
+    }
+}

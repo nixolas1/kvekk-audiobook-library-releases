@@ -1,0 +1,28 @@
+package app.mybooks.ui
+
+import app.mybooks.data.AudioTrack
+import app.mybooks.data.Book
+import org.junit.Assert.*
+import org.junit.Test
+
+class LibraryProgressTest {
+    private fun book(id: String, position: Long = 30_000, finished: Boolean = false, played: Long = 1) = Book(id = id, title = id,
+        positionMs = position, finished = finished, lastPlayedAt = played,
+        tracks = listOf(AudioTrack("file:///$id.mp3", id, durationMs = 120_000)), durationMs = 120_000)
+    @Test fun stripExcludesCurrentFinishedUnstartedAndMissingAudioAndOrdersOtherProgress() {
+        val books = listOf(book("current"), book("finished", finished = true), book("new", position = 0),
+            book("saved").copy(tracks = emptyList()), book("older", played = 5), book("latest", played = 10))
+        assertEquals(listOf("latest", "older"), continueListening(books, "current").map { it.id })
+        assertEquals(1, continueListening(listOf(book("only")), null).size)
+        assertTrue(continueListening(emptyList(), null).isEmpty())
+    }
+    @Test fun progressUsesWholeBookAndUnknownPreviousTracksDoNotInventProgress() {
+        val current = book("book").copy(trackIndex = 1, positionMs = 30_000,
+            tracks = listOf(AudioTrack("file:///one", "one", durationMs = 60_000), AudioTrack("file:///two", "two", durationMs = 60_000)))
+        assertEquals(.75f, libraryProgress(current)!!, .0001f)
+        assertEquals("1 min left", libraryRemaining(current))
+        assertEquals(1f, libraryProgress(current.copy(finished = true))!!, 0f)
+        assertNull(libraryProgress(current.copy(tracks = current.tracks.mapIndexed { i, t -> if (i == 0) t.copy(durationMs = 0) else t })))
+        assertNull(libraryProgress(book("unstarted", position = 0)))
+    }
+}

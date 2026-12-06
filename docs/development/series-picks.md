@@ -1,0 +1,23 @@
+# Series picks
+
+The standalone Series picks tier-list screen has been removed from the Android branch. Its local scorer now contributes optional suggestions to Explore → **Pick books you liked**. Ordinary book Likes provide positive seeds through unambiguous series matching. Existing S–F preferences remain saved and can contribute to scoring; the picker does not rewrite them or expose a replacement tier editor.
+
+Open **Recommendation sources** in the picker to load or disable the community catalog. Without a cached catalog or explicit download, this scorer makes no requests. Recommendations resolve to actual known recordings or bounded installed-source searches before entering the feed. Series metadata never becomes a fabricated book or supplies another recording's narrator, price, length, or encoding. [Personal discovery](personal-discovery.md) owns the feed's Like, Interested, Listened, pinning, and navigation behavior.
+
+## Local data and scoring
+
+The explicit **Load community catalog** action fetches about 5 MB directly from Loot Table on GitHub. The app verifies the pinned SHA-256, parses off the UI thread and atomically caches a reduced snapshot in private app storage. It requests no account or backend. Later opens read that local cache; no network is needed for ranking/scoring. Explicit audiobook searches still go to installed catalog providers. Tier preferences are separate from the library and existing book feedback and are not uploaded. The app's existing no-backup policy also covers these preferences; uninstalling loses them.
+
+`recommendations/SeriesPicks.kt` adapts the MIT scoring concept: upstream community strength, pairwise agreement with anonymized community lists, inverse-frequency-weighted story-tag overlap, favourite-author affinity and community list popularity. S/A/B are positive tag seeds, C is neutral and D/F reduce similar picks. Neighbours need at least three comparable pairs and net positive agreement. Occupied community tiers are normalized, including tied/sparse ranks. Rated series and matched series already started/finished are excluded; unplayed saved series remain eligible without a preference boost. Mainstream/non-core works can be ranked but are not recommended. Equal scores use identity order.
+
+This is an adaptation, not numerical parity with Loot Table: no narrator or Audible-rating popularity signal, no sharing/export, and no popularity slider. Alternate editions collapse to upstream `ident`, so their ranks and exclusions apply across the same series. A representative with the most community mentions supplies tags/status/quality; all known Audible book IDs support library matching. Quality remains the upstream precomputed estimate; it is not refitted on-device. The community chart is recalculated over those representative identities.
+
+## Upstream and license
+
+Inspected [Loot Table v0.1.6](https://github.com/Feanaroo/loot-table/releases/tag/v0.1.6), its README, ranking/recommendation screenshots, TypeScript data/scoring code, tests, LICENSE and dataset. Pinned commit: `3c2869cb79969c79160fd4c48244dd0ca38534cd`. Dataset timestamp: `2026-10-17T17:24:59+00:00`. Source `public/data.json` SHA-256: `8afd7dc8e30410f641830398906e04f17e94df28ee66499ee17ee1ba77cf5c31`.
+
+The source contains 3,626 works, 3,516 distinct identities and 909 anonymized public Reddit tier lists. It combines those lists with Audible UK catalog metadata and AI-assisted story tags/completion estimates. Tags/status may be wrong, and the snapshot does not prove current availability in any marketplace. This guide records the snapshot provenance and scoring limits. Profile → About & Help retains the upstream credit and full MIT notice.
+
+Upstream explicitly says **code: MIT**, copyright © 2026 Feanaro, and reserves publisher rights in catalog details. It supplies no separate dataset redistribution license. Accordingly the APK includes the ported code and full MIT notice in `assets/series-picks/LICENSE.txt`, **not the dataset or artwork**. A listener explicitly requests the pinned public catalog directly from upstream for local use. Cached reduction omits covers, descriptions, narrators, runtime, prices, ratings, raw tier labels and usernames. No claim is made that third-party data is MIT licensed. Not affiliated with Audible, Amazon or Reddit.
+
+Catalog updates require a deliberate code change to the pinned version/hash and renewed format/provenance review. A failed or interrupted first download can be retried. A malformed local cache falls back to the load prompt without deleting tier preferences. No automatic dataset refresh is scheduled.

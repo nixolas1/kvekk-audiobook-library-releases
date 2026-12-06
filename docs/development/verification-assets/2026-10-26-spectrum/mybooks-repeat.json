@@ -1,0 +1,368 @@
+{
+  "labels": {
+    "mybooks": "My Audiobooks, take 1",
+    "audible": "My Audiobooks, take 2"
+  },
+  "mybooks_capture": {
+    "sample_rate": 48000,
+    "channels": 2,
+    "subtype": "PCM_16",
+    "channel_correlation": 1.0,
+    "per_channel_rms_dbfs": [
+      -23.689134999649912,
+      -23.689134999649912
+    ],
+    "duration_s": 35.904,
+    "rms_dbfs": -23.689134999649912,
+    "peak_dbfs": -5.266507649081474,
+    "full_scale_samples": 0
+  },
+  "audible_capture": {
+    "sample_rate": 48000,
+    "channels": 2,
+    "subtype": "PCM_16",
+    "channel_correlation": 1.0,
+    "per_channel_rms_dbfs": [
+      -23.574673467729745,
+      -23.574673467729745
+    ],
+    "duration_s": 35.882666666666665,
+    "rms_dbfs": -23.574673467729745,
+    "peak_dbfs": -5.266507649081474,
+    "full_scale_samples": 0
+  },
+  "comparison_rate_hz": 48000,
+  "alignment": {
+    "mybooks_trim_s": 0.021,
+    "audible_trim_s": 0.0,
+    "aligned_duration_s": 35.882666666666665,
+    "speech_waveform_correlation": 0.9999925820727131,
+    "polarity_inverted": false,
+    "stable_overlap_start_s": 12.0,
+    "stable_overlap_end_s": 35.882666666666665,
+    "analyzed_duration_s": 23.882666666666665,
+    "full_overlap_correlation_before_restriction": 0.8590049513360947
+  },
+  "clock_drift": {
+    "windows": [
+      {
+        "time_s": 2.0,
+        "local_lag_ms": 0.0,
+        "correlation": 0.9999998954794166,
+        "local_level_gain_db": -4.748753735884461e-06
+      },
+      {
+        "time_s": 6.970625,
+        "local_lag_ms": 0.0,
+        "correlation": 0.9999999688079493,
+        "local_level_gain_db": -1.6057345760072324e-06
+      },
+      {
+        "time_s": 11.941375,
+        "local_lag_ms": 0.0,
+        "correlation": 0.9999999096952008,
+        "local_level_gain_db": -2.8683478521829223e-05
+      },
+      {
+        "time_s": 16.912,
+        "local_lag_ms": 0.0,
+        "correlation": 0.9999998087872184,
+        "local_level_gain_db": -1.6219686365487086e-06
+      },
+      {
+        "time_s": 21.88275,
+        "local_lag_ms": 0.0,
+        "correlation": 0.999999971947889,
+        "local_level_gain_db": 2.5326503685094923e-06
+      }
+    ],
+    "estimated_relative_clock_ppm": 0.0,
+    "endpoint_lag_change_ms": 0.0
+  },
+  "window_comparison_valid": true,
+  "window_alignment_issues": [],
+  "uncorrected_waveform_null_db": -24.613259567673403,
+  "waveform_null_caution": "Integer-sample alignment and one gain only; residual includes fractional delay, resampling and capture variation",
+  "candidate_window_alignment": [
+    {
+      "start_s": 5.921333333333334,
+      "end_s": 6.281333333333333,
+      "context_lag_ms": 0.0,
+      "context_correlation": 0.9999999630801142
+    },
+    {
+      "start_s": 12.470666666666666,
+      "end_s": 12.830666666666666,
+      "context_lag_ms": 0.0,
+      "context_correlation": 0.9999999474084668
+    },
+    {
+      "start_s": 23.414666666666665,
+      "end_s": 23.774666666666665,
+      "context_lag_ms": 0.0,
+      "context_correlation": 0.9999999812984532
+    }
+  ],
+  "mybooks_level_matching_gain_db": -8.073352797645998e-06,
+  "level_reference": "200-3500 Hz band RMS, averaged channel power over aligned excerpt; same gain in all windows",
+  "spectral_channel_handling": "Average of channel powers, not power of a mono sum; alignment/waveform use mono",
+  "window_label": "automatic high-frequency candidates; phonemes unconfirmed",
+  "aligned_windows_s": [
+    [
+      5.921333333333334,
+      6.281333333333333
+    ],
+    [
+      12.470666666666666,
+      12.830666666666666
+    ],
+    [
+      23.414666666666665,
+      23.774666666666665
+    ]
+  ],
+  "speech": {
+    "mybooks": {
+      "200-4000_Hz": {
+        "measurable": true,
+        "power_dbfs": -23.904906223191908,
+        "fraction": 0.9989301003442902
+      },
+      "4000-8000_Hz": {
+        "measurable": true,
+        "power_dbfs": -54.49729543816237,
+        "fraction": 0.0008715577684649997
+      },
+      "8000-11000_Hz": {
+        "measurable": true,
+        "power_dbfs": -60.938226584869625,
+        "fraction": 0.00019778942302305403
+      },
+      "11000-16000_Hz": {
+        "measurable": true,
+        "power_dbfs": -86.50208473854013,
+        "fraction": 5.493096748501448e-07
+      },
+      "16000-20000_Hz": {
+        "measurable": true,
+        "power_dbfs": -108.91088768814937,
+        "fraction": 3.1545466429611858e-09
+      },
+      "energy_99_percent_frequency_hz": 1570.3125
+    },
+    "audible": {
+      "200-4000_Hz": {
+        "measurable": true,
+        "power_dbfs": -23.90490551661483,
+        "fraction": 0.9989753457577596
+      },
+      "4000-8000_Hz": {
+        "measurable": true,
+        "power_dbfs": -54.651666342619755,
+        "fraction": 0.000841160145725324
+      },
+      "8000-11000_Hz": {
+        "measurable": true,
+        "power_dbfs": -61.27750336556076,
+        "fraction": 0.0001829342336084737
+      },
+      "11000-16000_Hz": {
+        "measurable": true,
+        "power_dbfs": -86.4442574702841,
+        "fraction": 5.56697889440167e-07
+      },
+      "16000-20000_Hz": {
+        "measurable": true,
+        "power_dbfs": -108.89669242968057,
+        "fraction": 3.1650172318762294e-09
+      },
+      "energy_99_percent_frequency_hz": 1570.3125
+    }
+  },
+  "raw_speech": {
+    "mybooks": {
+      "200-4000_Hz": {
+        "measurable": true,
+        "power_dbfs": -23.904898149839113,
+        "fraction": 0.9989301003442902
+      },
+      "4000-8000_Hz": {
+        "measurable": true,
+        "power_dbfs": -54.497287364809566,
+        "fraction": 0.0008715577684650001
+      },
+      "8000-11000_Hz": {
+        "measurable": true,
+        "power_dbfs": -60.93821851151682,
+        "fraction": 0.00019778942302305406
+      },
+      "11000-16000_Hz": {
+        "measurable": true,
+        "power_dbfs": -86.50207666518733,
+        "fraction": 5.493096748501449e-07
+      },
+      "16000-20000_Hz": {
+        "measurable": true,
+        "power_dbfs": -108.91087961479657,
+        "fraction": 3.154546642961187e-09
+      },
+      "energy_99_percent_frequency_hz": 1570.3125
+    },
+    "audible": {
+      "200-4000_Hz": {
+        "measurable": true,
+        "power_dbfs": -23.90490551661483,
+        "fraction": 0.9989753457577596
+      },
+      "4000-8000_Hz": {
+        "measurable": true,
+        "power_dbfs": -54.651666342619755,
+        "fraction": 0.000841160145725324
+      },
+      "8000-11000_Hz": {
+        "measurable": true,
+        "power_dbfs": -61.27750336556076,
+        "fraction": 0.0001829342336084737
+      },
+      "11000-16000_Hz": {
+        "measurable": true,
+        "power_dbfs": -86.4442574702841,
+        "fraction": 5.56697889440167e-07
+      },
+      "16000-20000_Hz": {
+        "measurable": true,
+        "power_dbfs": -108.89669242968057,
+        "fraction": 3.1650172318762294e-09
+      },
+      "energy_99_percent_frequency_hz": 1570.3125
+    }
+  },
+  "candidates": {
+    "mybooks": {
+      "200-4000_Hz": {
+        "measurable": true,
+        "power_dbfs": -29.103241376849958,
+        "fraction": 0.9676820700792426
+      },
+      "4000-8000_Hz": {
+        "measurable": true,
+        "power_dbfs": -45.11092051989039,
+        "fraction": 0.02426413311562021
+      },
+      "8000-11000_Hz": {
+        "measurable": true,
+        "power_dbfs": -49.90658756188664,
+        "fraction": 0.008042629744188784
+      },
+      "11000-16000_Hz": {
+        "measurable": true,
+        "power_dbfs": -78.48509753733708,
+        "fraction": 1.1156990881915083e-05
+      },
+      "16000-20000_Hz": {
+        "measurable": true,
+        "power_dbfs": -108.93024494601607,
+        "fraction": 1.0070066471150741e-08
+      },
+      "energy_99_percent_frequency_hz": 4218.75
+    },
+    "audible": {
+      "200-4000_Hz": {
+        "measurable": true,
+        "power_dbfs": -29.10325611677171,
+        "fraction": 0.9663609650837303
+      },
+      "4000-8000_Hz": {
+        "measurable": true,
+        "power_dbfs": -44.87933276300997,
+        "fraction": 0.025558285329360955
+      },
+      "8000-11000_Hz": {
+        "measurable": true,
+        "power_dbfs": -49.88714210713085,
+        "fraction": 0.008067719307814556
+      },
+      "11000-16000_Hz": {
+        "measurable": true,
+        "power_dbfs": -77.80849880827489,
+        "fraction": 1.30201236810142e-05
+      },
+      "16000-20000_Hz": {
+        "measurable": true,
+        "power_dbfs": -108.88767398824146,
+        "fraction": 1.015541304069167e-08
+      },
+      "energy_99_percent_frequency_hz": 4429.6875
+    }
+  },
+  "raw_candidates": {
+    "mybooks": {
+      "200-4000_Hz": {
+        "measurable": true,
+        "power_dbfs": -29.10323330349716,
+        "fraction": 0.9676820700792423
+      },
+      "4000-8000_Hz": {
+        "measurable": true,
+        "power_dbfs": -45.1109124465376,
+        "fraction": 0.02426413311562021
+      },
+      "8000-11000_Hz": {
+        "measurable": true,
+        "power_dbfs": -49.906579488533836,
+        "fraction": 0.008042629744188783
+      },
+      "11000-16000_Hz": {
+        "measurable": true,
+        "power_dbfs": -78.48508946398428,
+        "fraction": 1.115699088191508e-05
+      },
+      "16000-20000_Hz": {
+        "measurable": true,
+        "power_dbfs": -108.93023687266329,
+        "fraction": 1.0070066471150741e-08
+      },
+      "energy_99_percent_frequency_hz": 4218.75
+    },
+    "audible": {
+      "200-4000_Hz": {
+        "measurable": true,
+        "power_dbfs": -29.10325611677171,
+        "fraction": 0.9663609650837303
+      },
+      "4000-8000_Hz": {
+        "measurable": true,
+        "power_dbfs": -44.87933276300997,
+        "fraction": 0.025558285329360955
+      },
+      "8000-11000_Hz": {
+        "measurable": true,
+        "power_dbfs": -49.88714210713085,
+        "fraction": 0.008067719307814556
+      },
+      "11000-16000_Hz": {
+        "measurable": true,
+        "power_dbfs": -77.80849880827489,
+        "fraction": 1.30201236810142e-05
+      },
+      "16000-20000_Hz": {
+        "measurable": true,
+        "power_dbfs": -108.88767398824146,
+        "fraction": 1.015541304069167e-08
+      },
+      "energy_99_percent_frequency_hz": 4429.6875
+    }
+  },
+  "limitations": [
+    "Output sample rate is not source bandwidth.",
+    "Spectral differences alone do not establish perceived fidelity or their cause.",
+    "Automatic windows are candidate fricatives, not confirmed sibilants.",
+    "Candidate comparisons are withheld if local correlation or residual drift checks fail.",
+    "Capture method, route, settings, matching recording and repeatability require separate verification."
+  ],
+  "tool_versions": {
+    "numpy": "2.3.5",
+    "scipy": "1.18.1",
+    "matplotlib": "3.11.2"
+  }
+}

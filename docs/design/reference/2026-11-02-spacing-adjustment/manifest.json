@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "status": "captured",
+  "cases": [
+    "book-details"
+  ],
+  "captures": {
+    "audible-centered-detail-top-dark.png": {
+      "sha256": "9ee00ec2f1fc14053c2d553781b35d4f2543f4f126fabc8da280b5f9aef0013e"
+    },
+    "audible-centered-detail-sources-dark.png": {
+      "sha256": "58e0224b8d87a31e9aacc37e5ab101f836b310231b829d3d2d93c65ec8d2a1c4"
+    }
+  },
+  "design_approval": "not_assessed",
+  "font_scale": 1.0,
+  "device": {
+    "model": "sdk_gphone64_arm64",
+    "sdk": "36",
+    "fingerprint": "google/sdk_gphone64_arm64/emu64a:16/BE2A.250530.026.F3/13894323:userdebug/dev-keys"
+  },
+  "source": {
+    "commit": "ecba442a87d550dd37447f45b2ea09dead36a563",
+    "sha256": "e3a1c43523df5f7d0e1a59234d05fa18240a56151bbee53a69c51389603d2332"
+  },
+  "fixtures": {
+    "audible-centered-detail-top-dark.json": {
+      "schemaVersion": 1,
+      "fixtureCase": "book-details",
+      "name": "audible-centered-detail-top-dark",
+      "fixtureDataId": "lantern-owned-audible-v1",
+      "theme": "DARK",
+      "fontScale": 1,
+      "captureScope": "full-screen",
+      "readyState": "Download HQ \u00b7 541 MB",
+      "packageName": "app.mybooks.redesignqa",
+      "sdkInt": 36,
+      "widthPx": 1080,
+      "heightPx": 2400,
+      "sampleData": true
+    },
+    "audible-centered-detail-sources-dark.json": {
+      "schemaVersion": 1,
+      "fixtureCase": "book-details",
+      "name": "audible-centered-detail-sources-dark",
+      "fixtureDataId": "lantern-owned-audible-v1",
+      "theme": "DARK",
+      "fontScale": 1,
+      "captureScope": "full-screen",
+      "readyState": "More results",
+      "packageName": "app.mybooks.redesignqa",
+      "sdkInt": 36,
+      "widthPx": 1080,
+      "heightPx": 2400,
+      "sampleData": true
+    }
+  },
+  "artifacts": [
+    {
+      "package": "app.mybooks.redesignqa",
+      "sha256": "c2dfb55a9b71b23053cd2ff89a8c9767474f3f17af2648877d3153da58c81031",
+      "signer_sha256": "54b177f07f8418ba0b4134f0e02aafb19d8732ba4a40ae53bee102def7d6fbf4"
+    },
+    {
+      "package": "app.mybooks.redesignqa.test",
+      "sha256": "6d2624f14d1eb1ba6eb9f8a62e936711e650cfe6ab3b8d2763c25241e1590f3d",
+      "signer_sha256": "54b177f07f8418ba0b4134f0e02aafb19d8732ba4a40ae53bee102def7d6fbf4"
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "data": {
+    "getSimilarBooks": {
+      "edges": [
+        {
+          "node": {
+            "legacyId": 228928465,
+            "title": "A Parade of Horribles",
+            "webUrl": "https://www.goodreads.com/book/show/228928465-a-parade-of-horribles",
+            "imageUrl": "https://m.media-amazon.com/images/S/compressed.photo.goodreads.com/books/1768406680i/228928465.jpg",
+            "work": {
+              "stats": {
+                "averageRating": 4.6,
+                "ratingsCount": 135111
+              }
+            },
+            "primaryContributorEdge": {
+              "node": {
+                "name": "Matt Dinniman"
+              }
+            }
+          }
+        },
+        {
+          "node": {
+            "legacyId": 232497556,
+            "title": "This Inevitable Ruin",
+            "webUrl": "https://www.goodreads.com/book/show/232497556-this-inevitable-ruin",
+            "imageUrl": "https://m.media-amazon.com/images/S/compressed.photo.goodreads.com/books/1760789256i/232497556.jpg",
+            "work": {
+              "stats": {
+                "averageRating": 4.66,
+                "ratingsCount": 185977
+              }
+            },
+            "primaryContributorEdge": {
+              "node": {
+                "name": "Matt Dinniman"
+              }
+            }
+          }
+        },
+        {
+          "node": {
+            "legacyId": 233717212,
+            "title": "Operation Bounce House",
+            "webUrl": "https://www.goodreads.com/book/show/233717212-operation-bounce-house",
+            "imageUrl": "https://m.media-amazon.com/images/S/compressed.photo.goodreads.com/books/1752549468i/233717212.jpg",
+            "work": {
+              "stats": {
+                "averageRating": 3.88,
+                "ratingsCount": 44538
+              }
+            },
+            "primaryContributorEdge": {
+              "node": {
+                "name": "Matt Dinniman"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

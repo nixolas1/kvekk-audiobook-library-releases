@@ -1,0 +1,28 @@
+<details id="faq-android-auto">
+  <summary><span class="disclosure-title">Why is Kvekk missing from Android Auto?</span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+  <p>Android Auto projects apps from your phone. Open Android Auto on the car display, rather than the car’s built-in app store or dashboard.</p>
+  <p>Google normally requires apps in real vehicles to come from a trusted installer such as Google Play. This website’s APK is a direct install. For media apps, Google offers an optional <strong>Unknown sources</strong> setting:</p>
+  <ol>
+    <li>While parked, open your phone’s Settings, search for <strong>Android Auto</strong>, and open its settings.</li>
+    <li>Near the bottom, under <strong>About</strong>, tap <strong>Version</strong> to expand it. Tap <strong>Version and permission info</strong> ten times, then accept <strong>Allow development settings?</strong></li>
+    <li>Open the three-dot menu → <strong>Developer settings</strong> → enable <strong>Unknown sources</strong>.</li>
+    <li>Return to Android Auto settings → <strong>Customize launcher</strong>. Select Kvekk if it appears.</li>
+    <li>Reconnect Android Auto, then look for Kvekk in its app launcher. Download a book on the phone before listening.</li>
+  </ol>
+  <p>You choose this setting on your phone; Kvekk cannot change it. Phone, Android Auto and car versions can affect availability, so these steps do not guarantee that Kvekk will appear.</p>
+  <p>Google’s instructions: <a href="https://developer.android.com/training/cars/testing#real-vehicles">trusted installers and unknown sources</a> · <a href="https://support.google.com/androidauto/answer/15203775?hl=en">opening Android Auto developer settings</a>.</p>
+</details>
+<script>
+  const setup = document.querySelector<HTMLDetailsElement>('#faq-android-auto');
+  const openSetup = () => {
+    if (setup) setup.open = true;
+  };
+  const openFromHash = () => {
+    if (window.location.hash === '#faq-android-auto') openSetup();
+  };
+  openFromHash();
+  window.addEventListener('hashchange', openFromHash);
+  document.querySelectorAll<HTMLAnchorElement>('a[href="#faq-android-auto"]').forEach(link => {
+    link.addEventListener('click', openSetup);
+  });
+</script>

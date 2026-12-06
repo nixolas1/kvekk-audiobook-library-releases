@@ -1,0 +1,15 @@
+{
+  "branches": [
+    {
+      "city": "Oslo",
+      "country": "Norway",
+      "systems": [
+        {
+          "fulfillmentId": "oslo",
+          "name": "Oslo Public Library"
+        }
+      ]
+    }
+  ],
+  "systems": []
+}

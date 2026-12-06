@@ -1,0 +1,66 @@
+{
+  "purpose": "Original generated tones; no purchased media or account material.",
+  "ffmpeg": "ffmpeg version 9.0.2 Copyright (c) 2000-2026 the FFmpeg developers",
+  "files": {
+    "tone.mp3": {
+      "codec": "libmp3lame",
+      "muxer": "mp3",
+      "sha256": "54aa4d14acf8b70293684aca6a0cce8a0335be34b69c5174dd7db3d64f9290eb",
+      "bytes": 8492
+    },
+    "tone.m4b": {
+      "codec": "aac",
+      "muxer": "ipod",
+      "sha256": "840d62dcc3d041e6d4ae9723c4f71fb7ede9f5615ac332468784d6f689ff94be",
+      "bytes": 9994
+    },
+    "tone.m4a": {
+      "codec": "aac",
+      "muxer": "ipod",
+      "sha256": "840d62dcc3d041e6d4ae9723c4f71fb7ede9f5615ac332468784d6f689ff94be",
+      "bytes": 9994
+    },
+    "tone.aac": {
+      "codec": "aac",
+      "muxer": "adts",
+      "sha256": "ec2d52d657535e3908c04ad050b602627db35e1279654001e37b7f2d4829e706",
+      "bytes": 9332
+    },
+    "tone.ogg": {
+      "codec": "vorbis",
+      "muxer": "ogg",
+      "sha256": "8dc349cf41d3abc9e9d57875f697162f76c1dbe7a112b10e1cbd2b6d79561179",
+      "bytes": 7585
+    },
+    "tone.opus": {
+      "codec": "libopus",
+      "muxer": "opus",
+      "sha256": "fd49b183d2ce9b99f6041ba79adfa4ef950bbff8405002f125bd0f360c0deb5d",
+      "bytes": 10060
+    },
+    "tone.flac": {
+      "codec": "flac",
+      "muxer": "flac",
+      "sha256": "e15f2c19059fc8116d48a658d2b74c122c9f3048e4b0aaa37308e3dda9ba615c",
+      "bytes": 25256
+    },
+    "tone.wav": {
+      "codec": "pcm_s16le",
+      "muxer": "wav",
+      "sha256": "a112df7324236af8114637d78cafbf60c1c3a793e3b0777c942e7c8dcb59222a",
+      "bytes": 96078
+    },
+    "tone-with-cover.mp3": {
+      "codec": "libmp3lame",
+      "attachedPicture": "cover-3.jpg",
+      "sha256": "fbc30065a3cbcf43e6fad3d066af6e18592d974cb817c66faeb1134628f08f4c",
+      "bytes": 25793
+    },
+    "tone-with-cover.m4b": {
+      "codec": "aac",
+      "attachedPicture": "cover-3.jpg",
+      "sha256": "f2b9af2bc786a9e76a33cdf98ce5c53f025c3f648745d7a248784731b0541baf",
+      "bytes": 27295
+    }
+  }
+}

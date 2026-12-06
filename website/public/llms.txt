@@ -1,0 +1,28 @@
+# Kvekk Audiobook Library
+
+> Kvekk is an early-access Android audiobook library for finding, downloading and listening to audiobooks. The iOS app is not released; the website accepts interest registrations and optional launch-email requests.
+
+Series shelves, source search, chapters, playback speed, sleep timer and output-specific sound settings are described with screenshots on the homepage. The native screenshot gallery uses a disclosed sample library and staged source availability, listening activity, release dates and reminders. Provider availability, sign-in and download support vary; a listing does not guarantee playable audio. App source is private under source-available noncommercial terms; public releases, feedback and standalone plugin documentation are available on GitHub.
+
+## Website
+
+- [Home](https://kvekk.no/): app overview, screenshots, current Android release and iOS interest form.
+- [About](https://kvekk.no/about/): project, licensing, updates and contribution information.
+- [Privacy](https://kvekk.no/privacy/): app storage, provider requests and website interest/download-count privacy.
+
+## Markdown mirrors
+
+These mirror rendered page content and are marked noindex for search engines. They are alternate reading formats, not extra feature pages.
+
+- [Features](https://kvekk.no/features.md): grouped Android feature catalog from the homepage.
+- [FAQ](https://kvekk.no/faq.md): practical Android beta questions and answers from the homepage.
+- [Full website text](https://kvekk.no/llms-full.txt): combined Home, About and Privacy content.
+- [Home Markdown](https://kvekk.no/index.md)
+- [About Markdown](https://kvekk.no/about.md)
+- [Privacy Markdown](https://kvekk.no/privacy.md)
+
+## Releases and plugins
+
+- [Android releases](https://github.com/nixolas1/kvekk-audiobook-library-releases/releases): signed APKs, release notes and checksums.
+- [Community](https://github.com/nixolas1/kvekk-audiobook-library-releases): feedback and contribution guidance; this is not the Android source repository.
+- [Plugin guide](https://github.com/nixolas1/kvekk-audiobook-library-releases/blob/main/docs/plugins.md): declarative source-plugin example and validation limits.

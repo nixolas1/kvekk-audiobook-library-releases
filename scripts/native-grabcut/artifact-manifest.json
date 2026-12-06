@@ -1,0 +1,14 @@
+[
+  {
+    "abi": "arm64-v8a",
+    "bytes": 857192,
+    "deflate6_bytes": 300572,
+    "sha256": "3c5d374f153ff668ad4e7c394ba9aa6f3e12fff0996ed5175e7acd7eff867404"
+  },
+  {
+    "abi": "x86_64",
+    "bytes": 825288,
+    "deflate6_bytes": 295860,
+    "sha256": "98ac4f0f27dab9c3d17dbfff4cfe4dd5fbb97a477f8327b298fd57685a1b3631"
+  }
+]

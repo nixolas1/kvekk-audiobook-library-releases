@@ -1,0 +1,17 @@
+<resources>
+    <style name="Theme.MyAudiobooks.Base" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:colorAccent">#9A4C1F</item>
+        <item name="android:windowBackground">#F6EBDD</item>
+    </style>
+    <style name="Theme.MyAudiobooks" parent="Theme.MyAudiobooks.Base" />
+    <style name="Theme.MyAudiobooks.Dark" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:colorAccent">#F1B278</item>
+        <item name="android:windowBackground">#241C17</item>
+    </style>
+</resources>

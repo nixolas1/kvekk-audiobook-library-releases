@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "publicRepository": "nixolas1/kvekk-audiobook-library-releases",
+  "packageName": "no.nixo.kvekk",
+  "sourceArchive": {
+    "name": "FFmpegKit-6.0.4-kvekk-audio-corresponding-source.tar.gz",
+    "sha256": "cb7c41fb7a5ee0e440b57cb5628a074898fba522beb7cc2700a06bab0451fcea",
+    "cppRuntimeSha256": {
+      "lib/arm64-v8a/libc++_shared.so": "4397241b4bd20a8e579bfb41d21107857e12985f6a01ca0c2a5f83380d1270b4",
+      "lib/x86_64/libc++_shared.so": "db9609240e60ca18b816a5e95a6bbc784e799261efbd5b30c8e2e03b540b3fa8"
+    }
+  },
+  "website": {
+    "root": "website",
+    "dist": "website/dist",
+    "url": "https://kvekk.no"
+  }
+}

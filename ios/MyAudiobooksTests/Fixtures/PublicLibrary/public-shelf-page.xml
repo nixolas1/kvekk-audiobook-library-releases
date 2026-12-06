@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Synthetic public shelf</title>
+<item><book_id>101</book_id><title><![CDATA[A <b>Synthetic</b> Book]]></title><author_name>Fixture Author</author_name><book_description><![CDATA[<p>Original synthetic metadata &amp; a description.</p>]]></book_description><book_image_url>https://i.gr-assets.com/synthetic-cover.jpg</book_image_url><average_rating>4.25</average_rating><user_rating>5</user_rating><user_shelves>read, favorites</user_shelves></item>
+<item><book_id>102</book_id><title>Another Fixture</title><author_name>Second Author</author_name><book_image_url>http://unsafe.example.test/cover</book_image_url><average_rating>NaN</average_rating><user_rating>0</user_rating><user_shelves>to-read</user_shelves></item>
+</channel></rss>
