@@ -19,7 +19,7 @@ try {
     await page.evaluate(() => document.fonts.ready);
     await page.locator('.hero-wordmark').waitFor({timeout:10000});
     await page.locator('.download-actions').waitFor({timeout:10000});
-    await page.screenshot({path:screenshot, fullPage:false});
+    if (screenshot) await page.screenshot({path:screenshot, fullPage:false});
     console.log(JSON.stringify({browser:browser.version(), viewport:{width:1440,height:1100}, url:page.url()}));
   }
 } finally { await browser.close(); }

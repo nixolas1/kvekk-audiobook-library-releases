@@ -72,7 +72,9 @@ def verify_http(url, download, fetch=request):
 def browser_check(url=None, screenshot=None):
     args = ['node', str(ROOT / 'scripts/verify_website_release.mjs')]
     if url:
-        args += [url, str(screenshot)]
+        args.append(url)
+        if screenshot is not None:
+            args.append(str(screenshot))
     result = subprocess.run(args, capture_output=True, text=True, timeout=90)
     if result.returncode:
         # Browser exceptions can contain remote text. Keep logs private and output bounded.

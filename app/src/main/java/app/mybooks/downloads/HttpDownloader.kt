@@ -1,6 +1,7 @@
 package app.mybooks.downloads
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
@@ -113,9 +114,19 @@ internal class HttpDownloader(
         val scoped = transport?.let { it.validate(url.toString()); it.open(url.toString(), headers.names().associateWith { name -> headers[name].orEmpty() }) }
         val (response, call) = if (scoped == null) open(url, headers) else scoped.response to null
         return coroutineScope {
-            val watcher = launch { try { awaitCancellation() } finally { if (call != null) call.cancel() else scoped?.cancel() } }
+            var completedNormally = false
+            val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    if (!completedNormally) {
+                        if (call != null) call.cancel() else scoped?.cancel()
+                    }
+                }
+            }
             try {
                 response.use { r -> receive(r, url, part, metaFile, stored, resumeFrom, fallbackName, onProgress) }
+                    .also { completedNormally = true }
             } finally {
                 watcher.cancel()
             }

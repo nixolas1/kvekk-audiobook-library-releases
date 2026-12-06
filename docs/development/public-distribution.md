@@ -8,7 +8,7 @@ General signing, version allocation, build gates and tag handoff belong in [phon
 
 Two GitHub Actions workflows serve distinct roles:
 
-- `.github/workflows/release.yml` runs on `v*` tag pushes (or cache-warming manual runs) and publishes **only** inside the private source repository; it does not copy assets to the public channel or deploy the website.
+- `.github/workflows/release.yml` runs only on manual `workflow_dispatch` from `main` (gated by the `production` environment) to test and build a signed Android release without publishing to the public channel or touching the website.
 - `.github/workflows/deploy.yml` runs on manual `workflow_dispatch` from `main` and performs the full public Android release, anonymous asset verification, and `https://kvekk.no` website deployment (see [Remote GitHub Actions deployment](#remote-github-actions-deployment) below). On a real local machine with local signing credentials, default to the local Mac pipeline (`scripts/deploy.py --execute`) for faster Apple Silicon builds; use `.github/workflows/deploy.yml` on cloud/server environments without local signing keys, or whenever the user explicitly asks to **`deploy ci`** (e.g. to trigger a release and close their Mac).
 
 No token belongs in the app or public notes. The public channel is active; see [the 2026.12.02 release receipt](verification-2026-12-02-public-release.md) (and earlier [2026.11.10.1 verification](verification-2026-11-10-public-release.md)).
@@ -23,7 +23,7 @@ In addition to the existing Android signing secrets (`RELEASE_KEYSTORE_BASE64`, 
 
 | Secret | Required scope | Purpose |
 |---|---|---|
-| `PUBLIC_RELEASE_TOKEN` | Fine-grained PAT restricted **only** to `nixolas1/kvekk-audiobook-library-releases` with **Contents: read-only** (the pipeline checks that it cannot push) | Creates, inspects, and publishes the public GitHub release and its assets |
+| `PUBLIC_RELEASE_TOKEN` | Fine-grained PAT restricted **only** to `nixolas1/kvekk-audiobook-library-releases` with **Contents: read/write**, stored as a `production` **environment** secret | Creates, inspects, and publishes the public GitHub release and fast-forwards `website-release` |
 | `VERCEL_SCOPE`, `VERCEL_PROJECT`, `VERCEL_PROJECT_ID`, `VERCEL_ORG_ID` | Values from the Vercel project (hidden from the public tree) | Optional metadata for the CI website check step |
 
 The website itself deploys through Vercel's GitHub integration (see [Website deployment](#website-deployment-via-the-website-release-branch)), so CI never holds a Vercel deploy token. Git pushes inside the workflow authenticate with the ephemeral `github.token` injected per step via `GIT_CONFIG_*` variables, never persisted to disk.
@@ -76,9 +76,9 @@ One-time setup in the Vercel dashboard (only the owner can do this):
 
 Deployment flow afterwards:
 
-- `.github/workflows/website-release.yml` runs when a push to `main` changes `website/**`; it runs the website tests and build, then force-pushes `main` to the `website-release` branch, which triggers the Vercel production deployment.
+- `.github/workflows/website-release.yml` runs in the `production` environment when a push to `main` changes `website/**`; after owner approval it runs the website tests and build, then fast-forwards `website-release` to `main`, which triggers the Vercel production deployment.
 - Verify after a deploy: `python3 scripts/verify_website_release.py` checks the homepage, routes, and that `/api/download` still redirects to the stable `releases/latest/download/Kvekk-latest.apk` asset; add `--output <dir>` for a screenshot and evidence JSON.
-- The `production` GitHub environment requires the owner's approval before any workflow job that publishes or deploys can run.
+- The `production` GitHub environment is restricted to branch `main` and requires the owner's approval before any workflow job that publishes or deploys can run. All signing and release secrets belong in the `production` environment (not repository-level secrets).
 
 ## Saved deployment pipeline
 

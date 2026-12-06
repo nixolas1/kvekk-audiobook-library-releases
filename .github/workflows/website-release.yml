@@ -10,22 +10,28 @@ on:
       - '.github/workflows/website-release.yml'
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: website-release
   cancel-in-progress: false
 jobs:
   mirror:
+    if: ${{ github.repository == 'nixolas1/kvekk-audiobook-library-releases' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    environment: production
     steps:
+      - name: Verify main branch ref
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Website release mirror may only run from refs/heads/main (got $GITHUB_REF)."
+            exit 1
+          fi
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          persist-credentials: true
-      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
-        with:
-          distribution: temurin
-          java-version: '17'
+          fetch-depth: 0
+          ref: main
+          persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - name: Install website dependencies
         working-directory: website
@@ -39,4 +45,14 @@ jobs:
         working-directory: website
         run: bun run build
       - name: Fast-forward website-release to main
-        run: git push origin "main:website-release" --force
+        env:
+          GIT_PUSH_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: credential.helper
+          GIT_CONFIG_VALUE_0: '!f() { printf "username=x-access-token\n"; printf "password=%s\n" "$GIT_PUSH_TOKEN"; }; f'
+        run: |
+          if [ -z "$GIT_PUSH_TOKEN" ]; then
+            echo "::error::Missing required production secret: PUBLIC_RELEASE_TOKEN"
+            exit 1
+          fi
+          git push origin "HEAD:refs/heads/website-release"
