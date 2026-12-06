@@ -44,4 +44,4 @@ Keep reads bounded and avoid rereading unchanged files. Save verbose logs and te
 
 ## Documentation ownership
 
-Each topic has one home; link to it rather than copying its instructions. Keep this file short. Procedures belong in the workflow or the existing area guide, dated evidence records the tested commit, and proposed tooling belongs in [tooling priorities](docs/development/tooling-priorities.md). Versions come from Gradle; do not refresh a verification date without rerunning its checks.
+Each topic has one home; link to it rather than copying its instructions. Keep this file short. Procedures belong in the workflow or the existing area guide, dated evidence records the tested commit, and proposed tooling belongs in [tooling priorities](docs/development/tooling-priorities.md). Versions come from Gradle; do not refresh a verification date without rerunning its checks. Never create `.md` files (verification reports, audits, plans, or notes) in `ios/` root; keep iOS docs under `docs/` and report routine verification results in PRs or chat.

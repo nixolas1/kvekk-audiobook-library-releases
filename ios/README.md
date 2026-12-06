@@ -1,12 +1,6 @@
 # Native iPhone app in progress
 
-Native SwiftUI/SwiftData/AVAudioEngine app for iOS 26+, with a narrow Kotlin Multiplatform `SharedCore` framework. The personal-use app is being developed toward Android parity; the current checkpoint does not complete that goal. See [parity backlog](../docs/development/ios-parity-backlog.md) and [iOS plan](../docs/future-plans/ios-app.md).
-
-The latest [24 October bounded parity batch](verification-2026-10-24-parity.md) adds unified automatic source lookup from saved/catalog/discovery/account books, native public Audible, library filters/series/covers, copied folder import/rescan, discovery/offline Series picks, provider ratings, completion/actions and a common transfer queue with shared network policy and measured current-step ETA. It preserves the existing 312-book Review library. Remaining broad parity and hardware/provider limits stay explicit.
-
-The [follow-up repair](verification-2026-10-24-followup.md) verifies named bookmarks, clock-safe history, independent time labels, seven library sorts, portable settings, About & Help/offline notices, richer discovery/native genre browsing and private manual HTTPS audio URLs. The [finite-stream follow-up](verification-2026-10-24-streams.md) adds bounded manual AAC/fMP4 HLS and DASH offline acquisition; unsupported playlist/container forms remain explicit.
-
-The preceding checkpoint adds public chapter downloads, marketplace package management, sleep/player controls, native Audible account/library sync, protected-audio preparation, Goodreads public-shelf imports, TorBox and direct native torrent queues. Native Audible sign-in, 312-book owned-library sync and one real Lobsters download/playback journey are verified on the persistent simulator. A separate original controlled peer verifies native torrent selection, paused resume, exact file hash and playback. Other torrents/providers, physical iPhone behavior and full parity remain open; see [dated checkpoint evidence](verification-2026-10-23-parity.md).
+Native SwiftUI/SwiftData/AVAudioEngine app for iOS 26+, with a narrow Kotlin Multiplatform `SharedCore` framework. The personal-use app is being developed toward Android parity; the current checkpoint does not complete that goal. See [parity backlog](../docs/development/ios-parity-backlog.md) and [iOS plan](../docs/future-plans/ios-app.md). Do not add `.md` files to `ios/` root; keep persistent iOS docs under `docs/`.
 
 ## Build and test
 
@@ -39,8 +33,6 @@ KMP/Android regression checks:
 ./gradlew :shared-core:linkDebugFrameworkIosArm64 :shared-core:linkDebugFrameworkIosSimulatorArm64
 ```
 
-[Foundation verification](verification-2026-10-23.md) and [source, backup and playback checkpoint](verification-2026-10-23-parity.md) record tested sources, artifacts, simulator evidence and remaining gates.
-
 ## Implemented boundary
 
 Local Files import copies audio into app-managed storage and preserves originals. **Library + → Import or rescan folder** (also in Settings) previews bounded scans, remembers selected folder access and skips unchanged imports. Changed chapter sets require explicit relink; lost access never deletes saved books. SwiftData V2 stores recording metadata, progress, follows, bookmarks and listening history, with a tested V1 migration. Portable Android v1 JSON backups transfer metadata, supported settings and listening records; audio must be relinked explicitly. Restored JSON never grants deletion access to external files.
@@ -71,4 +63,4 @@ The original local QA fixture is started with `python3 scripts/ios_torrent_fixtu
 
 AudioBookBay is included as a native source. In **Settings → Sources → AudiobookBay**, enable it if your saved source choices leave it off. In **Search**, select **AudiobookBay**, search a title, open a recording and choose **Choose torrent files**. The app resolves that recording, loads torrent metadata, and waits for your explicit audio-file selection before downloading. Saved missing-audio ABB records also offer **Download from AudiobookBay**. If removed, reinstall through **Source marketplace → Included source catalog → AudiobookBay → Preview installation**.
 
-Optional sign-in is under **Settings → Accounts → AudiobookBay** or the source’s **Source account** link. The website opens in an ephemeral browser; complete it yourself and tap **Verify sign-in**. Only an independent, positive protected-page check permits source-scoped cookies to be saved in Keychain. Public search works anonymously. Real account sign-in has not been exercised; the live public search/detail/torrent-resolution and original controlled download/playback checks are recorded in the [dated evidence](verification-2026-10-23-parity.md#native-audiobookbay-source-integration).
+Optional sign-in is under **Settings → Accounts → AudiobookBay** or the source’s **Source account** link. The website opens in an ephemeral browser; complete it yourself and tap **Verify sign-in**. Only an independent, positive protected-page check permits source-scoped cookies to be saved in Keychain. Public search works anonymously; real account sign-in has not been exercised.

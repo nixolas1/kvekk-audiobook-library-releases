@@ -56,10 +56,6 @@ Dated snapshots describing their stated commit or version—not current policy o
 | Audiobookshelf feature-branch checks and limits | [29 October verification](development/verification-2026-10-29-audiobookshelf.md) |
 | 29 October compact EQ, speaker loudness, discovery read actions and media icon | [Verification](development/verification-2026-10-29-listener-refinements.md) |
 | 28 October folder import, native Explore topics, speed and real-phone upgrade | [Verification](development/verification-2026-10-28-listener-tools.md) |
-| Native iOS follow-up player/discovery/manual-audio checks | [24 October follow-up](../ios/verification-2026-10-24-followup.md) |
-| Current bounded native iOS parity checks | [24 October verification](../ios/verification-2026-10-24-parity.md) |
-| Discover series read selection checks | [24 October series selection](../ios/verification-2026-10-24-series-read.md) |
-| Initial iOS foundation checks and limitations | [23 October verification](../ios/verification-2026-10-23.md) |
 | Session efficiency findings and applied rules | [21 October workflow review](development/workflow-review-2026-10-21.md) |
 | Goodreads metadata and public shelf endpoint evidence | [21 October 2026 research](research/2026-10-21-goodreads.md) |
 | Production readiness, Play policy and plugin distribution assessment | [20 October 2026 audit](research/2026-10-20-production-readiness.md) |
