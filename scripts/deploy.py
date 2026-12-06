@@ -79,9 +79,20 @@ def write(path, data):
     path.write_text(json.dumps(data, indent=2) + '\n')
 
 
-def artifact_names(name, cfg):
-    return [release_asset_names(name, abi)[0] for abi in ('universal', 'arm64-v8a')] + ['Kvekk-latest.apk'] + [
-        'update.json', 'OPEN_SOURCE_NOTICES.txt', cfg['sourceArchive']['name']]
+def source_archive_url(cfg, version=None):
+    name = cfg['sourceArchive']['name']
+    tag = cfg['sourceArchive'].get('publishedTag') or (f'v{version}' if version else None)
+    if tag:
+        return f'https://github.com/{PUBLIC}/releases/download/{tag}/{name}'
+    return f'https://github.com/{PUBLIC}/releases/latest/download/{name}'
+
+
+def artifact_names(name, cfg, include_source_archive=False):
+    names = [release_asset_names(name, abi)[0] for abi in ('universal', 'arm64-v8a')] + [
+        'update.json', 'OPEN_SOURCE_NOTICES.txt']
+    if include_source_archive:
+        names.append(cfg['sourceArchive']['name'])
+    return names
 
 
 def public_target(repo, api):
@@ -156,13 +167,17 @@ def check_source_archive_preflight(cfg):
         raise ValueError('OPEN_SOURCE_NOTICES.txt is missing.')
     expected = cfg['sourceArchive']['sha256']
     name = cfg['sourceArchive']['name']
-    sums_url = f'https://github.com/{PUBLIC}/releases/latest/download/SHA256SUMS'
+    published_tag = cfg['sourceArchive'].get('publishedTag')
+    if published_tag:
+        sums_url = f'https://github.com/{PUBLIC}/releases/download/{published_tag}/SHA256SUMS'
+    else:
+        sums_url = f'https://github.com/{PUBLIC}/releases/latest/download/SHA256SUMS'
     try:
         req = urllib.request.Request(sums_url, headers={'User-Agent': 'kvekk-deploy'})
         with urllib.request.urlopen(req, timeout=30) as resp:
             sums_text = resp.read().decode('utf-8')
     except (urllib.error.URLError, OSError) as error:
-        raise ValueError(f'Could not inspect latest public SHA256SUMS for corresponding source: {error}') from None
+        raise ValueError(f'Could not inspect published SHA256SUMS for corresponding source: {error}') from None
     entries = parse_sha256sums(sums_text)
     published_hash = entries.get(name)
     if published_hash == expected:
@@ -180,8 +195,8 @@ def reuse_published_source_archive(archive, cfg):
     running full verify_source_compatibility() against the newly built APKs and lock.
     """
     expected = cfg['sourceArchive']['sha256']
-    name = cfg['sourceArchive']['name']
-    url = f'https://github.com/{PUBLIC}/releases/latest/download/{name}'
+    url = source_archive_url(cfg)
+    archive.parent.mkdir(parents=True, exist_ok=True)
     temporary = archive.with_suffix(archive.suffix + '.partial')
     try:
         req = urllib.request.Request(url, headers={'User-Agent': 'kvekk-deploy'})
@@ -212,20 +227,27 @@ def stage(output, cfg):
     if folder.exists(): raise ValueError('Staging already exists; inspect its receipt instead of overwriting it.')
     folder.mkdir()
     for n in files: shutil.copyfile(ROOT / 'dist' / n, folder / n)
-    # A version-independent alias so kvekk.no and install links can point at a
-    # stable releases/latest/download URL that always serves the newest APK.
-    shutil.copyfile(folder / files[0], folder / 'Kvekk-latest.apk')
     shutil.copyfile(ROOT / 'OPEN_SOURCE_NOTICES.txt', folder / 'OPEN_SOURCE_NOTICES.txt')
-    archive = folder / cfg['sourceArchive']['name']
-    if not reuse_published_source_archive(archive, cfg):
+    source_name = cfg['sourceArchive']['name']
+    cached_archive = output / 'source-cache' / source_name
+    reused = reuse_published_source_archive(cached_archive, cfg)
+    if not reused:
         from build_ffmpeg_source_bundle import build_bundle
-        build_bundle(output / 'source-cache', None, archive, fetch=True)
-    if sha(archive) != cfg['sourceArchive']['sha256']: raise ValueError('Corresponding-source archive hash differs.')
-    verify_source_compatibility(archive, [folder / n for n in files[:2]], folder / 'OPEN_SOURCE_NOTICES.txt', cfg)
-    hashes = {n: sha(folder / n) for n in artifact_names(name, cfg)}
+        build_bundle(output / 'source-cache', None, cached_archive, fetch=True)
+    if sha(cached_archive) != cfg['sourceArchive']['sha256']: raise ValueError('Corresponding-source archive hash differs.')
+    verify_source_compatibility(cached_archive, [folder / n for n in files[:2]], folder / 'OPEN_SOURCE_NOTICES.txt', cfg)
+    include_source = not (reused and bool(cfg['sourceArchive'].get('publishedTag')))
+    if include_source:
+        shutil.copyfile(cached_archive, folder / source_name)
+    hashes = {n: sha(folder / n) for n in artifact_names(name, cfg, include_source_archive=include_source)}
     (folder / 'SHA256SUMS').write_text(''.join(f'{h}  {n}\n' for n, h in sorted(hashes.items())))
     hashes['SHA256SUMS'] = sha(folder / 'SHA256SUMS')
-    write(output / 'stage.json', dict(version=name, code=code, commit=head, publicRepository=PUBLIC, publicTarget=target, artifacts=hashes))
+    write(output / 'stage.json', dict(
+        version=name, code=code, commit=head, publicRepository=PUBLIC, publicTarget=target,
+        sourceArchiveIncluded=include_source,
+        sourceArchiveUrl=source_archive_url(cfg, version=name) if include_source else source_archive_url(cfg),
+        artifacts=hashes,
+    ))
 
 
 def verify_source_compatibility(archive, apks, notices, cfg):
@@ -264,9 +286,10 @@ def verify_source_compatibility(archive, apks, notices, cfg):
 
 def plan(output, notes, cfg):
     name, code = version(); site = cfg['website']; tag = 'v' + name
-    stable_apk = f'https://github.com/{PUBLIC}/releases/latest/download/Kvekk-latest.apk'
+    stable_apk = site['url'].rstrip('/') + '/api/download'
     receipt = output / 'stage.json'
     target = '<resolved-public-head-from-stage.json>'
+    include_source = not bool(cfg['sourceArchive'].get('publishedTag'))
     if receipt.exists():
         saved = json.loads(receipt.read_text())
         if ((saved.get('version'), saved.get('code'), saved.get('commit'), saved.get('publicRepository')) !=
@@ -274,10 +297,12 @@ def plan(output, notes, cfg):
             saved = None
         if saved is not None and not re.fullmatch('[0-9a-f]{40}', saved.get('publicTarget', '')):
             raise ValueError('Invalid public target receipt.')
-        if saved is not None and saved.get('artifacts') != {n: sha(output / 'public-stage' / n) for n in artifact_names(name, cfg) + ['SHA256SUMS']}:
+        if saved is not None:
+            include_source = bool(saved.get('sourceArchiveIncluded', False))
+        if saved is not None and saved.get('artifacts') != {n: sha(output / 'public-stage' / n) for n in artifact_names(name, cfg, include_source_archive=include_source) + ['SHA256SUMS']}:
             raise ValueError('Staged assets changed; do not emit publication commands.')
         if saved is not None: target = saved['publicTarget']
-    assets = [str(output / 'public-stage' / n) for n in artifact_names(name, cfg) + ['SHA256SUMS']]
+    assets = [str(output / 'public-stage' / n) for n in artifact_names(name, cfg, include_source_archive=include_source) + ['SHA256SUMS']]
     return dict(version=name, code=code, publicRepository=PUBLIC, output=str(output),
         order=['allocate version once in Gradle', 'freeze and commit source', 'signed build',
                'public staging', 'review notes and draft uploaded hashes',

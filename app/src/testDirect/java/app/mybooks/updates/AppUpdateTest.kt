@@ -201,4 +201,20 @@ class AppUpdateTest {
         assertFalse(UpdatePolicy.allowsApkRedirect("http://release-assets.githubusercontent.com/asset", artifact))
     }
 
+    @Test fun simplifiedUnversionedApkNamesAreAccepted() {
+        val base = "https://github.com/${UpdatePolicy.RELEASE_REPOSITORY}/releases/download/v2026.12.07"
+        val body = """
+            {"schemaVersion":1,"packageName":"no.nixo.kvekk","versionCode":99,"versionName":"2026.12.07",
+            "releaseUrl":"https://github.com/${UpdatePolicy.RELEASE_REPOSITORY}/releases/tag/v2026.12.07",
+            "apkUrl":"$base/kvekk-universal.apk",
+            "artifacts":[
+              {"abi":"universal","url":"$base/kvekk-universal.apk","sha256":"${"a".repeat(64)}","size":100},
+              {"abi":"arm64-v8a","url":"$base/kvekk-arm64-v8a.apk","sha256":"${"b".repeat(64)}","size":90}
+            ]}
+        """.trimIndent()
+        val result = UpdatePolicy.select(body, 98) as UpdateResult.Available
+        assertEquals("$base/kvekk-arm64-v8a.apk", result.manifest.artifact(listOf("arm64-v8a"))?.url)
+        assertEquals("$base/kvekk-universal.apk", result.manifest.artifact(listOf("x86_64"))?.url)
+    }
+
 }

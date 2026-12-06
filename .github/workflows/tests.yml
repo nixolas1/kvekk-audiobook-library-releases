@@ -27,8 +27,10 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
-      - name: JVM unit tests and release lint (direct and play)
-        run: ./gradlew :app:testDirectDebugUnitTest :app:testPlayDebugUnitTest :app:lintDirectRelease :app:lintPlayRelease
+      - name: JVM unit tests (direct and play)
+        run: ./gradlew --max-workers=2 :app:testDirectDebugUnitTest :app:testPlayDebugUnitTest
+      - name: Release lint (direct and play)
+        run: ./gradlew --max-workers=2 :app:lintDirectRelease :app:lintPlayRelease
   scripts:
     name: scripts
     runs-on: ubuntu-latest

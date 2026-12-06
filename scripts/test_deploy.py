@@ -23,9 +23,12 @@ class DeploymentDefaultsTest(unittest.TestCase):
             self.assertEqual(p['publicDraft'][p['publicDraft'].index('--repo') + 1], deploy.PUBLIC)
             self.assertIn('notes with spaces.md', p['publicDraft'][-1])
             self.assertNotIn('--clobber', p['publicDraft'])
-            stable = f'https://github.com/{deploy.PUBLIC}/releases/latest/download/Kvekk-latest.apk'
+            stable = self.cfg['website']['url'].rstrip('/') + '/api/download'
             self.assertEqual(p['website']['download'], stable)
             self.assertEqual(p['liveChecks']['download'], stable)
+            self.assertNotIn('Kvekk-latest.apk', deploy.artifact_names('2026.11.03', self.cfg))
+            self.assertNotIn(self.cfg['sourceArchive']['name'], deploy.artifact_names('2026.11.03', self.cfg))
+            self.assertIn(self.cfg['sourceArchive']['name'], deploy.artifact_names('2026.11.03', self.cfg, include_source_archive=True))
             self.assertNotIn('websiteBuild', p)
             self.assertNotIn('expectedVersion', p['liveChecks'])
             self.assertEqual(list(Path(temp).iterdir()), [])

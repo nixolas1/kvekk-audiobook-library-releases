@@ -25,8 +25,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def request(url, method='GET'):
-    opener = urllib.request.build_opener(NoRedirect)
+def request(url, method='GET', follow_redirects=False):
+    opener = urllib.request.build_opener() if follow_redirects else urllib.request.build_opener(NoRedirect)
     req = urllib.request.Request(url, method=method, headers={'User-Agent': 'Kvekk-release-verifier', 'Cache-Control': 'no-cache'})
     try:
         response = opener.open(req, timeout=25)
@@ -44,11 +44,11 @@ def identity(defaults):
     repo = defaults['publicRepository']
     if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo):
         raise ValueError('Invalid public repository.')
-    download = f'https://github.com/{repo}/releases/latest/download/Kvekk-latest.apk'
-    return url.rstrip('/'), download
+    download_prefix = f'https://github.com/{repo}/releases/download/'
+    return url.rstrip('/'), download_prefix
 
 
-def verify_http(url, download, fetch=request):
+def verify_http(url, download_prefix, fetch=request):
     routes = {}
     homepage = None
     for path, expected in [('/', 200), ('/about', 200), ('/privacy', 200), ('/index.md', 200), ('/backend/backend.test.mjs', 404), ('/package.json', 404), ('/.env.local', 404), ('/.env', 404)]:
@@ -60,11 +60,11 @@ def verify_http(url, download, fetch=request):
             homepage = body
     status, headers, _ = fetch(url + '/api/download', method='HEAD')
     location = next((v for k, v in headers.items() if k.lower() == 'location'), None)
-    if status != 302 or location != download:
-        raise ValueError('HEAD /api/download does not redirect to the stable latest-release URL.')
-    asset_status, _, _ = fetch(download, method='HEAD')
-    if asset_status not in (200, 302):
-        raise ValueError(f'The stable download URL resolved to HTTP {asset_status}; expected a live APK asset.')
+    if status != 302 or not location or not location.startswith(download_prefix) or not location.endswith('.apk'):
+        raise ValueError(f'HEAD /api/download did not redirect to a public release APK (got {status}, {location!r}).')
+    asset_status, _, _ = fetch(location, method='HEAD', follow_redirects=True)
+    if asset_status != 200:
+        raise ValueError(f'The download APK URL {location} resolved to HTTP {asset_status}; expected HTTP 200.')
     return {'homepageSha256': hashlib.sha256(homepage).hexdigest(), 'routes': routes,
             'download': {'method': 'HEAD', 'status': status, 'location': location, 'assetStatus': asset_status}}
 

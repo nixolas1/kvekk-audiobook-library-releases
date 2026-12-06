@@ -8,7 +8,7 @@ Find, download and listen on Android.
 
 ## The first chapter of a small app
 
-Early access · Suggestions and feedback welcome :)
+Open Beta · Suggestions and feedback welcome :)
 
 [Download APK](https://kvekk.no/api/download) [Add to Obtainium](obtainium://add/https://github.com/nixolas1/kvekk-audiobook-library-releases) [Release notes](https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/latest) [Send feedback](https://github.com/nixolas1/kvekk-audiobook-library-releases/issues/new/choose) [Android Auto setup](https://kvekk.no/#faq-android-auto) Interested in iOS?
 

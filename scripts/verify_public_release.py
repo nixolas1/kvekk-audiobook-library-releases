@@ -28,7 +28,8 @@ def sdk_tool(name):
 def expected_stage(output, cfg):
     receipt = json.loads((output / 'stage.json').read_text())
     if receipt.get('publicRepository') != PUBLIC: raise ValueError('Unexpected public repository receipt.')
-    names = artifact_names(receipt['version'], cfg) + ['SHA256SUMS']
+    include_source = bool(receipt.get('sourceArchiveIncluded', False))
+    names = artifact_names(receipt['version'], cfg, include_source_archive=include_source) + ['SHA256SUMS']
     expected = {n: sha(output / 'public-stage' / n) for n in names}
     if receipt.get('artifacts') != expected: raise ValueError('Staged assets changed; verification refused.')
     return receipt, expected

@@ -12,14 +12,15 @@ class WebsiteVerificationTest(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.defaults = {'website': {'url': 'https://site.example'}, 'publicRepository': 'owner/releases'}
-        self.download = 'https://github.com/owner/releases/releases/latest/download/Kvekk-latest.apk'
+        self.download = 'https://github.com/owner/releases/releases/download/v2026.12.06.2/Kvekk-v2026.12.06.2.apk'
         self.calls = []
 
-    def fetch(self, url, method='GET'):
-        self.calls.append((url, method))
+    def fetch(self, url, method='GET', follow_redirects=False):
+        self.calls.append((url, method, follow_redirects))
         path = url.removeprefix('https://site.example')
         if url == self.download:
-            return 302, {'Location': 'https://objects.githubusercontent.com/apk'}, b''
+            self.assertTrue(follow_redirects)
+            return 200, {}, b''
         if path == '/api/download':
             self.assertEqual(method, 'HEAD')
             return 302, {'Location': self.download}, b''
@@ -38,14 +39,14 @@ class WebsiteVerificationTest(unittest.TestCase):
         report = self.run_verify()
         self.assertTrue(report['passed'])
         self.assertEqual(report['download']['location'], self.download)
-        self.assertEqual(report['download']['assetStatus'], 302)
-        self.assertIn(('https://site.example/api/download', 'HEAD'), self.calls)
-        self.assertIn((self.download, 'HEAD'), self.calls)
-        self.assertFalse(any('GET' == m and '/api/download' in u for u, m in self.calls))
+        self.assertEqual(report['download']['assetStatus'], 200)
+        self.assertIn(('https://site.example/api/download', 'HEAD', False), self.calls)
+        self.assertIn((self.download, 'HEAD', True), self.calls)
+        self.assertFalse(any('GET' == m and '/api/download' in u for u, m, _ in self.calls))
 
     def test_failure_records_failed_evidence_without_version_or_dist(self):
-        def broken(url, method='GET'):
-            status, headers, body = self.fetch(url, method)
+        def broken(url, method='GET', follow_redirects=False):
+            status, headers, body = self.fetch(url, method, follow_redirects)
             return (404, {}, body) if url.endswith('/about') else (status, headers, body)
         with self.assertRaisesRegex(ValueError, '/about'):
             self.run_verify(fetch=broken)
@@ -57,8 +58,8 @@ class WebsiteVerificationTest(unittest.TestCase):
     def test_wrong_redirect_and_route_fail(self):
         for target in ['/api/download', '/.env']:
             with self.subTest(target=target):
-                def bad(url, method='GET'):
-                    status, headers, body = self.fetch(url, method)
+                def bad(url, method='GET', follow_redirects=False):
+                    status, headers, body = self.fetch(url, method, follow_redirects)
                     return (200, {}, body) if url.endswith(target) else (status, headers, body)
                 with self.assertRaises(ValueError):
                     self.run_verify(fetch=bad)

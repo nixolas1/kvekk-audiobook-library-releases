@@ -173,7 +173,7 @@ def fetch_public_manifest():
 
 
 def default_public_notes(version, cfg):
-    source_url = f"https://github.com/{d.PUBLIC}/releases/download/v{version}/{cfg['sourceArchive']['name']}"
+    source_url = d.source_archive_url(cfg, version=version)
     return (
         f'Kvekk {version} Android release.\n\n'
         f'Corresponding FFmpeg source archive: {source_url}\n'

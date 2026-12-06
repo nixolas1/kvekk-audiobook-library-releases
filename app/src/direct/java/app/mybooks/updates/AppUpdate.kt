@@ -48,6 +48,20 @@ internal object UpdatePolicy {
     fun repositoryOf(manifest: UpdateManifest): String? =
         repositories.firstOrNull { repo -> manifest.releaseUrl.startsWith(releaseBase(repo) + "tag/") }
 
+    private fun allowedApkUrls(base: String, tag: String, abi: String): Set<String> = when (abi) {
+        "universal" -> setOf(
+            base + "download/$tag/Kvekk-$tag.apk",
+            base + "download/$tag/kvekk-universal.apk",
+            base + "download/$tag/Kvekk-universal.apk",
+        )
+        "arm64-v8a" -> setOf(
+            base + "download/$tag/Kvekk-$tag-arm64-v8a.apk",
+            base + "download/$tag/kvekk-arm64-v8a.apk",
+            base + "download/$tag/Kvekk-arm64-v8a.apk",
+        )
+        else -> emptySet()
+    }
+
     fun select(body: String, installedCode: Int): UpdateResult {
         val manifest = runCatching { json.decodeFromString<UpdateManifest>(body) }.getOrNull()
             ?: return UpdateResult.InvalidRelease
@@ -57,11 +71,11 @@ internal object UpdatePolicy {
         val repo = repositoryOf(manifest) ?: return UpdateResult.InvalidRelease
         val base = releaseBase(repo)
         if (!safeTag.matches(tag) || manifest.releaseUrl != base + "tag/" + tag ||
-            manifest.apkUrl != base + "download/$tag/Kvekk-$tag.apk") return UpdateResult.InvalidRelease
+            manifest.apkUrl !in allowedApkUrls(base, tag, "universal")) return UpdateResult.InvalidRelease
         if (manifest.artifacts.map { it.abi }.distinct().size != manifest.artifacts.size || manifest.artifacts.any {
                 it.abi !in setOf("universal", "arm64-v8a") || it.size !in 1..MAX_APK_BYTES ||
                     !Regex("[0-9a-f]{64}").matches(it.sha256) ||
-                    it.url != base + "download/$tag/Kvekk-$tag" + (if (it.abi == "universal") "" else "-arm64-v8a") + ".apk"
+                    it.url !in allowedApkUrls(base, tag, it.abi)
             }) return UpdateResult.InvalidRelease
         return if (manifest.versionCode > installedCode) UpdateResult.Available(manifest) else UpdateResult.Current
     }

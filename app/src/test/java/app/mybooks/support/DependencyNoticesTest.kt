@@ -30,7 +30,7 @@ class DependencyNoticesTest {
         val assets = File("src/main/assets")
         val index = parseNoticeIndex(File(assets, "notices/index.json").readText())
         assertTrue(index.components.isNotEmpty())
-        assertTrue(index.gaps.isNotEmpty())
+        assertTrue(index.gaps.isEmpty())
         val known = index.licenses.map { it.id }.toSet()
         index.licenses.forEach { assertTrue(it.file, File(assets, it.file).isFile) }
         (index.components + index.native).forEach { assertTrue(it.id, known.containsAll(it.licenses)) }

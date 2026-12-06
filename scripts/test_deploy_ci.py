@@ -173,8 +173,8 @@ class DeployCiPrepareTest(unittest.TestCase):
 
     def test_default_notes_include_ffmpeg_link_and_never_private_commits(self):
         notes = deploy_ci.default_public_notes('2026.12.02.1', self.cfg)
-        expected_archive = self.cfg['sourceArchive']['name']
-        self.assertIn(f'https://github.com/{deploy.PUBLIC}/releases/download/v2026.12.02.1/{expected_archive}', notes)
+        expected_url = deploy.source_archive_url(self.cfg, version='2026.12.02.1')
+        self.assertIn(expected_url, notes)
         self.assertIn('2026.12.02.1', notes)
         self.assertNotIn('PRIVATE_INTERNAL_COMMIT', notes)
 
@@ -332,7 +332,7 @@ class DeployCiPublishTest(unittest.TestCase):
 
             upload_calls = [c for c in calls if c[:3] == ['gh', 'release', 'upload']]
             edit_calls = [c for c in calls if c[:3] == ['gh', 'release', 'edit']]
-            self.assertEqual(len(upload_calls), 7)
+            self.assertEqual(len(upload_calls), 5)
             self.assertEqual(len(edit_calls), 1)
             self.assertIn('--draft=false', edit_calls[0])
             self.assertIn('--latest', edit_calls[0])

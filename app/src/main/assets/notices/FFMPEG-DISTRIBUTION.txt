@@ -4,9 +4,8 @@ The GNU LGPL and GPL texts are included with these notices.
 
 The corresponding source archive, with patches, wrapper, enabled dependency
 sources, build scripts, licenses, source lock and replacement instructions,
-is provided alongside the APKs in the public releases:
-https://github.com/nixolas1/kvekk/releases
-Archive: FFmpegKit-6.0.4-kvekk-audio-corresponding-source.tar.gz
+is published in the Kvekk public releases repository:
+https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.12.06.2/FFmpegKit-6.0.4-kvekk-audio-corresponding-source.tar.gz
 
 The application's original code license does not restrict modification of
 the LGPL-covered portions or reverse engineering to debug such modifications.

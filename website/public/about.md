@@ -4,7 +4,7 @@ Canonical page: [https://kvekk.no/about/](https://kvekk.no/about/)
 
 # A little about Kvekk.
 
-Kvekk brings audiobook discovery, downloads and listening into one Android library. It is currently in early access.
+Kvekk brings audiobook discovery, downloads and listening into one Android library. It is currently in open beta.
 
 ## The name
 
@@ -22,7 +22,7 @@ The full source lives in the [public community repository](https://github.com/ni
 
 ## Library acknowledgments
 
-Includes FFmpegKit under LGPL. [Corresponding source](https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/latest/download/FFmpegKit-6.0.4-kvekk-audio-corresponding-source.tar.gz) .
+Includes FFmpegKit under LGPL. [Corresponding source](https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.12.06.2/FFmpegKit-6.0.4-kvekk-audio-corresponding-source.tar.gz) .
 
 ## Updates
 
