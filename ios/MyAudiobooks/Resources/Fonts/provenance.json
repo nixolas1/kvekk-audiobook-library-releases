@@ -1,0 +1,16 @@
+[
+  {
+    "family": "Roboto",
+    "repository": "https://github.com/google/fonts",
+    "commit": "1c627bfa375fc51cf86fabeca4f6e08a95f0aa5c",
+    "sha256": "d7598e12c5dbef095ff8272cfc55da0250bd07fbdecbac8a530b9b277872a134",
+    "license": "SIL Open Font License 1.1"
+  },
+  {
+    "family": "NotoSerif",
+    "repository": "https://github.com/google/fonts",
+    "commit": "8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5",
+    "sha256": "4d8e6761424656867019081a1a01336f3cb086982682698714054fc33f782713",
+    "license": "SIL Open Font License 1.1"
+  }
+]

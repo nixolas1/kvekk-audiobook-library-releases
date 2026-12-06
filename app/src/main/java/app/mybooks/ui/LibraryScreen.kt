@@ -1,0 +1,390 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+
+package app.mybooks.ui
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.*
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.documentfile.provider.DocumentFile
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.mybooks.AudiobookApp
+import app.mybooks.data.*
+import app.mybooks.downloads.*
+import app.mybooks.playback.*
+import app.mybooks.sources.*
+import app.mybooks.sources.audible.AudibleLoginRequest
+import app.mybooks.sources.audible.AudibleSource
+import coil.compose.AsyncImage
+import kotlinx.coroutines.*
+import app.mybooks.R
+import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.flow.first
+
+@Composable internal fun LibraryScreen(books: List<Book>, follows: List<Follow>, sort: LibrarySort, onSort: (LibrarySort) -> Unit, onBook: (Book) -> Unit, onPlay: (Book) -> Unit, filter: String, query: String, onClearQuery: () -> Unit, onShowAll: () -> Unit, onDiscover: () -> Unit, onUnfollow: (Follow) -> Unit, onBrowseFollow: (Follow) -> Unit, onBrowseSeries: (String, String) -> Unit, onLibraryAction: (List<Book>, LibraryAction) -> Unit, sourceNames: Map<String, String> = emptyMap(), refreshing: Boolean = false, onRefresh: () -> Unit = {}, onSearchExplore: (String) -> Unit = {}, bookActions: @Composable (Book, () -> Unit) -> Unit = { _, _ -> }, currentBookId: String? = null,
+    descending: Boolean = sort.defaultDescending, onDirection: (Boolean) -> Unit = {}, searchActive: Boolean = query.isNotBlank(),
+    selectedListId: String? = null, memberships: List<LibraryListMembership> = emptyList(),
+    onManageBookLists: (Book) -> Unit = {}, cloudConnected: Boolean = false,
+    onConnectCloud: () -> Unit = {}) {
+    val context = LocalContext.current
+    val displayPrefs = remember(context) { context.getSharedPreferences("library_display", android.content.Context.MODE_PRIVATE) }
+    var seriesView by rememberSaveable { mutableStateOf(displayPrefs.getBoolean("series", true)) }
+    val listBooks = remember(books, memberships, selectedListId) {
+        val id = selectedListId
+        if (id == null) books else {
+            val memberIds = memberships.asSequence().filter { id == "default" || it.listId == id }.map { it.bookId }.toSet()
+            books.filter { book -> if (id == "default") book.id !in memberIds else book.id in memberIds }
+        }
+    }
+    var displayOpen by remember { mutableStateOf(false) }
+    var selection by remember { mutableStateOf<LibrarySelection?>(null) }
+    var sortOpen by remember { mutableStateOf(false) }
+    var sourceOpen by remember { mutableStateOf(false) }
+    var excludedSourceIds by rememberSaveable {
+        mutableStateOf(displayPrefs.getStringSet("excluded_source_ids", null)?.toList())
+    }
+    val legacySourceFilter = remember(displayPrefs) { displayPrefs.getString("source_filter", "all") }
+    val excludedSources = remember(excludedSourceIds, legacySourceFilter, books) {
+        excludedSourceIds?.toSet() ?: migrateLibrarySourceFilter(legacySourceFilter, books)
+    }
+    fun setExcludedSources(excluded: Set<String>) {
+        excludedSourceIds = excluded.toList()
+        displayPrefs.edit().putStringSet("excluded_source_ids", excluded).remove("source_filter").apply()
+    }
+    // The library arrives asynchronously; migrate "Goodreads only" after its source IDs are known.
+    LaunchedEffect(books, excludedSourceIds) {
+        if (excludedSourceIds == null && books.isNotEmpty()) setExcludedSources(excludedSources)
+    }
+    var continueOpen by rememberSaveable { mutableStateOf(false) }
+    BackHandler(continueOpen) { continueOpen = false }
+    // This destination does not change the listener's saved library settings.
+    val projectionRequest = remember(listBooks, excludedSources, filter, sort, query, sourceNames, seriesView, descending, continueOpen) {
+        LibraryProjectionRequest(listBooks, excludedSources, if (continueOpen) "All" else filter,
+            if (continueOpen) LibrarySort.RECENT else sort, if (continueOpen) "" else query,
+            sourceNames, seriesView && !continueOpen, if (continueOpen) true else descending, continueOnly = continueOpen)
+    }
+    val completedProjection by produceState<LibraryProjection?>(null, projectionRequest) {
+        value = projectLibrary(projectionRequest)
+    }
+    // produceState retains its previous value until completion; never label that snapshot current.
+    val projection = completedProjection?.takeIf { it.request === projectionRequest }
+    val sourceChoices = projection?.sourceChoices.orEmpty()
+    val hiddenSourceCount = sourceChoices.count { it.id in excludedSources }
+    val shown = projection?.shown.orEmpty()
+    val shelves = projection?.shelves.orEmpty()
+    // Keep the list out of layout while preparing so its saved scroll position is not clamped
+    // against a temporary one-row loading list (including after playback checkpoints).
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val continueListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // Created once per shelf so the initial reveal never overrides a later manual scroll.
+    val shelfStates = remember { mutableMapOf<String, androidx.compose.foundation.lazy.LazyListState>() }
+    PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+    if (projection == null && books.isNotEmpty()) {
+        Text("Loading library…", Modifier.fillMaxWidth().padding(24.dp), color = Muted)
+    } else LazyColumn(modifier = Modifier.fillMaxSize(), state = if (continueOpen) continueListState else listState, contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (continueOpen) item(key = "continue-header") {
+            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { continueOpen = false }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to library") }
+                Text("Continue listening", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
+            }
+        }
+        val continuing = if (!continueOpen && filter == "All" && sort != LibrarySort.RECENT && !searchActive) continueListening(shown, currentBookId) else emptyList()
+        // A normal item: the shelf scrolls away with the library instead of pinning above the list.
+        if (continuing.isNotEmpty()) item(key = "continue-listening", contentType = "continue-listening") {
+            Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Continue listening", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Serif)
+                    TextButton(onClick = { continueOpen = true }) { Text("See all →") }
+                }
+                androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(continuing, key = { it.id }) { book ->
+                        Box(Modifier.width(80.dp).height(100.dp).semantics { contentDescription = "Continue ${book.title}" }.combinedClickable(
+                            onClickLabel = "Continue ${book.title}", onClick = { onPlay(book) }, onLongClickLabel = "Book options",
+                            onLongClick = { selection = LibrarySelection(book.title, listOf(book), false) })) {
+                            Cover(book.title, book.coverUrl, Modifier.fillMaxSize())
+                            libraryProgress(book)?.let { BookProgressBar(it) }
+                            LibraryCloudBadge(book, Modifier.align(Alignment.TopStart))
+                        }
+                    }
+                }
+            }
+        }
+        if (!continueOpen && (books.isNotEmpty() || filter == "On device" || filter == "In cloud")) {
+            item { Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    TextButton(onClick = { sortOpen = true }, modifier = Modifier.semantics { contentDescription = "Sort library, currently ${sort.label}" },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)) {
+                        Column(horizontalAlignment = Alignment.Start) {
+                            Text(sort.label, style = MaterialTheme.typography.labelLarge)
+                            Text(if (shown.size == books.size) "${books.size} books" else "${shown.size} of ${books.size} books", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Icon(Icons.Rounded.ExpandMore, null, Modifier.size(20.dp))
+                    }
+
+                }
+                Box {
+                    IconButton(onClick = { sourceOpen = true }, modifier = Modifier.size(48.dp).semantics {
+                        contentDescription = "Filter library sources"
+                        stateDescription = if (hiddenSourceCount == 0) "All sources shown" else "$hiddenSourceCount sources hidden"
+                        selected = hiddenSourceCount > 0
+                    }) {
+                        BadgedBox(badge = { if (hiddenSourceCount > 0) Badge { Text("$hiddenSourceCount") } }) {
+                            Icon(Icons.Rounded.FilterList, null,
+                                tint = if (hiddenSourceCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    DropdownMenu(sourceOpen, onDismissRequest = { sourceOpen = false }) {
+                        Text("Show sources", Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.titleSmall)
+                        DropdownMenuItem(text = { Text("All sources") },
+                            trailingIcon = { if (hiddenSourceCount == 0) Icon(Icons.Rounded.Check, null) },
+                            onClick = { setExcludedSources(emptySet()) })
+                        HorizontalDivider()
+                        sourceChoices.forEach { choice ->
+                            val visible = choice.id !in excludedSources
+                            DropdownMenuItem(text = { Text(choice.label) },
+                                leadingIcon = { Checkbox(visible, onCheckedChange = null) },
+                                trailingIcon = { Text("${choice.count}", style = MaterialTheme.typography.bodySmall) },
+                                modifier = Modifier.semantics {
+                                    stateDescription = if (visible) "Shown" else "Hidden"
+                                    toggleableState = if (visible) ToggleableState.On else ToggleableState.Off
+                                    role = Role.Checkbox
+                                },
+                                onClick = { setExcludedSources(if (visible) excludedSources + choice.id else excludedSources - choice.id) })
+                        }
+                        HorizontalDivider()
+                        DropdownMenuItem(text = { Text("Done") }, onClick = { sourceOpen = false })
+                    }
+                }
+                Box {
+                    IconButton(onClick = { displayOpen = true }) {
+                        Icon(if (seriesView) Icons.Rounded.ViewCarousel else Icons.AutoMirrored.Rounded.ViewList, "Library display")
+                    }
+                    DropdownMenu(displayOpen, onDismissRequest = { displayOpen = false }) {
+                        listOf(true to "Series shelves", false to "Book list").forEach { (value, label) ->
+                            DropdownMenuItem(text = { Text(label) }, leadingIcon = { Icon(if (value) Icons.Rounded.ViewCarousel else Icons.AutoMirrored.Rounded.ViewList, null) },
+                                trailingIcon = { if (seriesView == value) Icon(Icons.Rounded.Check, "Selected") },
+                                onClick = { seriesView = value; displayPrefs.edit().putBoolean("series", value).apply(); displayOpen = false })
+                        }
+                    }
+                }
+                if (filter == "On device") IconButton(onClick = onRefresh, enabled = !refreshing, modifier = Modifier.semantics {
+                    contentDescription = "Scan audiobook folder"
+                    stateDescription = if (refreshing) "Scanning" else "Ready to scan"
+                }) {
+                    if (refreshing) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                    else Icon(Icons.Rounded.Refresh, null)
+                }
+            } }
+        }
+        if (shown.isEmpty()) item {
+            if (continueOpen) EmptyShelf("No books in progress", "Your unfinished listens appear here after you start playing.", "Back to library", { continueOpen = false })
+            else if (filter == "In cloud" && query.isBlank() && books.none { it.isInCloud }) EmptyShelf(
+                "No books in the cloud",
+                if (cloudConnected) "Sync your Audiobookshelf library. Audio stays on your server until you download it."
+                else "Connect Audiobookshelf to sync your library. Audio stays on your server until you download it.",
+                if (refreshing) "Syncing Audiobookshelf…" else if (cloudConnected) "Sync Audiobookshelf" else "Connect Audiobookshelf",
+                { if (!refreshing) onConnectCloud() })
+            else if (shown.isEmpty() && filter == "On device" && query.isBlank() && books.none { it.isOnDevice }) EmptyShelf("No audio on this device", "Scan your audiobook folder to find books stored here.", "Scan audiobook folder", onRefresh)
+            else if (books.isEmpty() && query.isBlank()) EmptyShelf("Find your first listen", "Books you download appear here, ready to play.", "Browse books", onDiscover)
+            else Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(if (query.isNotBlank()) "No books match “${query.trim()}”" else if (sort == LibrarySort.RECENT) "No recently played books" else "No books here yet", fontFamily = FontFamily.Serif, fontSize = 22.sp)
+                Text(if (query.isNotBlank()) "Search Explore for this title, or clear your library search." else if (sort == LibrarySort.RECENT) "Only books you have played appear here. Choose Newest added to see imports." else "Books matching this filter will appear here.", Modifier.padding(top = 8.dp), color = Muted)
+                if (query.isNotBlank()) {
+                    Button(onClick = { onSearchExplore(query.trim()) }, modifier = Modifier.padding(top = 16.dp)) {
+                        Icon(Icons.Rounded.Search, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Search in Explore")
+                    }
+                    TextButton(onClick = onClearQuery) { Text(stringResource(R.string.ui_clear_search_3b7ea5)) }
+                }
+                else if (sort == LibrarySort.RECENT) TextButton(onClick = { onSort(LibrarySort.ADDED) }) { Text("Show newest added") }
+                else if (excludedSources.isNotEmpty()) TextButton(onClick = { setExcludedSources(emptySet()) }) { Text("Show all sources") }
+                else if (filter != "All") TextButton(onClick = onShowAll) { Text(stringResource(R.string.ui_show_all_books_b3f468)) }
+            }
+        }
+        if (seriesView && !continueOpen) {
+            shelves.forEach { shelf ->
+                item(key = "heading/${shelf.key}", contentType = "shelf-heading") {
+                    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).then(if (shelf.isSeries) Modifier
+                            .clickable(onClickLabel = "View series", role = androidx.compose.ui.semantics.Role.Button) { onBrowseSeries(shelf.title, shelf.books.first().author) }
+                            .heightIn(min = 48.dp) else Modifier), verticalArrangement = Arrangement.Center) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(shelf.title, Modifier.weight(1f, fill = false), fontFamily = FontFamily.Serif, style = MaterialTheme.typography.titleLarge)
+                                if (shelf.isSeries) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, Modifier.padding(start = 4.dp).size(20.dp), tint = Muted)
+                            }
+                        }
+                        if (shelf.isSeries) IconButton(onClick = {
+                            val all = projection?.seriesBooks?.get(shelf.key).orEmpty()
+                            selection = LibrarySelection(shelf.title, all, true)
+                        }) { Icon(Icons.Rounded.MoreVert, "Options for ${shelf.title}") }
+                    }
+                }
+                item(key = "shelf/${shelf.key}", contentType = "shelf") {
+                    val shelfState = shelfStates.getOrPut(shelf.key) {
+                        androidx.compose.foundation.lazy.LazyListState(if (shelf.isSeries) librarySeriesFocusIndex(shelf.books) else 0)
+                    }
+                    androidx.compose.foundation.lazy.LazyRow(state = shelfState, contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        items(shelf.books, key = { it.id }, contentType = { "shelf-book" }) { book ->
+                            // Keep the standalone shelf stable without extending its clickable feedback.
+                            Box(Modifier.width(132.dp).then(if (shelf.isSeries) Modifier else Modifier.height(246.dp))) {
+                                Column(Modifier.width(132.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .combinedClickable(onClick = { onBook(book) }, onLongClickLabel = "Book options",
+                                    onLongClick = { selection = LibrarySelection(book.title, listOf(book), false) })
+                                    .semantics {
+                                        stateDescription = libraryBookStatus(book)
+                                        if (shelf.isSeries) contentDescription = book.title
+                                    }.padding(bottom = 4.dp)) {
+                                    // Standalone slots stay fixed even when a different jacket enters view.
+                                    Box(Modifier.width(132.dp), contentAlignment = Alignment.TopCenter) {
+                                        Box {
+                                            if (shelf.isSeries) Cover(book.title, book.coverUrl, Modifier.width(132.dp).height(176.dp))
+                                            else NaturalCover(book.title, book.coverUrl, Modifier.widthIn(max = 132.dp))
+                                            libraryProgress(book)?.let { BookProgressBar(it) }
+                                            LibraryCloudBadge(book, Modifier.align(Alignment.TopStart))
+                                            val status = libraryBookStatus(book)
+                                            if (status == "Saved for later" || status == "Audio missing") Surface(
+                                                Modifier.align(Alignment.TopStart).padding(4.dp), shape = RoundedCornerShape(20.dp),
+                                                color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                                                Icon(if (status == "Saved for later") Icons.Rounded.Bookmark else Icons.Rounded.WarningAmber,
+                                                    status, Modifier.padding(6.dp).size(20.dp))
+                                            }
+                                            if (book.hasAudio) FilledIconButton(onClick = { onPlay(book) }, Modifier.align(Alignment.BottomEnd).padding(4.dp)) {
+                                                Icon(Icons.Rounded.PlayArrow, "Play ${book.title}")
+                                            }
+                                            if (book.finished) Surface(Modifier.align(Alignment.TopEnd).padding(4.dp), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                                                Icon(Icons.Rounded.Check, "Finished", Modifier.padding(6.dp).size(20.dp))
+                                            }
+                                        }
+                                    }
+                                    Text(if (shelf.isSeries) librarySeriesCardTitle(book.title, shelf.title, SearchRanking.seriesPosition(book.series)) else book.title,
+                                        Modifier.padding(top = 6.dp), fontFamily = FontFamily.Serif, style = MaterialTheme.typography.titleSmall,
+                                        minLines = 1,
+                                        maxLines = if (shelf.isSeries) 3 else 2, overflow = TextOverflow.Ellipsis)
+                                    val remaining = libraryRemaining(book)
+                                    if (!shelf.isSeries && remaining != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(book.author, Modifier.weight(1f), color = Muted, style = MaterialTheme.typography.bodySmall,
+                                            minLines = 1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(remaining, color = Muted, style = MaterialTheme.typography.bodySmall, minLines = 1, maxLines = 1)
+                                    } else {
+                                        val subtitle = if (shelf.isSeries) remaining else book.author
+                                        if (!subtitle.isNullOrBlank()) Text(subtitle, color = Muted, style = MaterialTheme.typography.bodySmall,
+                                            minLines = 1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else items(shown, key = { it.id }, contentType = { "book-row" }) { book ->
+            LibraryBookRow(book, onBook = { onBook(book) }, onPlay = { onPlay(book) },
+                onOptions = { selection = LibrarySelection(book.title, listOf(book), false) })
+        }
+        if (!continueOpen && follows.isNotEmpty()) {
+            item { Text(stringResource(R.string.ui_following_344b42), Modifier.padding(start = 24.dp, top = 18.dp), fontFamily = FontFamily.Serif, fontSize = 24.sp) }
+            item { Text(stringResource(R.string.ui_open_an_author_or_series_to_browse_their_book_a8f20e), Modifier.padding(horizontal = 24.dp), color = Muted, style = MaterialTheme.typography.bodySmall) }
+            items(follows, key = { "${it.kind}/${it.name}" }) { follow -> Row(Modifier.fillMaxWidth().clickable { onBrowseFollow(follow) }.padding(horizontal = 24.dp).heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text(follow.name); Text(follow.kind.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = Muted) }
+                IconButton(onClick = { onUnfollow(follow) }) { Icon(Icons.Rounded.Close, "Unfollow ${follow.name}") }
+            } }
+        }
+    }
+    }
+    if (sortOpen) LibrarySortSheet(sort, descending, onSort, onDirection, onDismiss = { sortOpen = false })
+    selection?.let { selected ->
+        AlertDialog(onDismissRequest = { selection = null }, title = { Text(selected.title) }, text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (selected.series) Text("Applies to all ${selected.books.size} books in this series, including books hidden by filters.", Modifier.padding(bottom = 8.dp), color = Muted)
+                if (!selected.series) selected.books.singleOrNull()?.takeIf { it.hasAudio }?.let { bookActions(it) { selection = null } }
+                if (!selected.series) selected.books.singleOrNull()?.let { book ->
+                    TextButton(onClick = { selection = null; onBook(book) }) {
+                        Icon(Icons.AutoMirrored.Rounded.MenuBook, null); Spacer(Modifier.width(8.dp)); Text("Open book details")
+                    }
+                    TextButton(onClick = { selection = null; onManageBookLists(book) }) { Icon(Icons.Rounded.CollectionsBookmark, null); Spacer(Modifier.width(8.dp)); Text("Manage lists") }
+                    discoverySeries(book.series)?.let { series ->
+                        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).clickable {
+                            selection = null
+                            onBrowseSeries(series, book.author)
+                        }.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.CollectionsBookmark, null); Spacer(Modifier.width(16.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Go to series", style = MaterialTheme.typography.bodyLarge)
+                                Text(series, color = Muted, style = MaterialTheme.typography.bodySmall)
+                            }
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Muted)
+                        }
+                    }
+                }
+                LibraryAction.entries.filter { action -> when (action) {
+                    LibraryAction.COVER -> !selected.series && selected.books.singleOrNull()?.hasAudio == true
+                    LibraryAction.FINISHED -> selected.books.any { !it.finished }
+                    LibraryAction.UNREAD -> selected.books.any { it.finished }
+                    LibraryAction.DELETE_FILES -> selected.books.any(::libraryHasDeletableFiles)
+                    else -> true
+                } }.forEach { action ->
+                    val tint = if (action.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).clickable {
+                        selection = null
+                        onLibraryAction(selected.books, action)
+                    }.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(action.icon, null, tint = tint); Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(action.label(selected.series), color = tint, style = MaterialTheme.typography.bodyLarge)
+                            Text(action.subtitle(selected.series), color = if (action.destructive) tint else Muted, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = { selection = null }) { Text("Close") } })
+    }
+
+}
+
+
+

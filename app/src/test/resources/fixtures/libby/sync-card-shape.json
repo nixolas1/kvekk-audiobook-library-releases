@@ -1,0 +1,61 @@
+{
+  "result": "synchronized",
+  "cards": [
+    {
+      "cardId": "1234567",
+      "cardName": "Fixture Library Card",
+      "createDate": "2024-03-15T21:33:55+00:00",
+      "authorizeDate": "2024-03-20T06:27:14Z",
+      "puid": "100000001",
+      "isSessionUser": false,
+      "library": {
+        "websiteId": "1000",
+        "name": "Fixture Library System",
+        "baseKey": "fixturelibrary",
+        "preferredKey": "fixturelibrary"
+      },
+      "advantageKey": "fixturelib-main",
+      "ilsName": "fixtureils",
+      "username": null,
+      "limits": { "hold": 10, "book": 10, "audiobook": 10, "loan": 10 },
+      "counts": { "loan": 1, "hold": 1 },
+      "lendingPeriods": {
+        "book": { "options": [[14, "days"], [21, "days"]], "preference": [21, "days"] },
+        "audiobook": { "options": [[14, "days"], [21, "days"]], "preference": [21, "days"], "luckyDay": 7 },
+        "magazine": { "options": [[14, "days"], [21, "days"]], "preference": [21, "days"] }
+      },
+      "accounts": [-1],
+      "contentMask": -1,
+      "isVisitingCard": false,
+      "canPlaceHolds": true,
+      "canRecommendTitles": true,
+      "allowReadingHistorySince": "2024-03-15T21:11:21.8Z",
+      "publicLibraryMaturity": 200
+    }
+  ],
+  "loans": [
+    {
+      "id": "7000001",
+      "cardId": "1234567",
+      "type": { "id": "audiobook", "name": "Audiobook" },
+      "title": "Fixture Loan",
+      "firstCreatorName": "Fixture Author",
+      "expires": "2099-05-21T12:48:43+00:00",
+      "expireDate": "2099-05-21T12:48:43+00:00"
+    }
+  ],
+  "holds": [
+    {
+      "id": "7000002",
+      "cardId": "1234567",
+      "type": { "id": "audiobook", "name": "Audiobook" },
+      "title": "Fixture Hold",
+      "firstCreatorName": "Fixture Author",
+      "holdListPosition": 4,
+      "holdsCount": 5,
+      "isAvailable": false,
+      "placedDate": "2024-03-15T22:37:42.623+00:00"
+    }
+  ],
+  "summary": { "1234567": { "cards": "done", "loans": "done", "holds": "done" } }
+}

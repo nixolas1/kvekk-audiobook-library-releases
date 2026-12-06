@@ -1,0 +1,35 @@
+{
+ "response": {
+  "numFound": 7,
+  "start": 0,
+  "docs": [
+   {
+    "creator": "Mary Keith Medbery Mackaye",
+    "date": "2012-01-01T00:00:00Z",
+    "description": "LibriVox recording of Pride and Prejudice: A Play, by Mary Keith Medbery Mackaye. Adapted from the novel by Jane Austen. Pride and Prejudice, a comedy of manners and marriage, is the most famous of Jane Austen's novels. In this dramatic adaption by Mary Keith Medbery Macakaye some liberties are taken with the storyline and characters, but it is still a fun listen or read. Perhaps a good introduction for someone not ready to tackle the complete novel ~ and for the reader familiar with the work, a laugh can be had at the changes that were made in order to adapt it to the stage (Summary by Maria Therese) Cast : Mr. Darcy: Algy Pug Mr. Bingley: Chris Marcellus Colonel Fitzwilliam/Harris/Martin: ",
+    "identifier": "prideandprejudice_1212_librivox",
+    "item_size": 405161411,
+    "runtime": "2:42:55",
+    "title": "Pride and Prejudice: A Play"
+   },
+   {
+    "creator": "Jane Austen",
+    "date": "2006-01-23T00:00:00Z",
+    "description": "Librivox recording of Pride and Prejudice, by Jane Austen. Read by Annie Coleman . Jane Austen's classic novel chronicles the events in the lives of the Bennet family. Take a family with five unmarried daughters and a lack of wealth, throw in a new wealthy neighbor or two, plus a whole regiment of soldiers in town, and add a heaping spoonful of pride and a pinch of prejudice. Mix it all together and you get a story full of tears and laughter, embarrassment and pride, and, of course, love. (Summary by Annie Coleman) For further information, including links to online text, reader information, RSS feeds, CD cover or other formats (if available), please go to the LibriVox catalog page for this r",
+    "identifier": "solo_pride_librivox",
+    "item_size": 2535952613,
+    "runtime": "13:25:01",
+    "title": "Pride and Prejudice (version 2)"
+   },
+   {
+    "creator": "Jane Austen",
+    "date": "2007-11-26T00:00:00Z",
+    "description": "LibriVox recording of Pride and Prejudice by Jane Austen. Read by Karen Savage. Pride and Prejudice is the most famous of Jane Austen’s novels, and its opening is one of the most famous lines in English literature - “It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.” Its manuscript was first written between 1796 and 1797, and was initially called First Impressions, but was never published under that title. Following revisions it was published on 28 January 1813 by the same Mr. Egerton of the Military Library, Whitehall, who had brought out Sense and Sensibility. Like both its predecessor and Northanger Abbey, it was written ",
+    "identifier": "pride_prejudice_krs_librivox",
+    "item_size": 1630507059,
+    "runtime": "10:23:00",
+    "title": "Pride and Prejudice (version 3)"
+   }
+  ]
+ }
+}

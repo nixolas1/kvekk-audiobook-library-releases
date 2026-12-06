@@ -1,0 +1,19 @@
+# Goodreads metadata and public shelves — 21 October 2026
+
+This is a source probe, not a claim that Goodreads provides an audiobook or an authenticated integration. Checks used public HTTPS responses without a Goodreads account, API key, or user credentials. No profile records are stored here.
+
+## What responded
+
+| Surface | Direct probe | Result and boundary |
+|---|---|---|
+| [Goodreads book autocomplete](https://www.goodreads.com/book/auto_complete?format=json&q=All%20Systems%20Red) | `format=json&q=All%20Systems%20Red`; nonsense query | HTTP 200 JSON with four results for the named query, zero for nonsense. Records included book/work IDs, title, author, cover, `avgRating`, and `ratingsCount`; `description.html` was a short excerpt. Search order alone is unsafe: a probe for *Rogue Protocol* by Martha Wells put a study guide ahead of the target, so match the intended title and author before enrichment. This endpoint is public but undocumented and may change or be blocked. |
+| Goodreads [public shelf RSS](https://www.goodreads.com/review/list_rss/) | `/review/list_rss/{profileId}?shelf=read&page=1&per_page=100`, page 2, `to-read`, and an out-of-range page | HTTP 200 XML. Items included book ID, title, author, ISBN, cover, description, user rating, average rating, reading dates, and shelf text. Page 2 differed from page 1 and an out-of-range page was empty. A request for 300 items fell back to 100 in one probe; use bounded 100-item pages and confirm an empty next page before claiming completion. Public data only; this does not establish private shelf or password access. |
+| [Legacy Goodreads XML API](https://www.goodreads.com/api) | `/search/index.xml?q=Project+Hail+Mary` (also `key=invalid`), `/book/show.xml?id=54493401`, `/shelf/list.xml?user_id=1` | HTTP 401 in each probe. [Goodreads' developer notice](https://www.goodreads.com/group/show/8095-goodreads-developers) says new developer keys stopped in December 2020. |
+| [BiblioReads hosted book view](https://biblioreads.eu.org/) | Book route | HTTP 403 in the probe. Its [search implementation](https://github.com/nesaku/BiblioReads/blob/main/pages/api/search/books.js) led to the direct Goodreads autocomplete above; the hosted page and embedded book-scraper key are not app dependencies. |
+| [goodreads-explorer proxy](https://github.com/rpidanny/goodreads-explorer/blob/master/src/utils/goodreads.js) | `uqh87q11i5.execute-api.us-east-1.amazonaws.com/prod/user/show` and `/review/list` | Both returned HTTP 502 `Internal server error` for the repository's own public example. The wrapper is not a usable live source. |
+
+## App boundary and provenance
+
+The bundled Goodreads metadata-only add-on uses direct autocomplete for cautious title/author matches and public RSS for explicit shelf import. A shelf item is a book record, not audio ownership or availability. Import adds missing metadata-only books; existing local audio, progress, source identity, and finished state stay authoritative. Ratings and summaries may be unavailable; a search excerpt is not a full synopsis. Private shelves require a separate user-directed route such as [Goodreads' CSV export](https://help.goodreads.com/s/question/0D5ar00000XtvJ3CAJ/how-do-i-download-my-library-as-a-csv-file), not a stored Goodreads password.
+
+Source review: [BiblioReads](https://github.com/nesaku/BiblioReads) at `7a20c542` (10 October 2026, AGPL-3.0), [goodreads-api-node](https://github.com/baahrens/goodreads-api-node) at `7dfac6e` (9 August 2021, MIT, requires key/secret and OAuth for user actions), and [goodreads-explorer](https://github.com/rpidanny/goodreads-explorer) at `f89bd15` (12 December 2025; its shelf API logic last changed in 2019). No license file was found in goodreads-explorer. These projects informed endpoint selection; their code, credentials, and hosted services were not copied into the app.

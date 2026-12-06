@@ -1,0 +1,390 @@
+{
+ "items": [
+  {
+   "reserveId": "416729fe-7fe4-43a5-84ec-10896faa9fc4",
+   "levels": [],
+   "creators": [
+    {
+     "id": 21650,
+     "name": "Martha Wells",
+     "role": "Author",
+     "sortName": "Wells, Martha",
+     "roleDiscipline": "Text",
+     "intelligenceType": "Unknown"
+    },
+    {
+     "id": 110766,
+     "name": "Kevin R. Free",
+     "role": "Narrator",
+     "sortName": "Free, Kevin R.",
+     "roleDiscipline": "Audio",
+     "intelligenceType": "Unknown"
+    }
+   ],
+   "imprint": {
+    "id": "198517",
+    "name": "Recorded Books"
+   },
+   "isBundledChild": false,
+   "constraints": {
+    "isDisneyEulaRequired": false
+   },
+   "isAvailable": false,
+   "isPreReleaseTitle": false,
+   "estimatedReleaseDate": "2017-12-01T05:00:00Z",
+   "sample": {
+    "href": "https://samples.overdrive.com/?crid=416729fe-7fe4-43a5-84ec-10896faa9fc4&.epub-sample.overdrive.com"
+   },
+   "publisher": {
+    "id": "223131",
+    "name": "Recorded Books, Inc."
+   },
+   "series": "The Murderbot Diaries",
+   "description": "All Systems Red is the first tense science fiction adventure novella in Martha Wells' series The Murderbot Diaries. For fans of Westworld and Ex Machina. All Systems Red by Martha Wells begins The Murderbot Diaries, a new science fiction action...",
+   "availableCopies": 0,
+   "ownedCopies": 2,
+   "luckyDayAvailableCopies": 0,
+   "luckyDayOwnedCopies": 0,
+   "holdsCount": 2,
+   "holdsRatio": 1,
+   "estimatedWaitDays": 21,
+   "isFastlane": false,
+   "availabilityType": "normal",
+   "isRecommendableToLibrary": true,
+   "isOwned": true,
+   "isHoldable": true,
+   "isAdvantageFiltered": false,
+   "isRestricted": false,
+   "visitorEligible": false,
+   "juvenileEligible": false,
+   "youngAdultEligible": false,
+   "contentAccessLevels": 0,
+   "classifications": {},
+   "type": {
+    "id": "audiobook",
+    "name": "Audiobook"
+   },
+   "covers": {
+    "cover150Wide": {
+     "href": "https://img3.od-cdn.com/ImageType-150/1694-1/{416729FE-7FE4-43A5-84EC-10896FAA9FC4}IMG150.JPG",
+     "height": 200,
+     "width": 150,
+     "primaryColor": {
+      "hex": "#2D3635",
+      "rgb": {
+       "red": 45,
+       "green": 54,
+       "blue": 53
+      }
+     },
+     "isPlaceholderImage": false
+    },
+    "cover300Wide": {
+     "href": "https://img3.od-cdn.com/ImageType-400/1694-1/{416729FE-7FE4-43A5-84EC-10896FAA9FC4}IMG400.JPG",
+     "height": 400,
+     "width": 300,
+     "primaryColor": {
+      "hex": "#2C3532",
+      "rgb": {
+       "red": 44,
+       "green": 53,
+       "blue": 50
+      }
+     },
+     "isPlaceholderImage": false
+    },
+    "cover510Wide": {
+     "href": "https://img1.od-cdn.com/ImageType-100/1694-1/{416729FE-7FE4-43A5-84EC-10896FAA9FC4}IMG100.JPG",
+     "height": 680,
+     "width": 510,
+     "primaryColor": {
+      "hex": "#2B3431",
+      "rgb": {
+       "red": 43,
+       "green": 52,
+       "blue": 49
+      }
+     },
+     "isPlaceholderImage": false
+    }
+   },
+   "id": "3783062",
+   "firstCreatorName": "Martha Wells",
+   "firstCreatorId": 21650,
+   "firstCreatorSortName": "Wells, Martha",
+   "title": "All Systems Red",
+   "sortTitle": "All Systems Red",
+   "starRating": 4.4,
+   "starRatingCount": 1660,
+   "edition": "Unabridged",
+   "publishDate": "2017-12-01T00:00:00Z",
+   "publishDateText": "12/01/2017",
+   "dateContentReceivedUTC": "2018-02-05T05:00:00Z",
+   "formats": [
+    {
+     "identifiers": [
+      {
+       "type": "ISBN",
+       "value": "9781501977824"
+      },
+      {
+       "type": "PublisherCatalogNumber",
+       "value": "5036834"
+      },
+      {
+       "type": "8",
+       "value": "recordedbooks_audio#9781501977824"
+      },
+      {
+       "type": "LibraryISBN",
+       "value": "9781501977244"
+      }
+     ],
+     "rights": [],
+     "fileSize": 94920200,
+     "onSaleDateUtc": "2017-12-01T05:00:00+00:00",
+     "duration": "03:17:45",
+     "hasAudioSynchronizedText": false,
+     "isBundleParent": false,
+     "isbn": "9781501977244",
+     "bundledContent": [],
+     "sample": {
+      "href": "https://samples.overdrive.com/?crid=416729fe-7fe4-43a5-84ec-10896faa9fc4&.epub-sample.overdrive.com"
+     },
+     "fulfillmentType": "bifocal",
+     "id": "audiobook-overdrive",
+     "name": "OverDrive Listen audiobook"
+    },
+    {
+     "identifiers": [
+      {
+       "type": "ISBN",
+       "value": "9781501977824"
+      },
+      {
+       "type": "PublisherCatalogNumber",
+       "value": "5036834"
+      },
+      {
+       "type": "8",
+       "value": "recordedbooks_audio#9781501977824"
+      },
+      {
+       "type": "LibraryISBN",
+       "value": "9781501977244"
+      }
+     ],
+     "rights": [],
+     "fileSize": 94930634,
+     "onSaleDateUtc": "2017-12-01T05:00:00+00:00",
+     "partCount": 3,
+     "duration": "03:19:45",
+     "hasAudioSynchronizedText": false,
+     "isBundleParent": false,
+     "isbn": "9781501977244",
+     "bundledContent": [],
+     "sample": {
+      "href": "https://excerpts.cdn.overdrive.com/FormatType-425/1694-1/3783062-AllSystemsRed.mp3"
+     },
+     "fulfillmentType": "odm",
+     "id": "audiobook-mp3",
+     "name": "MP3 audiobook"
+    }
+   ],
+   "publisherAccount": {
+    "accessId": 1694,
+    "id": "4295",
+    "name": "Recorded Books, LLC"
+   },
+   "detailedSeries": {
+    "seriesId": 532281,
+    "seriesName": "The Murderbot Diaries",
+    "readingOrder": "1",
+    "rank": 2
+   }
+  },
+  {
+   "reserveId": "f0e89218-b244-469d-98ae-6392162cb2e7",
+   "levels": [],
+   "creators": [
+    {
+     "id": 21650,
+     "name": "Martha Wells",
+     "role": "Author",
+     "sortName": "Wells, Martha",
+     "roleDiscipline": "Text",
+     "intelligenceType": "Unknown"
+    },
+    {
+     "id": 110766,
+     "name": "Kevin R. Free",
+     "role": "Narrator",
+     "sortName": "Free, Kevin R.",
+     "roleDiscipline": "Audio",
+     "intelligenceType": "Unknown"
+    }
+   ],
+   "imprint": {
+    "id": "198517",
+    "name": "Recorded Books"
+   },
+   "isBundledChild": false,
+   "constraints": {
+    "isDisneyEulaRequired": false
+   },
+   "isAvailable": true,
+   "isPreReleaseTitle": false,
+   "estimatedReleaseDate": "2026-05-05T04:00:00Z",
+   "sample": {
+    "href": "https://samples.overdrive.com/?crid=f0e89218-b244-469d-98ae-6392162cb2e7&.epub-sample.overdrive.com"
+   },
+   "publisher": {
+    "id": "223131",
+    "name": "Recorded Books, Inc."
+   },
+   "series": "The Murderbot Diaries",
+   "description": "<p><b>A most-anticipated title from </b><i><b>USA Today</b></i><b>, </b><i><b>Goodreads</b></i><b>, </b><i><b>BookPage</b></i><b>, </b><i><b>BookRiot</b></i><b>, </b><i><b>Seattle Times</b></i><b>, and </b><i><b>The Nerd...",
+   "availableCopies": 90,
+   "ownedCopies": 90,
+   "luckyDayAvailableCopies": 0,
+   "luckyDayOwnedCopies": 0,
+   "holdsCount": 0,
+   "holdsRatio": 0,
+   "estimatedWaitDays": 1,
+   "isFastlane": false,
+   "availabilityType": "normal",
+   "isRecommendableToLibrary": true,
+   "isOwned": true,
+   "isHoldable": true,
+   "isAdvantageFiltered": false,
+   "isRestricted": false,
+   "visitorEligible": false,
+   "juvenileEligible": false,
+   "youngAdultEligible": false,
+   "contentAccessLevels": 0,
+   "classifications": {},
+   "type": {
+    "id": "audiobook",
+    "name": "Audiobook"
+   },
+   "covers": {
+    "cover150Wide": {
+     "href": "https://img3.od-cdn.com/ImageType-150/1694-1/{F0E89218-B244-469D-98AE-6392162CB2E7}IMG150.JPG",
+     "height": 200,
+     "width": 150,
+     "primaryColor": {
+      "hex": "#252620",
+      "rgb": {
+       "red": 37,
+       "green": 38,
+       "blue": 32
+      }
+     },
+     "isPlaceholderImage": false
+    },
+    "cover300Wide": {
+     "href": "https://img1.od-cdn.com/ImageType-400/1694-1/{F0E89218-B244-469D-98AE-6392162CB2E7}IMG400.JPG",
+     "height": 400,
+     "width": 300,
+     "primaryColor": {
+      "hex": "#262624",
+      "rgb": {
+       "red": 38,
+       "green": 38,
+       "blue": 36
+      }
+     },
+     "isPlaceholderImage": false
+    },
+    "cover510Wide": {
+     "href": "https://img1.od-cdn.com/ImageType-100/1694-1/{F0E89218-B244-469D-98AE-6392162CB2E7}IMG100.JPG",
+     "height": 680,
+     "width": 510,
+     "primaryColor": {
+      "hex": "#262624",
+      "rgb": {
+       "red": 38,
+       "green": 38,
+       "blue": 36
+      }
+     },
+     "isPlaceholderImage": false
+    }
+   },
+   "id": "9967284",
+   "firstCreatorName": "Martha Wells",
+   "firstCreatorId": 21650,
+   "firstCreatorSortName": "Wells, Martha",
+   "title": "Platform Decay",
+   "sortTitle": "Platform Decay",
+   "edition": "Unabridged",
+   "publishDate": "2026-05-05T00:00:00Z",
+   "publishDateText": "05/05/2026",
+   "dateContentReceivedUTC": "2026-04-17T16:44:49Z",
+   "formats": [
+    {
+     "identifiers": [
+      {
+       "type": "ISBN",
+       "value": "9781705040980"
+      },
+      {
+       "type": "LibraryISBN",
+       "value": "9781705040980"
+      }
+     ],
+     "rights": [],
+     "fileSize": 165748996,
+     "onSaleDateUtc": "2026-05-05T04:00:00+00:00",
+     "duration": "05:45:18",
+     "hasAudioSynchronizedText": false,
+     "isBundleParent": false,
+     "isbn": "9781705040980",
+     "bundledContent": [],
+     "sample": {
+      "href": "https://samples.overdrive.com/?crid=f0e89218-b244-469d-98ae-6392162cb2e7&.epub-sample.overdrive.com"
+     },
+     "fulfillmentType": "bifocal",
+     "id": "audiobook-overdrive",
+     "name": "OverDrive Listen audiobook"
+    },
+    {
+     "identifiers": [
+      {
+       "type": "ISBN",
+       "value": "9781705040980"
+      },
+      {
+       "type": "LibraryISBN",
+       "value": "9781705040980"
+      }
+     ],
+     "rights": [],
+     "fileSize": 165797324,
+     "onSaleDateUtc": "2026-05-05T04:00:00+00:00",
+     "partCount": 14,
+     "duration": "05:45:10",
+     "hasAudioSynchronizedText": false,
+     "isBundleParent": false,
+     "isbn": "9781705040980",
+     "bundledContent": [],
+     "fulfillmentType": "odm",
+     "id": "audiobook-mp3",
+     "name": "MP3 audiobook"
+    }
+   ],
+   "publisherAccount": {
+    "accessId": 1694,
+    "id": "4295",
+    "name": "Recorded Books, LLC"
+   },
+   "detailedSeries": {
+    "seriesId": 532281,
+    "seriesName": "The Murderbot Diaries",
+    "readingOrder": "8",
+    "rank": 58
+   }
+  }
+ ],
+ "totalItems": 8
+}

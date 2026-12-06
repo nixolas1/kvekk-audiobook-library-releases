@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "fixtureCase": "actual-listener",
+  "name": "actual-profile",
+  "fixtureDataId": "isolated-components-v1",
+  "theme": "LIGHT",
+  "fontScale": 1,
+  "captureScope": "full-screen",
+  "readyState": "Actual MainActivity Profile after seeding two synthetic saved books; no live accounts",
+  "packageName": "app.mybooks.redesignqa",
+  "sdkInt": 36,
+  "widthPx": 1080,
+  "heightPx": 2400,
+  "sampleData": true
+}

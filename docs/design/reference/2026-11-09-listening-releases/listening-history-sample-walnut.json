@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "fixtureCase": "listening-activity",
+  "name": "listening-history-sample-walnut",
+  "fixtureDataId": "isolated-components-v1",
+  "theme": "DARK",
+  "fontScale": 1,
+  "captureScope": "full-screen",
+  "readyState": "Measured-session presentation with seeded sample data",
+  "packageName": "app.mybooks.redesignqa",
+  "sdkInt": 36,
+  "widthPx": 1080,
+  "heightPx": 2400,
+  "sampleData": true
+}

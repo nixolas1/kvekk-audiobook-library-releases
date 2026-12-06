@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="download_network_title">Only download on unmetered networks</string>
+    <string name="download_network_summary">New downloads wait unless the connection is unmetered. That is usually Wi-Fi, but your phone decides which networks count, so a hotspot or mobile data plan may still be treated as metered.</string>
+    <string name="download_network_off_note">Off: downloads use any connection, including mobile data.</string>
+    <string name="download_network_on_note">On: downloads that were running pause on a metered connection and keep what they already fetched. Tap resume once you are on an unmetered network. Saving and adding finished files to your library are never blocked.</string>
+    <string name="download_network_blocked_now">This connection is metered right now, so downloads are waiting.</string>
+</resources>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="weekly_backup_title">Weekly backup</string>
+    <string name="weekly_backup_summary">Update one chosen file each week. Audio is not included.</string>
+    <string name="weekly_backup_last_saved">Last saved: %1$s</string>
+    <string name="weekly_backup_now">Back up now</string>
+    <string name="weekly_backup_change">Change file</string>
+    <string name="weekly_backup_error">Backup failed: %1$s</string>
+    <string name="weekly_backup_recovery">Try again or choose a writable file.</string>
+    <string name="weekly_backup_choose">Choose a weekly backup file</string>
+    <string name="weekly_backup_picker_help">Create a file or choose an existing one. Pick Google Drive in the Android file picker if it is available. Kvekk saves now, then updates this same file about once a week.</string>
+    <string name="weekly_backup_create">Create file</string>
+    <string name="weekly_backup_existing">Use existing file</string>
+    <string name="weekly_backup_overwrite_title">Replace this file?</string>
+    <string name="weekly_backup_overwrite_detail">Its current contents will be replaced with your Kvekk backup now and on future weekly backups. This does not restore the selected file.</string>
+    <string name="weekly_backup_replace">Replace and enable</string>
+</resources>

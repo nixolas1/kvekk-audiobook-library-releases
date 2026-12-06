@@ -1,0 +1,44 @@
+---
+import ScreenshotRail from "./ScreenshotRail.astro";
+import {galleryScreens,gallerySampleNote} from "../lib/gallery-screens";
+---
+<section class="gallery" aria-labelledby="app-screenshots-title">
+ <ScreenshotRail screens={galleryScreens} id="app-screenshots" title="In the app" description="A library for the books you love, the series you’re working through and what’s coming next." note={gallerySampleNote} />
+ <figure class="car-screenshot">
+  <img src="/screenshots/android-auto.webp" width="800" height="480" alt="Kvekk on Android Auto with the current chapter, chapter progress, and rewind and forward controls." loading="lazy" decoding="async" />
+  <figcaption><h3>In the car</h3><p>Continue downloaded books on Android Auto, with chapter controls and the same listening progress.</p></figcaption>
+ </figure>
+</section>
+<style>
+ .car-screenshot{max-width:800px;margin:40px auto 0}
+ .car-screenshot img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:12px}
+ .car-screenshot figcaption{margin-top:12px}
+ .car-screenshot h3{font-family:inherit;font-size:15px;font-weight:600;line-height:1.35;margin-bottom:7px}
+ .car-screenshot p{font-size:13px;line-height:1.55;color:var(--muted)}
+</style>
+<dialog class="screenshot-dialog" aria-label="App screenshot" aria-describedby="screenshot-sample-note"><button class="close-screenshot" type="button" autofocus>Close</button><p class="screenshot-sample-note" id="screenshot-sample-note">{gallerySampleNote}</p><div class="enlarged-frame"><img id="enlarged-screenshot" alt="" width="1080" height="2400"/></div></dialog>
+<script>
+for(const rail of document.querySelectorAll<HTMLElement>('.screenshot-rail')){
+const track=rail.querySelector<HTMLElement>('.screens');
+const previous=rail.querySelector<HTMLButtonElement>('[data-previous]');
+const next=rail.querySelector<HTMLButtonElement>('[data-next]');
+if(track&&previous&&next){
+ const update=()=>{previous.disabled=track.scrollLeft<=7;next.disabled=Math.ceil(track.scrollLeft+track.clientWidth)>=track.scrollWidth-1};
+ const page=(direction:number)=>track.scrollBy({left:direction*Math.max(220,track.clientWidth*.8),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+ previous.addEventListener('click',()=>page(-1));next.addEventListener('click',()=>page(1));track.addEventListener('scroll',update,{passive:true});new ResizeObserver(update).observe(track);update();
+ let pointer:{id:number;x:number;y:number;left:number;dragging:boolean;moved:boolean}|null=null;let suppressClick=false;
+ track.addEventListener('pointerdown',event=>{suppressClick=false;if(event.pointerType!=='mouse'||event.button!==0)return;pointer={id:event.pointerId,x:event.clientX,y:event.clientY,left:track.scrollLeft,dragging:false,moved:false}});
+ track.addEventListener('pointermove',event=>{if(!pointer||event.pointerId!==pointer.id)return;const dx=event.clientX-pointer.x,dy=event.clientY-pointer.y;if(Math.hypot(dx,dy)>6)pointer.moved=true;if(!pointer.dragging&&Math.abs(dx)>6&&Math.abs(dx)>Math.abs(dy)){pointer.dragging=true;track.setPointerCapture(event.pointerId);track.classList.add('is-dragging')}if(pointer.dragging){event.preventDefault();track.scrollLeft=pointer.left-dx}});
+ const finish=(event:PointerEvent)=>{if(!pointer||event.pointerId!==pointer.id)return;suppressClick=pointer.moved&&event.type!=='pointercancel';pointer=null;track.classList.remove('is-dragging');if(track.hasPointerCapture(event.pointerId))track.releasePointerCapture(event.pointerId)};
+ track.addEventListener('pointerup',finish);track.addEventListener('pointercancel',finish);track.addEventListener('lostpointercapture',finish);
+ track.addEventListener('click',event=>{if(suppressClick&&event.detail!==0){event.preventDefault();event.stopImmediatePropagation();suppressClick=false}},true);
+}
+}
+const dialog = document.querySelector<HTMLDialogElement>('.screenshot-dialog');
+const enlarged = document.querySelector<HTMLImageElement>('#enlarged-screenshot');
+if(dialog && enlarged){
+ for(const button of document.querySelectorAll<HTMLButtonElement>('[data-screenshot]')) button.addEventListener('click',()=>{enlarged.src=button.dataset.screenshot!;enlarged.alt=button.dataset.description!;dialog.showModal()});
+ dialog.querySelector('button')?.addEventListener('click',()=>dialog.close());
+ dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()});
+}
+</script>

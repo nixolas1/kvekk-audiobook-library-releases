@@ -1,0 +1,1 @@
+<MPD type="static" mediaPresentationDuration="PT3S"><Period><BaseURL>sidx-audio.mp4</BaseURL><AdaptationSet mimeType="audio/mp4"><SegmentBase indexRange="764-815"/><Representation codecs="mp4a.40.2"/></AdaptationSet></Period></MPD>

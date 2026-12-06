@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "fixtureCase": "actual-listener",
+  "name": "actual-series-overview",
+  "fixtureDataId": "isolated-components-v1",
+  "theme": "LIGHT",
+  "fontScale": 1,
+  "captureScope": "full-screen",
+  "readyState": "Actual MainActivity series destination; synthetic saved sample series",
+  "packageName": "app.mybooks.redesignqa",
+  "sdkInt": 36,
+  "widthPx": 1080,
+  "heightPx": 2400,
+  "sampleData": true
+}

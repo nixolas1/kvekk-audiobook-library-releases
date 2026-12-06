@@ -1,0 +1,752 @@
+{
+  "facets": {
+    "subjects": {
+      "name": "Subject",
+      "items": [
+        {
+          "isApplied": true,
+          "totalItems": 2176,
+          "totalItemsText": "2,176",
+          "id": "26",
+          "name": "Fiction"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 1165,
+          "totalItemsText": "1,165",
+          "id": "49",
+          "name": "Literature"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 322,
+          "totalItemsText": "322",
+          "id": "24",
+          "name": "Fantasy"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 296,
+          "totalItemsText": "296",
+          "id": "100",
+          "name": "Thriller"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 277,
+          "totalItemsText": "277",
+          "id": "57",
+          "name": "Mystery"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 247,
+          "totalItemsText": "247",
+          "id": "77",
+          "name": "Romance"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 235,
+          "totalItemsText": "235",
+          "id": "115",
+          "name": "Historical Fiction"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 185,
+          "totalItemsText": "185",
+          "id": "10",
+          "name": "Classic Literature"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 163,
+          "totalItemsText": "163",
+          "id": "86",
+          "name": "Suspense"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 133,
+          "totalItemsText": "133",
+          "id": "80",
+          "name": "Science Fiction"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 123,
+          "totalItemsText": "123",
+          "id": "123",
+          "name": "Humor (Fiction)"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 63,
+          "totalItemsText": "63",
+          "id": "125",
+          "name": "Non-English Fiction"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 62,
+          "totalItemsText": "62",
+          "id": "82",
+          "name": "Short Stories"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 49,
+          "totalItemsText": "49",
+          "id": "66",
+          "name": "Poetry"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 43,
+          "totalItemsText": "43",
+          "id": "1224",
+          "name": "LGBTQIA+ (Fiction)"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 43,
+          "totalItemsText": "43",
+          "id": "38",
+          "name": "Horror"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 34,
+          "totalItemsText": "34",
+          "id": "41",
+          "name": "African American Fiction"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 28,
+          "totalItemsText": "28",
+          "id": "18",
+          "name": "Drama"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 26,
+          "totalItemsText": "26",
+          "id": "58",
+          "name": "Mythology"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 9,
+          "totalItemsText": "9",
+          "id": "50",
+          "name": "Literary Anthologies"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 7,
+          "totalItemsText": "7",
+          "id": "21",
+          "name": "Erotic Literature"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 6,
+          "totalItemsText": "6",
+          "id": "98",
+          "name": "Science Fiction & Fantasy"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 4,
+          "totalItemsText": "4",
+          "id": "105",
+          "name": "Folklore"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 3,
+          "totalItemsText": "3",
+          "id": "95",
+          "name": "Western"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 1,
+          "totalItemsText": "1",
+          "id": "12",
+          "name": "Comic and Graphic Books"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 1,
+          "totalItemsText": "1",
+          "id": "44",
+          "name": "Juvenile Literature"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 1,
+          "totalItemsText": "1",
+          "id": "56",
+          "name": "Music"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 1,
+          "totalItemsText": "1",
+          "id": "91",
+          "name": "Travel Literature"
+        },
+        {
+          "isApplied": false,
+          "totalItems": 1,
+          "totalItemsText": "1",
+          "id": "97",
+          "name": "Christian Fiction"
+        }
+      ]
+    }
+  },
+  "items": [
+    {
+      "reserveId": "0ef5ad9a-87b4-4aae-98b4-30cd31fd94d2",
+      "subjects": [
+        {
+          "id": "24",
+          "name": "Fantasy"
+        },
+        {
+          "id": "26",
+          "name": "Fiction"
+        },
+        {
+          "id": "77",
+          "name": "Romance"
+        }
+      ],
+      "bisacCodes": [
+        "FIC009090",
+        "FIC009120"
+      ],
+      "bisac": [
+        {
+          "code": "FIC009090",
+          "description": "Fiction / Fantasy / Romantic "
+        },
+        {
+          "code": "FIC009120",
+          "description": "Fiction / Fantasy / Dragons & Mythical Creatures"
+        }
+      ],
+      "levels": [],
+      "creators": [
+        {
+          "id": 722541,
+          "name": "Rebecca Yarros",
+          "role": "Author",
+          "sortName": "Yarros Rebecca",
+          "roleDiscipline": "Text",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 85748,
+          "name": "Full Cast",
+          "role": "Narrator",
+          "sortName": "Full Cast",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2255708,
+          "name": "Gabriel Michael",
+          "role": "Narrator",
+          "sortName": "Michael, Gabriel",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2479593,
+          "name": "Torian Brackett",
+          "role": "Narrator",
+          "sortName": "Brackett, Torian",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2499725,
+          "name": "Taylor Coan",
+          "role": "Narrator",
+          "sortName": "Coan, Taylor",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2479592,
+          "name": "Robb Moreira",
+          "role": "Narrator",
+          "sortName": "Moreira, Robb",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2545924,
+          "name": "Henry W. Kramer",
+          "role": "Narrator",
+          "sortName": "Kramer, Henry W.",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2442010,
+          "name": "Rayner Gabriel",
+          "role": "Narrator",
+          "sortName": "Gabriel, Rayner",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2561187,
+          "name": "Jessica Schly",
+          "role": "Narrator",
+          "sortName": "Schly, Jessica",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2287178,
+          "name": "James J. Johnson",
+          "role": "Narrator",
+          "sortName": "Johnson, James J.",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2287044,
+          "name": "Casie Platt",
+          "role": "Narrator",
+          "sortName": "Platt, Casie",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2287047,
+          "name": "Danny Gavigan",
+          "role": "Narrator",
+          "sortName": "Gavigan, Danny",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2391876,
+          "name": "Rob McFadyen",
+          "role": "Narrator",
+          "sortName": "McFadyen, Rob",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 998150,
+          "name": "Renee Dorian",
+          "role": "Narrator",
+          "sortName": "Dorian, Renee",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 4198690,
+          "name": "Belsheber Junior Rusape",
+          "role": "Narrator",
+          "sortName": "Rusape, Belsheber Junior",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 3415089,
+          "name": "GM Hakim",
+          "role": "Narrator",
+          "sortName": "Hakim, GM",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 3727069,
+          "name": "Julian Dailey",
+          "role": "Narrator",
+          "sortName": "Dailey, Julian",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 3951059,
+          "name": "JW Rone",
+          "role": "Narrator",
+          "sortName": "Rone, JW",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2287098,
+          "name": "Joel David Santner",
+          "role": "Narrator",
+          "sortName": "Santner, Joel David",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2169216,
+          "name": "Jessica Threet",
+          "role": "Narrator",
+          "sortName": "Threet, Jessica",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 814540,
+          "name": "Scott McCormick",
+          "role": "Narrator",
+          "sortName": "McCormick, Scott",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2287134,
+          "name": "Jillian Levine-Sisson",
+          "role": "Narrator",
+          "sortName": "Levine-Sisson, Jillian",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2287049,
+          "name": "Michael Glenn",
+          "role": "Narrator",
+          "sortName": "Glenn, Michael",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2782906,
+          "name": "Jon Vertullo",
+          "role": "Narrator",
+          "sortName": "Vertullo, Jon",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2287068,
+          "name": "Tia Shearer",
+          "role": "Narrator",
+          "sortName": "Shearer, Tia",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2287143,
+          "name": "Wyn Delano",
+          "role": "Narrator",
+          "sortName": "Delano, Wyn",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2343325,
+          "name": "Stephanie N\u00e9meth-Parker",
+          "role": "Narrator",
+          "sortName": "N\u00e9meth-Parker, Stephanie",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2287066,
+          "name": "Dawn Ursula",
+          "role": "Narrator",
+          "sortName": "Ursula, Dawn",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 1965555,
+          "name": "John Kielty",
+          "role": "Narrator",
+          "sortName": "Kielty, John",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2511716,
+          "name": "Danny Montooth",
+          "role": "Narrator",
+          "sortName": "Montooth, Danny",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2287082,
+          "name": "Steven Carpenter",
+          "role": "Narrator",
+          "sortName": "Carpenter, Steven",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2545919,
+          "name": "Jenna Sharpe",
+          "role": "Narrator",
+          "sortName": "Sharpe, Jenna",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 187033,
+          "name": "David Burke",
+          "role": "Narrator",
+          "sortName": "Burke, David",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 1689322,
+          "name": "Patrick Boylan",
+          "role": "Narrator",
+          "sortName": "Boylan, Patrick",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 4100353,
+          "name": "Delton Engle-Sorrell",
+          "role": "Narrator",
+          "sortName": "Engle-Sorrell, Delton",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 3099219,
+          "name": "Yenni Ann",
+          "role": "Narrator",
+          "sortName": "Ann, Yenni",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 3087583,
+          "name": "T. Shyvonne Stewart",
+          "role": "Narrator",
+          "sortName": "Stewart, T. Shyvonne",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2287106,
+          "name": "Amanda Forstrom",
+          "role": "Narrator",
+          "sortName": "Forstrom, Amanda",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2584160,
+          "name": "Sara Matsui-Colby",
+          "role": "Narrator",
+          "sortName": "Matsui-Colby, Sara",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2354181,
+          "name": "Sarah Ruth Thomas",
+          "role": "Narrator",
+          "sortName": "Thomas, Sarah Ruth",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2693399,
+          "name": "Nickolette Kong",
+          "role": "Narrator",
+          "sortName": "Kong, Nickolette",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        },
+        {
+          "id": 2873121,
+          "name": "Khaya Fraites",
+          "role": "Narrator",
+          "sortName": "Fraites, Khaya",
+          "roleDiscipline": "Audio",
+          "intelligenceType": "Unknown"
+        }
+      ],
+      "languages": [
+        {
+          "id": "en",
+          "name": "English"
+        }
+      ],
+      "isBundledChild": false,
+      "ratings": {
+        "maturityLevel": {
+          "id": "generalcontent",
+          "name": "General content"
+        },
+        "naughtyScore": {
+          "id": "GeneralContent",
+          "name": "General content"
+        }
+      },
+      "constraints": {
+        "isDisneyEulaRequired": false
+      },
+      "reviewCounts": {
+        "premium": 0,
+        "publisherSupplier": 0
+      },
+      "isAvailable": true,
+      "isPreReleaseTitle": false,
+      "estimatedReleaseDate": "2026-10-13T04:00:00Z",
+      "sample": {
+        "href": "https://samples.overdrive.com/?crid=0ef5ad9a-87b4-4aae-98b4-30cd31fd94d2&.epub-sample.overdrive.com"
+      },
+      "publisher": {
+        "id": "243027",
+        "name": "GraphicAudio"
+      },
+      "series": "The Empyrean",
+      "description": "<p>Welcome to Threshing Day, the brutal, high-stakes trial where would-be riders at Basgiath War College fight to earn the bond of a dragon or die trying. Amid ruthless competition and dragon fire, these thirteen cadets must survive a battlefield...",
+      "availableCopies": 38,
+      "ownedCopies": 38,
+      "luckyDayAvailableCopies": 0,
+      "luckyDayOwnedCopies": 0,
+      "holdsCount": 0,
+      "holdsRatio": 0,
+      "estimatedWaitDays": 1,
+      "isFastlane": false,
+      "availabilityType": "normal",
+      "isRecommendableToLibrary": true,
+      "isOwned": true,
+      "isHoldable": true,
+      "isAdvantageFiltered": false,
+      "isRestricted": false,
+      "visitorEligible": false,
+      "juvenileEligible": false,
+      "youngAdultEligible": false,
+      "contentAccessLevels": 0,
+      "classifications": {},
+      "type": {
+        "id": "audiobook",
+        "name": "Audiobook"
+      },
+      "covers": {
+        "cover150Wide": {
+          "href": "https://img1.od-cdn.com/ImageType-150/10433-1/{0EF5AD9A-87B4-4AAE-98B4-30CD31FD94D2}IMG150.JPG",
+          "height": 200,
+          "width": 150,
+          "primaryColor": {
+            "hex": "#DDDDDF",
+            "rgb": {
+              "red": 221,
+              "green": 221,
+              "blue": 223
+            }
+          },
+          "isPlaceholderImage": false
+        },
+        "cover300Wide": {
+          "href": "https://img3.od-cdn.com/ImageType-400/10433-1/{0EF5AD9A-87B4-4AAE-98B4-30CD31FD94D2}IMG400.JPG",
+          "height": 400,
+          "width": 300,
+          "primaryColor": {
+            "hex": "#DCDBE0",
+            "rgb": {
+              "red": 220,
+              "green": 219,
+              "blue": 224
+            }
+          },
+          "isPlaceholderImage": false
+        },
+        "cover510Wide": {
+          "href": "https://img1.od-cdn.com/ImageType-100/10433-1/{0EF5AD9A-87B4-4AAE-98B4-30CD31FD94D2}IMG100.JPG",
+          "height": 680,
+          "width": 510,
+          "primaryColor": {
+            "hex": "#DEDFE3",
+            "rgb": {
+              "red": 222,
+              "green": 223,
+              "blue": 227
+            }
+          },
+          "isPlaceholderImage": false
+        }
+      },
+      "id": "13418493",
+      "firstCreatorName": "Rebecca Yarros",
+      "firstCreatorId": 722541,
+      "firstCreatorSortName": "Yarros Rebecca",
+      "title": "Threshing Day",
+      "sortTitle": "Threshing Day",
+      "edition": "Unabridged, Adapted, Dramatized",
+      "publishDate": "2026-10-13T00:00:00Z",
+      "publishDateText": "10/13/2026",
+      "dateContentReceivedUTC": "2026-09-30T03:30:33Z",
+      "formats": [
+        {
+          "identifiers": [
+            {
+              "type": "ISBN",
+              "value": "9798896523987"
+            }
+          ],
+          "rights": [],
+          "fileSize": 160632584,
+          "onSaleDateUtc": "2026-10-13T04:00:00+00:00",
+          "duration": "05:34:38",
+          "hasAudioSynchronizedText": false,
+          "isBundleParent": false,
+          "isbn": "9798896523987",
+          "bundledContent": [],
+          "sample": {
+            "href": "https://samples.overdrive.com/?crid=0ef5ad9a-87b4-4aae-98b4-30cd31fd94d2&.epub-sample.overdrive.com"
+          },
+          "fulfillmentType": "bifocal",
+          "id": "audiobook-overdrive",
+          "name": "OverDrive Listen audiobook"
+        },
+        {
+          "identifiers": [
+            {
+              "type": "ISBN",
+              "value": "9798896523987"
+            }
+          ],
+          "rights": [],
+          "fileSize": 160642690,
+          "onSaleDateUtc": "2026-10-13T04:00:00+00:00",
+          "partCount": 5,
+          "duration": "05:34:42",
+          "hasAudioSynchronizedText": false,
+          "isBundleParent": false,
+          "isbn": "9798896523987",
+          "bundledContent": [],
+          "fulfillmentType": "odm",
+          "id": "audiobook-mp3",
+          "name": "MP3 audiobook"
+        }
+      ],
+      "publisherAccount": {
+        "accessId": 10433,
+        "id": "42567",
+        "name": "Graphic Audio, LLC"
+      },
+      "detailedSeries": {
+        "seriesId": 1507742,
+        "seriesName": "The Empyrean",
+        "readingOrder": "3.5",
+        "rank": 67
+      }
+    }
+  ]
+}

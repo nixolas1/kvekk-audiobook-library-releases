@@ -1,0 +1,726 @@
+{
+  "products": [
+    {
+      "handle": "book-hsw2",
+      "title": "A Witch's Guide to Magical Innkeeping",
+      "product_type": "",
+      "vendor": "Penguin Random House",
+      "tags": [
+        "Fantasy",
+        "Literature & Fiction",
+        "Paranormal",
+        "Penguin Audio",
+        "Penguin Random House",
+        "Romance",
+        "Samara MacLaren",
+        "Sangu Mandanna",
+        "Science Fiction & Fantasy",
+        "srp"
+      ],
+      "metafields": [
+        {
+          "namespace": "book",
+          "type": "list.single_line_text_field",
+          "value": "[\"Literature & Fiction\",\"Romance\",\"Science Fiction & Fantasy\",\"Fantasy\",\"Paranormal\"]",
+          "key": "category"
+        },
+        {
+          "namespace": "author",
+          "type": "list.single_line_text_field",
+          "value": "[\"Sangu Mandanna\"]",
+          "key": "name"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "English",
+          "key": "language"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "Unabridged",
+          "key": "abridgement"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "Adult",
+          "key": "audience"
+        },
+        {
+          "namespace": "narrator",
+          "type": "list.single_line_text_field",
+          "value": "[\"Samara MacLaren\",\"Sangu Mandanna\"]",
+          "key": "name"
+        }
+      ],
+      "variants": [
+        {
+          "title": "Audiobook"
+        }
+      ]
+    },
+    {
+      "handle": "book-hdbi",
+      "title": "A Demon's Guide to Wooing a Witch",
+      "product_type": "",
+      "vendor": "Penguin Random House",
+      "tags": [
+        "Contemporary",
+        "Helen Laser",
+        "Paranormal",
+        "Penguin Audio",
+        "Penguin Random House",
+        "Romance",
+        "Romantic Comedy",
+        "Sarah Hawley",
+        "srp"
+      ],
+      "metafields": [
+        {
+          "namespace": "book",
+          "type": "list.single_line_text_field",
+          "value": "[\"Romance\",\"Paranormal\",\"Romantic Comedy\",\"Contemporary\"]",
+          "key": "category"
+        },
+        {
+          "namespace": "author",
+          "type": "list.single_line_text_field",
+          "value": "[\"Sarah Hawley\"]",
+          "key": "name"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "English",
+          "key": "language"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "Unabridged",
+          "key": "abridgement"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "Adult",
+          "key": "audience"
+        },
+        {
+          "namespace": "narrator",
+          "type": "list.single_line_text_field",
+          "value": "[\"Helen Laser\"]",
+          "key": "name"
+        }
+      ],
+      "variants": [
+        {
+          "title": "Audiobook"
+        }
+      ]
+    },
+    {
+      "handle": "book-cltp",
+      "title": "Slouch Witch",
+      "product_type": "",
+      "vendor": "Tantor",
+      "tags": [
+        "Fantasy",
+        "Helen Harper",
+        "Literature & Fiction",
+        "Romance",
+        "Science Fiction & Fantasy",
+        "srp",
+        "Tantor",
+        "Tantor Audio",
+        "Tanya Eby",
+        "The Lazy Girl's Guide to Magic"
+      ],
+      "metafields": [
+        {
+          "namespace": "book",
+          "type": "list.single_line_text_field",
+          "value": "[\"Romance\",\"Science Fiction & Fantasy\",\"Literature & Fiction\",\"Fantasy\"]",
+          "key": "category"
+        },
+        {
+          "namespace": "series",
+          "type": "single_line_text_field",
+          "value": "The Lazy Girl's Guide to Magic",
+          "key": "name"
+        },
+        {
+          "namespace": "author",
+          "type": "list.single_line_text_field",
+          "value": "[\"Helen Harper\"]",
+          "key": "name"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "English",
+          "key": "language"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "Unabridged",
+          "key": "abridgement"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "Adult",
+          "key": "audience"
+        },
+        {
+          "namespace": "narrator",
+          "type": "list.single_line_text_field",
+          "value": "[\"Tanya Eby\"]",
+          "key": "name"
+        }
+      ],
+      "variants": [
+        {
+          "title": "Audiobook"
+        },
+        {
+          "title": "Audio CD"
+        },
+        {
+          "title": "Audio MP3-CD"
+        }
+      ]
+    },
+    {
+      "handle": "book-clto",
+      "title": "Star Witch",
+      "product_type": "",
+      "vendor": "Tantor",
+      "tags": [
+        "Fantasy",
+        "Helen Harper",
+        "Literature & Fiction",
+        "Romance",
+        "Romantic",
+        "Science Fiction & Fantasy",
+        "srp",
+        "Tantor",
+        "Tantor Audio",
+        "Tanya Eby",
+        "The Lazy Girl's Guide to Magic"
+      ],
+      "metafields": [
+        {
+          "namespace": "book",
+          "type": "list.single_line_text_field",
+          "value": "[\"Romance\",\"Science Fiction & Fantasy\",\"Literature & Fiction\",\"Fantasy\",\"Romantic\"]",
+          "key": "category"
+        },
+        {
+          "namespace": "series",
+          "type": "single_line_text_field",
+          "value": "The Lazy Girl's Guide to Magic",
+          "key": "name"
+        },
+        {
+          "namespace": "author",
+          "type": "list.single_line_text_field",
+          "value": "[\"Helen Harper\"]",
+          "key": "name"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "English",
+          "key": "language"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "Unabridged",
+          "key": "abridgement"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "Adult",
+          "key": "audience"
+        },
+        {
+          "namespace": "narrator",
+          "type": "list.single_line_text_field",
+          "value": "[\"Tanya Eby\"]",
+          "key": "name"
+        }
+      ],
+      "variants": [
+        {
+          "title": "Audiobook"
+        },
+        {
+          "title": "Audio CD"
+        },
+        {
+          "title": "Audio MP3-CD"
+        }
+      ]
+    },
+    {
+      "handle": "book-cltn",
+      "title": "Spirit Witch",
+      "product_type": "",
+      "vendor": "Tantor",
+      "tags": [
+        "Fantasy",
+        "Helen Harper",
+        "Literature & Fiction",
+        "Romance",
+        "Romantic",
+        "Science Fiction & Fantasy",
+        "srp",
+        "Tantor",
+        "Tantor Audio",
+        "Tanya Eby",
+        "The Lazy Girl's Guide to Magic"
+      ],
+      "metafields": [
+        {
+          "namespace": "book",
+          "type": "list.single_line_text_field",
+          "value": "[\"Romance\",\"Science Fiction & Fantasy\",\"Literature & Fiction\",\"Fantasy\",\"Romantic\"]",
+          "key": "category"
+        },
+        {
+          "namespace": "series",
+          "type": "single_line_text_field",
+          "value": "The Lazy Girl's Guide to Magic",
+          "key": "name"
+        },
+        {
+          "namespace": "author",
+          "type": "list.single_line_text_field",
+          "value": "[\"Helen Harper\"]",
+          "key": "name"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "English",
+          "key": "language"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "Unabridged",
+          "key": "abridgement"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "Adult",
+          "key": "audience"
+        },
+        {
+          "namespace": "narrator",
+          "type": "list.single_line_text_field",
+          "value": "[\"Tanya Eby\"]",
+          "key": "name"
+        }
+      ],
+      "variants": [
+        {
+          "title": "Audiobook"
+        },
+        {
+          "title": "Audio CD"
+        },
+        {
+          "title": "Audio MP3-CD"
+        }
+      ]
+    },
+    {
+      "handle": "book-k9df",
+      "title": "Tiffany Aching's Guide to Being a Witch",
+      "product_type": "",
+      "vendor": "HarperCollins",
+      "tags": [
+        "Gabrielle Kent",
+        "HarperCollins",
+        "Indira Varma",
+        "Rhianna Pratchett",
+        "Science Fiction & Fantasy",
+        "srp",
+        "Steven Cree",
+        "Teen & Young Adult",
+        "The Discworld Series"
+      ],
+      "metafields": [
+        {
+          "namespace": "book",
+          "type": "list.single_line_text_field",
+          "value": "[\"Teen & Young Adult\",\"Science Fiction & Fantasy\"]",
+          "key": "category"
+        },
+        {
+          "namespace": "author",
+          "type": "list.single_line_text_field",
+          "value": "[\"Gabrielle Kent\",\"Rhianna Pratchett\"]",
+          "key": "name"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "English",
+          "key": "language"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "Unabridged",
+          "key": "abridgement"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "Young Adult (12–17)",
+          "key": "audience"
+        },
+        {
+          "namespace": "narrator",
+          "type": "list.single_line_text_field",
+          "value": "[\"Rhianna Pratchett\",\"Steven Cree\",\"Indira Varma\"]",
+          "key": "name"
+        }
+      ],
+      "variants": [
+        {
+          "title": "Audiobook"
+        },
+        {
+          "title": "Audio CD"
+        },
+        {
+          "title": "Audio MP3-CD"
+        }
+      ]
+    },
+    {
+      "handle": "book-btcw",
+      "title": "Dark Shadows: The Lost Girl",
+      "product_type": "",
+      "vendor": "Big Finish Productions",
+      "tags": [
+        "angelique",
+        "Arts & Entertainment",
+        "Dark Shadows: The Lost Girl",
+        "Debbie Smith",
+        "Entertainment & Performing Arts",
+        "guide",
+        "hell",
+        "Horror",
+        "josette dupres collins",
+        "Kathryn Leigh Scott",
+        "Literature & Fiction",
+        "Nigel Fairs",
+        "Rebecca Staab",
+        "redemption",
+        "soul",
+        "SRP",
+        "The Dark Shadows Dramatic Readings Series",
+        "witch"
+      ],
+      "metafields": [
+        {
+          "namespace": "book",
+          "type": "list.single_line_text_field",
+          "value": "[\"Arts & Entertainment\",\"Literature & Fiction\",\"Entertainment & Performing Arts\",\"Horror\"]",
+          "key": "category"
+        },
+        {
+          "namespace": "series",
+          "type": "single_line_text_field",
+          "value": "The Dark Shadows Dramatic Readings Series",
+          "key": "name"
+        },
+        {
+          "namespace": "author",
+          "type": "list.single_line_text_field",
+          "value": "[\"Debbie Smith\"]",
+          "key": "name"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "English",
+          "key": "language"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "Audio Theater",
+          "key": "abridgement"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "Adult",
+          "key": "audience"
+        },
+        {
+          "namespace": "narrator",
+          "type": "list.single_line_text_field",
+          "value": "[\"Kathryn Leigh Scott\",\"Rebecca Staab\",\"Nigel Fairs\"]",
+          "key": "name"
+        }
+      ],
+      "variants": [
+        {
+          "title": "Audiobook"
+        }
+      ]
+    },
+    {
+      "handle": "book-gm6k",
+      "title": "A Witch's Guide to Fake Dating a Demon",
+      "product_type": "",
+      "vendor": "Penguin Random House",
+      "tags": [
+        "Contemporary",
+        "Helen Laser",
+        "Paranormal",
+        "Penguin Audio",
+        "Penguin Random House",
+        "Romance",
+        "Romantic Comedy",
+        "Sarah Hawley",
+        "srp"
+      ],
+      "metafields": [
+        {
+          "namespace": "book",
+          "type": "list.single_line_text_field",
+          "value": "[\"Romance\",\"Paranormal\",\"Romantic Comedy\",\"Contemporary\"]",
+          "key": "category"
+        },
+        {
+          "namespace": "author",
+          "type": "list.single_line_text_field",
+          "value": "[\"Sarah Hawley\"]",
+          "key": "name"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "English",
+          "key": "language"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "Unabridged",
+          "key": "abridgement"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "Adult",
+          "key": "audience"
+        },
+        {
+          "namespace": "narrator",
+          "type": "list.single_line_text_field",
+          "value": "[\"Helen Laser\"]",
+          "key": "name"
+        }
+      ],
+      "variants": [
+        {
+          "title": "Audiobook"
+        }
+      ]
+    },
+    {
+      "handle": "book-jv60",
+      "title": "The Witch's Guide to Animal Familiars",
+      "product_type": "",
+      "vendor": "Penguin Random House",
+      "tags": [
+        "Alternative & Complementary Medicine",
+        "Hay House LLC",
+        "Health & Wellness",
+        "Madame Pamita",
+        "Penguin Random House",
+        "srp"
+      ],
+      "metafields": [
+        {
+          "namespace": "book",
+          "type": "list.single_line_text_field",
+          "value": "[\"Health & Wellness\",\"Alternative & Complementary Medicine\"]",
+          "key": "category"
+        },
+        {
+          "namespace": "author",
+          "type": "list.single_line_text_field",
+          "value": "[\"Madame Pamita\"]",
+          "key": "name"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "English",
+          "key": "language"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "Unabridged",
+          "key": "abridgement"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "Adult",
+          "key": "audience"
+        },
+        {
+          "namespace": "narrator",
+          "type": "list.single_line_text_field",
+          "value": "[\"Madame Pamita\"]",
+          "key": "name"
+        }
+      ],
+      "variants": [
+        {
+          "title": "Audiobook"
+        }
+      ]
+    },
+    {
+      "handle": "book-apgc",
+      "title": "The Witch's Guide to Cooking with Children",
+      "product_type": "",
+      "vendor": "Brilliance Audio",
+      "tags": [
+        "Action & Adventure",
+        "Brilliance Audio",
+        "Children's Books",
+        "Humor",
+        "Keith McGowan",
+        "Laural Merlington",
+        "Mystery & Suspense",
+        "srp"
+      ],
+      "metafields": [
+        {
+          "namespace": "book",
+          "type": "list.single_line_text_field",
+          "value": "[\"Children's Books\",\"Humor\",\"Mystery & Suspense\",\"Action & Adventure\"]",
+          "key": "category"
+        },
+        {
+          "namespace": "author",
+          "type": "list.single_line_text_field",
+          "value": "[\"Keith McGowan\"]",
+          "key": "name"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "English",
+          "key": "language"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "Unabridged",
+          "key": "abridgement"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "Children (8–12)",
+          "key": "audience"
+        },
+        {
+          "namespace": "narrator",
+          "type": "list.single_line_text_field",
+          "value": "[\"Laural Merlington\"]",
+          "key": "name"
+        }
+      ],
+      "variants": [
+        {
+          "title": "Audiobook"
+        },
+        {
+          "title": "Audio CD [10]"
+        }
+      ]
+    },
+    {
+      "handle": "book-1a8j",
+      "title": "The Hearth Witch's Guide to Spite & Spellwork",
+      "product_type": "",
+      "vendor": "Penguin Random House",
+      "tags": [
+        "Danielle Cohen",
+        "Fairy Tales",
+        "Fantasy",
+        "Humorous",
+        "Kiri Callaghan",
+        "Nneka Okoye",
+        "Penguin Random House",
+        "Science Fiction & Fantasy",
+        "srp"
+      ],
+      "metafields": [
+        {
+          "namespace": "book",
+          "type": "list.single_line_text_field",
+          "value": "[\"Science Fiction & Fantasy\",\"Fantasy\",\"Fairy Tales\",\"Humorous\"]",
+          "key": "category"
+        },
+        {
+          "namespace": "author",
+          "type": "list.single_line_text_field",
+          "value": "[\"Kiri Callaghan\"]",
+          "key": "name"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "English",
+          "key": "language"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "Unabridged",
+          "key": "abridgement"
+        },
+        {
+          "namespace": "book",
+          "type": "single_line_text_field",
+          "value": "Adult",
+          "key": "audience"
+        },
+        {
+          "namespace": "narrator",
+          "type": "list.single_line_text_field",
+          "value": "[\"Kiri Callaghan\",\"Danielle Cohen\",\"Nneka Okoye\"]",
+          "key": "name"
+        }
+      ],
+      "variants": [
+        {
+          "title": "Audiobook"
+        }
+      ]
+    }
+  ]
+}

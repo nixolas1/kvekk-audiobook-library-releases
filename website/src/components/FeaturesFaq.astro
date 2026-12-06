@@ -1,0 +1,12 @@
+---
+import {featureGroups, faqs} from '../lib/home-content';
+import AndroidAutoSetup from './AndroidAutoSetup.astro';
+---
+<section class="reference-section" id="features" aria-labelledby="features-title">
+  <div class="reference-intro"><h2 id="features-title">Features for your listening day</h2><p>From the first book on your shelf to the next one in your series.</p><a href="#faq">Questions before you start?</a></div>
+  <div class="disclosures feature-disclosures">{featureGroups.map(group => <details id={`feature-${group.id}`}><summary><span><span class="disclosure-title">{group.title}</span><span class="disclosure-hint">{group.summary}</span></span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><ul>{group.items.map(item => <li>{item}</li>)}</ul></details>)}</div>
+</section>
+<section class="reference-section faq-section" id="faq" aria-labelledby="faq-title">
+  <div class="reference-intro"><h2 id="faq-title">Frequently asked questions</h2><p>A few practical answers about the Android beta.</p></div>
+  <div class="disclosures faq-disclosures">{faqs.map(faq => <details id={`faq-${faq.id}`}><summary><span class="disclosure-title">{faq.question}</span><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><p>{faq.answer}</p></details>)}<AndroidAutoSetup/></div>
+</section>

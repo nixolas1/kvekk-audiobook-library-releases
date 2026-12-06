@@ -1,0 +1,9 @@
+{
+  "audio_object_type": 42,
+  "input_rate_hz": 48000,
+  "initial_position_ms": 1505,
+  "after_seek_position_ms": 6533,
+  "rendered_output_buffers": 422,
+  "muted": true,
+  "complete": true
+}

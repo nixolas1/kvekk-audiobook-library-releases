@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "fixtureCase": "actual-listener",
+  "name": "actual-release-populated",
+  "fixtureDataId": "isolated-components-v1",
+  "theme": "LIGHT",
+  "fontScale": 1,
+  "captureScope": "full-screen",
+  "readyState": "Actual MainActivity and real navigation; synthetic square\/portrait jackets using public-domain art, sample titles and cached dates; normal production full-cover path with no wide-art override",
+  "packageName": "app.mybooks.redesignqa",
+  "sdkInt": 36,
+  "widthPx": 1080,
+  "heightPx": 2400,
+  "sampleData": true
+}

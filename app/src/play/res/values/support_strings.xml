@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="about_privacy_network_search">Searching and browsing sends your search words to the catalog sources you have installed, such as Open Library, LibriVox and Internet Archive, Deichman/Libby, AudiobookDB, Hoopla, Audible, Kobo, Libro.fm and Downpour. Cover images load from those providers too.</string>
+    <string name="about_privacy_network_accounts">Public catalog browsing can contact enabled audiobook catalogs without signing in. Connecting a service also sends authentication and library requests to that service. Audible sign-in uses Amazon’s official sign-in page; the app stores session credentials, not your Amazon password.</string>
+    <string name="about_limit_unofficial">Some connected providers are reached through unofficial interfaces that can change without notice. Store and library previews are not full audiobooks.</string>
+</resources>

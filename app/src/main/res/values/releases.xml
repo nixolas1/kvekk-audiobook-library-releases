@@ -1,0 +1,4 @@
+<resources>
+    <plurals name="release_in_days"><item quantity="one">%d day</item><item quantity="other">%d days</item></plurals>
+    <plurals name="release_days_ago"><item quantity="one">Released %d day ago</item><item quantity="other">Released %d days ago</item></plurals>
+</resources>

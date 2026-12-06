@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Smart pre-push gate: runs affected checks on the requester machine (Mac or cloud)
+# before commits reach GitHub so remote release builds only need packaging and signing.
+#
+# Enable once per repo:   git config core.hooksPath .githooks
+# Emergency bypass:       KVEKK_SKIP_PRE_PUSH=1 git push ...
+set -euo pipefail
+
+if [ "${KVEKK_SKIP_PRE_PUSH:-0}" = "1" ]; then
+  echo "[pre-push] Skipped (KVEKK_SKIP_PRE_PUSH=1)."
+  exit 0
+fi
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+ZERO="0000000000000000000000000000000000000000"
+CHANGED_FILES=""
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  # Skip branch/tag deletions and pure tag pushes (release tags do not re-run checks).
+  if [ "$local_sha" = "$ZERO" ]; then
+    continue
+  fi
+  case "$local_ref" in
+    refs/tags/*) continue ;;
+  esac
+
+  if [ "$remote_sha" = "$ZERO" ]; then
+    if git rev-parse --verify origin/main >/dev/null 2>&1; then
+      base="$(git merge-base origin/main "$local_sha" 2>/dev/null || true)"
+    else
+      base=""
+    fi
+  else
+    base="$remote_sha"
+  fi
+
+  if [ -n "$base" ]; then
+    if git cat-file -e "$base^{commit}" 2>/dev/null; then
+      files="$(git diff --name-only "$base..$local_sha")"
+    else
+      # Unrelated history (e.g. publishing a fresh snapshot to a distribution repo):
+      # the remote base is from another repository, so check the full local tree.
+      files="$(git diff-tree --root --no-commit-id --name-only -r "$local_sha")"
+    fi
+  else
+    files="$(git diff-tree --root --no-commit-id --name-only -r "$local_sha")"
+  fi
+
+  if [ -n "$files" ]; then
+    CHANGED_FILES="${CHANGED_FILES}"$'\n'"${files}"
+  fi
+done
+
+CHANGED_FILES="$(printf '%s\n' "$CHANGED_FILES" | sed '/^$/d' | sort -u)"
+if [ -z "$CHANGED_FILES" ]; then
+  exit 0
+fi
+
+needs_android=0
+needs_deploy_scripts=0
+needs_website=0
+
+while IFS= read -r path; do
+  case "$path" in
+    app/*|shared-core/*|build.gradle.kts|settings.gradle.kts|gradle.properties|gradle/*)
+      needs_android=1
+      ;;
+    scripts/*|.github/workflows/deploy.yml)
+      needs_deploy_scripts=1
+      ;;
+    website/*)
+      case "$path" in
+        website/dist/*) ;;
+        *) needs_website=1 ;;
+      esac
+      ;;
+  esac
+done <<< "$CHANGED_FILES"
+
+# Scrub all GIT_* hook environment variables before running tests so temporary git
+# fixtures created by unit tests never mutate the parent repository's git config.
+while IFS='=' read -r name _; do
+  case "$name" in
+    GIT_*) unset "$name" ;;
+  esac
+done < <(env)
+
+if [ "$needs_deploy_scripts" = "1" ]; then
+  echo "[pre-push] Running deploy & release script unit tests..."
+  PYTHONPATH=scripts python3 -m unittest \
+    scripts/test_build_release.py \
+    scripts/test_deploy.py \
+    scripts/test_deploy_pipeline.py \
+    scripts/test_deploy_ci.py \
+    scripts/test_verify_website_release.py
+fi
+
+if [ "$needs_website" = "1" ]; then
+  if command -v bun >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
+    echo "[pre-push] Running website tests..."
+    (cd website && bun test src/lib/pond-life.test.ts && node --test backend/backend.test.mjs)
+  else
+    echo "[pre-push] Skipping website tests (bun/node not on PATH)."
+  fi
+fi
+
+if [ "$needs_android" = "1" ]; then
+  if [ -r "$REPO_ROOT/scripts/cloud-env.sh" ] && [ -r /etc/codex/network-policy.json ]; then
+    # shellcheck disable=SC1091
+    . "$REPO_ROOT/scripts/cloud-env.sh"
+  elif [ "$(uname -s)" = "Darwin" ] && [ -x /usr/libexec/java_home ]; then
+    JAVA17="$(/usr/libexec/java_home -v 17 2>/dev/null || true)"
+    if [ -n "$JAVA17" ]; then
+      export JAVA_HOME="$JAVA17"
+      export PATH="$JAVA_HOME/bin:$PATH"
+    fi
+  fi
+  echo "[pre-push] Running Android unit tests and release lint across both flavors..."
+  ./gradlew :app:testDirectDebugUnitTest :app:testPlayDebugUnitTest :app:lintDirectRelease :app:lintPlayRelease
+fi

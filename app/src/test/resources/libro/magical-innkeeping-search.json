@@ -1,0 +1,81 @@
+{
+  "user_info": {
+    "signed_in": false
+  },
+  "audiobook_collection": {
+    "audiobooks": [
+      {
+        "title": "A Witch's Guide to Magical Innkeeping",
+        "isbn": 9780593825969,
+        "authors": [
+          "Sangu Mandanna"
+        ],
+        "cover_url": "//covers.libro.fm/9780593825969_1120.jpg",
+        "catalog_info": {
+          "bookseller_pick": true,
+          "new_release": false,
+          "coming_soon": false
+        },
+        "audiobook_info": {
+          "narrators": [
+            "Samara MacLaren"
+          ]
+        }
+      },
+      {
+        "title": "A Witch's Guide to Magical Innkeeping",
+        "isbn": 9781399709927,
+        "authors": [
+          "Sangu Mandanna"
+        ],
+        "cover_url": "//covers.libro.fm/9781399709927_1120.jpg",
+        "catalog_info": {
+          "bookseller_pick": false,
+          "new_release": false,
+          "coming_soon": false
+        },
+        "audiobook_info": {
+          "narrators": [
+            "Samara MacLaren"
+          ]
+        }
+      },
+      {
+        "title": "Too Hexed To Handle",
+        "isbn": 9781668195673,
+        "authors": [
+          "Charlotte Ingham"
+        ],
+        "cover_url": "//covers.libro.fm/9781668195673_1120.jpg",
+        "catalog_info": {
+          "bookseller_pick": false,
+          "new_release": false,
+          "coming_soon": true
+        },
+        "audiobook_info": {
+          "narrators": [
+            "Allison Campbell"
+          ]
+        }
+      },
+      {
+        "title": "A Bittersweet Spell",
+        "isbn": 9780063392779,
+        "authors": [
+          "Rebecca Ross"
+        ],
+        "cover_url": "//covers.libro.fm/9780063392779_1120.jpg",
+        "catalog_info": {
+          "bookseller_pick": false,
+          "new_release": false,
+          "coming_soon": true
+        },
+        "audiobook_info": {
+          "narrators": []
+        }
+      }
+    ],
+    "page": 1,
+    "total_pages": 1
+  }
+}

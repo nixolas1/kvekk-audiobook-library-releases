@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "fixtureCase": "listening-activity",
+  "name": "listening-profile-empty-parchment",
+  "fixtureDataId": "isolated-components-v1",
+  "theme": "LIGHT",
+  "fontScale": 1,
+  "captureScope": "full-screen",
+  "readyState": "Actual Profile with existing finished book and no measured activity",
+  "packageName": "app.mybooks.redesignqa",
+  "sdkInt": 36,
+  "widthPx": 1080,
+  "heightPx": 2400,
+  "sampleData": true
+}

@@ -1,0 +1,15 @@
+# Kobo downloads verification, 14 November 2026
+
+Verified Android app commit `0db4314` on the isolated `app.mybooks.redesignqa` installation, emulator `Pixel_6_API_34_B` (`emulator-5556`), at normal text size. [Current screenshots and QA APK](../../output/kobo-downpour-review/index.html) cover the revised flow. APK hashes, sanitized observations and logs are in `/tmp/kvekk-account-download-20261114`.
+
+**Normal flow:** search stays in Explore. Actual source filters returned the owned Kobo recording of *Automatic Noodle* and public Downpour results. Sources has account management and the existing-account shelf, with the requested order: Audible, AudiobookBay, Audiobookshelf, Libby, Downpour, Kobo, LibriVox. Audiobookshelf was present in the tested installation.
+
+The audiobook folder was selected once in **Profile → Appearance & storage**. Kobo's account-shelf **Download audio** then queued immediately without another folder picker. All 25 MP3 chapters were published under `Audiobooks/Kobo-Downloads-Nov14/Automatic Noodle` and attached automatically to the saved book. The per-book path and unchanged Preferences destination were checked on the actual result.
+
+**Metadata and playback:** the live schema uses `CoverImageId` and `Navigation` titles mapped by `PartId` to Spine entries. The derived cover returned an image with HTTP 200 and decoded successfully. After force-stopping and reopening the app in airplane mode, the local cover rendered, MediaSession reported `PLAYING` with advancing position, and playback was paused. The chapter list showed *Opening Credits*, *Dedication*, *Epigraph* and readable named chapters. The cached cover, 25 attached tracks and per-book folder were also asserted directly.
+
+The previous read-only emulator instance did not persist its database overnight. Its private Mac audio copy remained intact. A clearly labeled reconstruction imported those original 25 files, applied the previous numeric-label shape, and exercised metadata repair. Track URIs and listening position stayed unchanged while readable names and a cached cover were restored. All 25 original SHA-256 hashes still matched. This is reconstructed prior-state evidence, not an actual in-place upgrade test.
+
+**Checks:** 69 focused provider, metadata, shelf and source-order JVM cases passed. Seven selected device cases passed, including simplified Kobo setup/fallback and Downpour's direct handoff. The handoff fixtures verify that an existing destination queues exactly once without confirmation, and a missing destination resumes automatically after folder selection. Generated-audio Downpour queue, retry, attachment and local playback passed; no live Downpour purchase or media delivery was claimed. The metadata-only Explore fallback fixture was corrected to supply its normal scroll parent and passed in an isolated rerun.
+
+The final QA app remains installed with the authorized account and local books. Original audio is preserved and playback is paused. No iOS, public Android release or website deployment was performed.

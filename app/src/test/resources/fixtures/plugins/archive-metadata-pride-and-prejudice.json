@@ -1,0 +1,132 @@
+{
+ "created": 1792119603,
+ "files_count": 452,
+ "item_size": 1762962824,
+ "metadata": {
+  "identifier": "prideandprejudice_1005_librivox",
+  "title": "Pride and Prejudice (version 4)",
+  "creator": "Jane Austen",
+  "mediatype": "audio",
+  "description": "<a href=\"http://librivox.org/\" rel=\"ugc nofollow\">LibriVox</a> recording of <i>Pride and Prejudice</i>, by Jane Austen. Read by Elizabeth Klett.\n\nPride and Prejudice is Jane Austen's classic comic romance, in which the five Bennett sisters try to find that most elusive creature: a single man in possession of a large fortune.  Sparks fly when sweet, pretty Jane meets their new neighbor, Mr. Bingley, but her sister Elizabeth is most offended by his haughty friend, Mr. Darcy.  This is Austen at the height of her powers: the ironic narration, hilariously drawn supporting characters, and romantic suspense make this her most enduringly popular novel.  (Summary by Elizabeth Klett)\n\nFor further info",
+  "date": "2010-05-05",
+  "runtime": "11:09:53",
+  "licenseurl": "http://creativecommons.org/licenses/publicdomain/",
+  "language": "eng",
+  "collection": [
+   "librivoxaudio",
+   "audio_bookspoetry"
+  ]
+ },
+ "files": [
+  {
+   "name": "prideandprejudice_01_austen.mp3",
+   "source": "original",
+   "format": "VBR MP3",
+   "title": "01 - Chapter 01",
+   "md5": "da66b07d13f245a2913d61f8cd65a0e8",
+   "track": "1/61",
+   "size": "5251200",
+   "length": "328.07"
+  },
+  {
+   "name": "prideandprejudice_02_austen.mp3",
+   "source": "original",
+   "format": "VBR MP3",
+   "title": "02 - Chapter 02",
+   "md5": "117c7c20a804b26de84c1ad6a9a4e19a",
+   "track": "2/61",
+   "size": "4739200",
+   "length": "296.07"
+  },
+  {
+   "name": "prideandprejudice_03_austen.mp3",
+   "source": "original",
+   "format": "VBR MP3",
+   "title": "03 - Chapter 03",
+   "md5": "b508bcafe8bbf06f1fa0a5cf3fba9674",
+   "track": "3/61",
+   "size": "9377920",
+   "length": "586.03"
+  },
+  {
+   "name": "prideandprejudice_04_austen.mp3",
+   "source": "original",
+   "format": "VBR MP3",
+   "title": "04 - Chapter 04",
+   "md5": "345098878f1be11fc98de4b1b6fcb803",
+   "track": "4/61",
+   "size": "5922944",
+   "length": "370.02"
+  },
+  {
+   "name": "prideandprejudice_01_austen_64kb.mp3",
+   "source": "derivative",
+   "title": "01 - Chapter 01",
+   "length": "05:28",
+   "format": "64Kbps MP3",
+   "original": "prideandprejudice_01_austen.mp3",
+   "md5": "3e02dc8e0004daed5ad4b7fbc95fe6a6",
+   "size": "2625429"
+  },
+  {
+   "name": "prideandprejudice_02_austen_64kb.mp3",
+   "source": "derivative",
+   "title": "02 - Chapter 02",
+   "length": "04:55",
+   "format": "64Kbps MP3",
+   "original": "prideandprejudice_02_austen.mp3",
+   "md5": "02bcf06d3ef1f3f4627f08f300496edb",
+   "size": "2368175"
+  },
+  {
+   "name": "prideandprejudice_03_austen_64kb.mp3",
+   "source": "derivative",
+   "title": "03 - Chapter 03",
+   "length": "09:45",
+   "format": "64Kbps MP3",
+   "original": "prideandprejudice_03_austen.mp3",
+   "md5": "31709c8d68c8d1cdf9e6ab4e3db4402e",
+   "size": "4688058"
+  },
+  {
+   "name": "prideandprejudice_04_austen_64kb.mp3",
+   "source": "derivative",
+   "title": "04 - Chapter 04",
+   "length": "06:09",
+   "format": "64Kbps MP3",
+   "original": "prideandprejudice_04_austen.mp3",
+   "md5": "b5189d144481b5a981a5ecb6827b3262",
+   "size": "2959797"
+  },
+  {
+   "name": "PrideAndPrejudiceSoloV301-34_librivox.m4b",
+   "source": "original",
+   "size": "162561079",
+   "md5": "6672a7b6e6f7571d1ba759e60fa8cf02",
+   "format": "Audiobook"
+  },
+  {
+   "name": "PrideAndPrejudiceSoloV335-61_librivox.m4b",
+   "source": "original",
+   "size": "160370128",
+   "md5": "09803e1286ece91cf32e08b5c93cb8c0",
+   "format": "Audiobook"
+  },
+  {
+   "name": "Pride_and_Prejudice_1006.jpg",
+   "source": "original",
+   "format": "JPEG",
+   "size": "96566",
+   "md5": "d07f88ac09a03942baa80ac328d02ba4"
+  },
+  {
+   "name": "prideandprejudice_01_austen.ogg",
+   "source": "derivative",
+   "format": "Ogg Vorbis",
+   "original": "prideandprejudice_01_austen.mp3",
+   "md5": "9caaeb65ed8925430773ee850d9da821",
+   "size": "3766346",
+   "length": "328.04"
+  }
+ ]
+}

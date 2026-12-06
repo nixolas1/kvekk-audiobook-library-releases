@@ -1,0 +1,10 @@
+{
+  "device": "Pixel 10 Pro",
+  "package": "app.mybooks",
+  "version_name": "0.12.22",
+  "version_code": 53,
+  "method": "wireless adb install -r",
+  "result": "Success",
+  "first_install_time_preserved": "2026-10-17 12:17:12",
+  "production_playback_or_account_probe": false
+}

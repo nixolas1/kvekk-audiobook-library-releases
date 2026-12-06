@@ -1,0 +1,53 @@
+--- a/src/session_impl.cpp
++++ b/src/session_impl.cpp
+@@ -159,6 +159,11 @@
+ 
+ 	void throw_exception(std::exception const& e) { std::abort(); }
+ }
++#endif
++
++#if defined(MYAUDIOBOOKS_IOS_TRUST) && defined(TORRENT_USE_OPENSSL)
++#include <stdexcept>
++extern "C" int myaudiobooks_install_https_trust(void* ssl_context);
+ #endif
+ 
+ namespace libtorrent::aux {
+@@ -638,6 +643,11 @@
+ 		ec.clear();
+ #endif // __linux__
+ #endif // TORRENT_USE_SSL
++#if defined(MYAUDIOBOOKS_IOS_TRUST) && defined(TORRENT_USE_OPENSSL)
++        // Runs on the creating thread, before init dispatch or network processing.
++        if (!myaudiobooks_install_https_trust(m_ssl_ctx.native_handle()))
++            throw std::runtime_error("Native HTTPS trust initialization failed");
++#endif
+ #ifdef TORRENT_SSL_PEERS
+ 		m_peer_ssl_ctx.set_verify_mode(ssl::context::verify_none, ec);
+ 		m_peer_ssl_ctx.set_options(ssl::no_legacy_tls_versions, ec);
+--- a/src/socket_type.cpp
++++ b/src/socket_type.cpp
+@@ -16,6 +16,10 @@
+ #include "libtorrent/aux_/deadline_timer.hpp"
+ #include "libtorrent/aux_/ssl.hpp"
+ #include "libtorrent/aux_/debug.hpp"
++
++#if defined(MYAUDIOBOOKS_IOS_TRUST) && defined(TORRENT_USE_OPENSSL)
++extern "C" int myaudiobooks_set_https_expected_host(void* ssl, char const* hostname);
++#endif
+ 
+ namespace libtorrent {
+ 
+@@ -182,6 +186,13 @@
+ 		if (visitor.ctx_)
+ 			ssl::set_server_name_callback(visitor.ctx_, nullptr, nullptr, ec);
+ 
++#if defined(MYAUDIOBOOKS_IOS_TRUST) && defined(TORRENT_USE_OPENSSL)
++        if (visitor.ssl_ && !myaudiobooks_set_https_expected_host(visitor.ssl_, hostname.c_str()))
++        {
++            ec = boost::system::errc::make_error_code(boost::system::errc::invalid_argument);
++            return;
++        }
++#endif
+ 		if (visitor.ssl_)
+ 			ssl::set_host_name(visitor.ssl_, hostname, ec);
+ #else

@@ -1,0 +1,18 @@
+{
+  "catalogVersion": 1,
+  "name": "REPLACE ME: Your addon catalog",
+  "plugins": [
+    {
+      "id": "com.example.replace-me",
+      "name": "REPLACE ME: Source name",
+      "description": "TEMPLATE PLACEHOLDER. Same short summary as the package, shown before install.",
+      "version": "0.1.0",
+      "kind": "Metadata only",
+      "tags": [
+        "Placeholder"
+      ],
+      "package": "plugins/replace-me.source.json",
+      "sha256": "97de806c54c9ebbd359b1e4c78c6753fd4ef3bcc37fc592fee292c60e54c54ed"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-02T20:27:47.103099+00:00",
+  "title": "Design System: Kvekk native interface",
+  "extensions": {
+    "colorMeta": {
+      "light-primary": {
+        "role": "primary",
+        "displayName": "Burnt orange \u2014 light"
+      },
+      "dark-primary": {
+        "role": "primary",
+        "displayName": "Warm orange \u2014 dark and OLED"
+      },
+      "light-background": {
+        "role": "neutral",
+        "displayName": "Parchment"
+      },
+      "dark-background": {
+        "role": "neutral",
+        "displayName": "Walnut"
+      },
+      "oled-background": {
+        "role": "neutral",
+        "displayName": "OLED black"
+      }
+    }
+  },
+  "components": [],
+  "narrative": {
+    "northStar": "A personal listening room and working bookshelf",
+    "overview": "Preserve the native Android interface: warm parchment by day, walnut at night, pure black for OLED, with burnt-orange actions.",
+    "keyCharacteristics": [
+      "Comfortable reading, compact controls and truthful recording comparisons.",
+      "Cover artwork and listening controls provide character; utility screens stay practical.",
+      "Refinement changes the requested detail while preserving established composition."
+    ],
+    "rules": [
+      {
+        "name": "The Book Metadata Rule",
+        "body": "Book details retain centered cover/title, two equal contributor cells (By / Narrated by when present), then three equal fact cells (Length / Released / Audible rating when available). Labels share their row's top baseline; values stay centered beneath their own labels with the metadata label/value gap. Unknown cells are omitted rather than fabricated. Preserve independent contributor browse actions and natural wrapping for long names. The metadata-to-download section separation is the larger spacing token; it must not be achieved by bloating label/value gaps. Cover-to-title, title-to-contributors and contributor-to-facts use their scoped detail spacing tokens.",
+        "section": "layout"
+      }
+    ],
+    "dos": [
+      "Do inspect the complete destination screen as well as isolated component states.",
+      "Do preserve explicit user layout decisions during spacing and copy refinements.",
+      "Do keep recording facts source-specific and unknown values honest."
+    ],
+    "donts": [
+      "Don't duplicate nearby size, quality, status or warning text.",
+      "Don't treat a component screenshot as approval of its parent screen.",
+      "Don't change centered metadata to a different grid when asked to align its headers."
+    ]
+  }
+}

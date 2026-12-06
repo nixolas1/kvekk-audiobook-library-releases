@@ -1,0 +1,54 @@
+{
+  "id": "org.archive.librivox",
+  "name": "LibriVox (Internet Archive)",
+  "description": "Free public-domain audiobooks read by LibriVox volunteers, searched by title through archive.org. Downloads the original MP3 chapter files.",
+  "version": "1.1.0",
+  "protocolVersion": 1,
+  "execution": "declarative-json",
+  "capabilities": ["catalog.search", "catalog.details", "acquisition.resolve"],
+  "domains": ["archive.org"],
+  "baseUrl": "https://archive.org/",
+  "authentication": { "type": "none" },
+  "search": {
+    "url": "https://archive.org/advancedsearch.php?q=title%3A%28{query}%29%20AND%20collection%3Alibrivoxaudio&fl=identifier,title,creator,description,date,runtime,item_size&rows=25&output=json",
+    "resultsPath": "response.docs",
+    "fields": {
+      "id": "identifier",
+      "title": "title",
+      "author": "creator",
+      "description": "description",
+      "durationSeconds": "runtime",
+      "sizeBytes": "item_size",
+      "releaseDate": "date"
+    },
+    "templates": {
+      "cover": "https://archive.org/services/img/{id}"
+    }
+  },
+  "details": {
+    "url": "https://archive.org/metadata/{id}",
+    "fields": {
+      "title": "metadata.title",
+      "author": "metadata.creator",
+      "description": "metadata.description",
+      "durationSeconds": "metadata.runtime",
+      "sizeBytes": "item_size",
+      "releaseDate": "metadata.date"
+    },
+    "templates": {
+      "cover": "https://archive.org/services/img/{id}"
+    }
+  },
+  "acquisition": {
+    "type": "files",
+    "filesPath": "files",
+    "filters": [{ "path": "source", "equals": ["original"] }],
+    "formatPreference": { "path": "format", "order": ["VBR MP3", "128Kbps MP3", "64Kbps MP3", "MP3"] },
+    "fileFields": { "name": "name", "title": "title", "size": "size" },
+    "fileUrl": "https://archive.org/download/{id}/{name:path}",
+    "sort": "name",
+    "maxFiles": 300,
+    "externalUrl": "https://archive.org/details/{id}",
+    "label": "Open on archive.org"
+  }
+}

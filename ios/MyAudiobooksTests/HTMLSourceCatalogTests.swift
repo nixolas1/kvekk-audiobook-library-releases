@@ -1,0 +1,89 @@
+import Foundation
+import XCTest
+@testable import MyAudiobooks
+
+private final class CatalogSessionSecrets: AccountSecretStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [String: Data] = [:]
+    private var removals = 0
+    func read(account: String) throws -> Data? { lock.withLock { values[account] } }
+    func write(_ data: Data, account: String) throws { lock.withLock { values[account] = data } }
+    func remove(account: String) throws { lock.withLock { _ = values.removeValue(forKey: account); removals += 1 } }
+    var removalCount: Int { lock.withLock { removals } }
+}
+private struct CatalogSessionTransport: HTMLSourceSessionTransport {
+    func get(_ url: URL, hosts: Set<String>, cookieHosts: Set<String>, cookies: [HTMLSourceCookie]) async throws -> HTMLSourcePage {
+        HTMLSourcePage(finalURL: url, status: 200, body: Data("<a href='/member/logout.php'>Log out</a>".utf8), cookies: cookies)
+    }
+}
+@MainActor final class HTMLSourceCatalogTests: XCTestCase {
+    private func data() throws -> Data {
+        let bundle = Bundle(for: Self.self)
+        return try Data(contentsOf: XCTUnwrap(bundle.url(forResource: "audiobookbay-html.source", withExtension: "json", subdirectory: "HTMLSources")
+            ?? bundle.url(forResource: "audiobookbay-html.source", withExtension: "json")))
+    }
+    func testOptionalRecordingMetadataFieldsRemainCompatible() throws {
+        var root = try XCTUnwrap(JSONSerialization.jsonObject(with: data()) as? [String: Any])
+        var search = try XCTUnwrap(root["search"] as? [String: Any])
+        var fields = try XCTUnwrap(search["fields"] as? [String: Any])
+        fields["language"] = ["selector": "[data-language]", "attr": "data-language"]
+        fields["uploadDate"] = ["selector": "[data-uploaded]", "attr": "data-uploaded"]
+        fields["seeders"] = ["selector": "[data-seeders]", "attr": "data-seeders"]
+        search["fields"] = fields
+        root["search"] = search
+        XCTAssertNoThrow(try SourcePackage(data: JSONSerialization.data(withJSONObject: root)))
+    }
+
+    private func changed(_ data: Data, id: String? = nil, login: String? = nil) throws -> Data {
+        var root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        if let id { root["id"] = id }
+        if let login {
+            var auth = try XCTUnwrap(root["authentication"] as? [String: Any]); auth["loginUrl"] = login; root["authentication"] = auth
+        }
+        return try JSONSerialization.data(withJSONObject: root)
+    }
+    private func verify(_ package: SourcePackage, secrets: CatalogSessionSecrets) async throws -> HTMLSourceAccountService {
+        let service = HTMLSourceAccountService(secrets: secrets, transport: CatalogSessionTransport())
+        let attempt = try service.beginLogin(package: package)
+        let cookie = try XCTUnwrap(HTTPCookie(properties: [.name: "synthetic_session", .value: "synthetic_catalog_fixture", .domain: "audiobookbay.lu", .path: "/", .secure: "TRUE"]))
+        try await service.verifyLogin(package: package, cookies: [cookie], attempt: attempt)
+        return service
+    }
+    func testPreviewAuthorityComesFromCheckedBytesAndInvalidHashCannotClearSession() async throws {
+        let original = try data(), package = try SourcePackage(data: original), secrets = CatalogSessionSecrets()
+        let service = try await verify(package, secrets: secrets)
+        let suite = "html-catalog-" + UUID().uuidString
+        let isolated = try XCTUnwrap(UserDefaults(suiteName: suite)); defer { isolated.removePersistentDomain(forName: suite) }
+        let registry = SourceRegistry(defaults: isolated, packages: [package])
+        let catalog = SourceCatalog(defaults: isolated, registry: registry, accountService: service)
+        let modified = try SourcePackage(data: changed(original, login: "https://audiobookbay.lu/member/different-login.php"))
+        let forged = SourceInstallPreview(data: original, package: modified, sha256: SourceMarketplace.hash(original), previousHosts: [], previousCapabilities: [])
+        let before = try secrets.read(account: "html.audiobookbay.session.v1")
+        try catalog.install(forged)
+        XCTAssertEqual(try HTMLSourceAccountConfiguration(package: XCTUnwrap(catalog.package(package.id))).fingerprint,
+            try HTMLSourceAccountConfiguration(package: package).fingerprint)
+        XCTAssertEqual(service.status(sourceID: package.id), .signedIn)
+        XCTAssertEqual(try secrets.read(account: "html.audiobookbay.session.v1"), before); XCTAssertEqual(secrets.removalCount, 0)
+        let invalid = SourceInstallPreview(data: original, package: modified, sha256: String(repeating: "0", count: 64), previousHosts: [], previousCapabilities: [])
+        XCTAssertThrowsError(try catalog.install(invalid))
+        XCTAssertEqual(service.status(sourceID: package.id), .signedIn); XCTAssertEqual(secrets.removalCount, 0)
+    }
+    func testInstalledLimitFailureDoesNotRevokeBundledSourceSession() async throws {
+        let original = try data(), package = try SourcePackage(data: original), secrets = CatalogSessionSecrets()
+        let service = try await verify(package, secrets: secrets)
+        let suite = "html-capacity-" + UUID().uuidString
+        let isolated = try XCTUnwrap(UserDefaults(suiteName: suite)); defer { isolated.removePersistentDomain(forName: suite) }
+        var installed: [String: Data] = [:]
+        for index in 0..<50 { let id = "synthetic-source-\(index)"; installed[id] = try changed(original, id: id) }
+        isolated.set(installed, forKey: "sources.installed.v1")
+        let registry = SourceRegistry(defaults: isolated, packages: [package])
+        let catalog = SourceCatalog(defaults: isolated, registry: registry, accountService: service)
+        let replacement = try changed(original, login: "https://audiobookbay.lu/member/different-login.php")
+        let preview = try registry.preview(replacement), before = try secrets.read(account: "html.audiobookbay.session.v1")
+        XCTAssertThrowsError(try catalog.install(preview))
+        XCTAssertEqual(service.status(sourceID: package.id), .signedIn); XCTAssertEqual(secrets.removalCount, 0)
+        XCTAssertEqual(try secrets.read(account: "html.audiobookbay.session.v1"), before)
+        XCTAssertEqual(try HTMLSourceAccountConfiguration(package: XCTUnwrap(catalog.package(package.id))).fingerprint,
+            try HTMLSourceAccountConfiguration(package: package).fingerprint)
+    }
+}

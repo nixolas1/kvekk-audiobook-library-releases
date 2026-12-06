@@ -1,0 +1,51 @@
+{
+  "id": "org.archive.audiobooks",
+  "name": "Internet Archive audiobooks",
+  "description": "Audiobooks uploaded to archive.org and tagged audiobook, most popular first. Excludes LibriVox (its own source), library-lending and print-disabled items. Quality and rights vary by upload; check the item page. Downloads the item's audio files.",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "execution": "declarative-json",
+  "capabilities": ["catalog.search", "catalog.details", "acquisition.resolve"],
+  "domains": ["archive.org"],
+  "baseUrl": "https://archive.org/",
+  "authentication": { "type": "none" },
+  "search": {
+    "url": "https://archive.org/advancedsearch.php?q=title%3A%28{query}%29%20AND%20mediatype%3Aaudio%20AND%20subject%3A%28audiobook%20OR%20audiobooks%29%20AND%20-collection%3Alibrivoxaudio%20AND%20-collection%3A%28inlibrary%20OR%20printdisabled%29%20AND%20-access-restricted-item%3Atrue&fl=identifier,title,creator,description,date,runtime,item_size&sort%5B%5D=downloads%20desc&rows=25&output=json",
+    "resultsPath": "response.docs",
+    "fields": {
+      "id": "identifier",
+      "title": "title",
+      "author": "creator",
+      "description": "description",
+      "durationSeconds": "runtime",
+      "sizeBytes": "item_size",
+      "releaseDate": "date"
+    },
+    "templates": {
+      "cover": "https://archive.org/services/img/{id}"
+    }
+  },
+  "details": {
+    "url": "https://archive.org/metadata/{id}",
+    "fields": {
+      "description": "metadata.description",
+      "sizeBytes": "item_size",
+      "releaseDate": "metadata.date"
+    },
+    "templates": {
+      "cover": "https://archive.org/services/img/{id}"
+    }
+  },
+  "acquisition": {
+    "type": "files",
+    "filesPath": "files",
+    "filters": [{ "path": "source", "equals": ["original", "derivative"] }],
+    "formatPreference": { "path": "format", "order": ["VBR MP3", "128Kbps MP3", "64Kbps MP3", "MP3", "Apple Lossless Audio", "M4B"] },
+    "fileFields": { "name": "name", "title": "title", "size": "size" },
+    "fileUrl": "https://archive.org/download/{id}/{name:path}",
+    "sort": "name",
+    "maxFiles": 300,
+    "externalUrl": "https://archive.org/details/{id}",
+    "label": "Open on archive.org"
+  }
+}

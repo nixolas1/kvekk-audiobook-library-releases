@@ -1,0 +1,50 @@
+{
+  "id": "org.archive.librivox",
+  "name": "LibriVox",
+  "description": "Free public-domain audiobooks read by LibriVox volunteers, searched by title through the LibriVox catalogue, with narrators, running time, language and genres. Downloads the original MP3 chapter files from archive.org.",
+  "version": "2.0.0",
+  "protocolVersion": 1,
+  "execution": "declarative-json",
+  "capabilities": ["catalog.search", "catalog.details", "acquisition.resolve"],
+  "domains": ["librivox.org", "archive.org"],
+  "baseUrl": "https://librivox.org/",
+  "authentication": { "type": "none" },
+  "search": {
+    "url": "https://librivox.org/api/feed/audiobooks/?title=%5E{query}&format=json&extended=1&limit=25",
+    "resultsPath": "books",
+    "notFoundIsEmpty": true,
+    "fields": {
+      "title": "title",
+      "description": "description",
+      "durationSeconds": "totaltimesecs",
+      "language": "language"
+    },
+    "extract": {
+      "id": { "from": "url_iarchive", "afterLast": "/" },
+      "author": { "from": "authors[]", "value": "first_name", "append": "last_name" },
+      "narrator": { "from": "sections[].readers[].display_name", "max": 4 },
+      "tags": { "from": "genres[].name", "max": 5 }
+    },
+    "templates": {
+      "cover": "https://archive.org/services/img/{id}"
+    }
+  },
+  "details": {
+    "url": "https://archive.org/metadata/{id}",
+    "fields": {
+      "sizeBytes": "item_size"
+    }
+  },
+  "acquisition": {
+    "type": "files",
+    "filesPath": "files",
+    "filters": [{ "path": "source", "equals": ["original"] }],
+    "formatPreference": { "path": "format", "order": ["VBR MP3", "128Kbps MP3", "64Kbps MP3", "MP3"] },
+    "fileFields": { "name": "name", "title": "title", "size": "size" },
+    "fileUrl": "https://archive.org/download/{id}/{name:path}",
+    "sort": "name",
+    "maxFiles": 300,
+    "externalUrl": "https://archive.org/details/{id}",
+    "label": "Open on archive.org"
+  }
+}

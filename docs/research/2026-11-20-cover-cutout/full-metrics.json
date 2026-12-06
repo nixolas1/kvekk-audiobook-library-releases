@@ -1,0 +1,86 @@
+[
+  {
+    "file": "cover-3.jpg",
+    "full_ms": 268.5,
+    "raw_min": 0.0,
+    "raw_max": 0.99609375,
+    "opaque_fraction": 0.078
+  },
+  {
+    "file": "cover-4.jpg",
+    "full_ms": 263.4,
+    "raw_min": 0.0,
+    "raw_max": 0.99609375,
+    "opaque_fraction": 0.0374
+  },
+  {
+    "file": "cover-5.jpg",
+    "full_ms": 262.0,
+    "raw_min": 0.0,
+    "raw_max": 0.02734375,
+    "opaque_fraction": 0.0003
+  },
+  {
+    "file": "cover-6.jpg",
+    "full_ms": 265.4,
+    "raw_min": 0.0,
+    "raw_max": 0.99609375,
+    "opaque_fraction": 0.3667
+  },
+  {
+    "file": "cover-7.jpg",
+    "full_ms": 264.1,
+    "raw_min": 0.0,
+    "raw_max": 0.99609375,
+    "opaque_fraction": 0.4007
+  },
+  {
+    "file": "cover-8.jpg",
+    "full_ms": 266.0,
+    "raw_min": 0.0,
+    "raw_max": 0.99609375,
+    "opaque_fraction": 0.6438
+  },
+  {
+    "file": "floralinda.jpg",
+    "full_ms": 267.5,
+    "raw_min": 0.0,
+    "raw_max": 0.99609375,
+    "opaque_fraction": 0.1162
+  },
+  {
+    "file": "pick-0.jpg",
+    "full_ms": 267.8,
+    "raw_min": 0.0,
+    "raw_max": 0.02734375,
+    "opaque_fraction": 0.0023
+  },
+  {
+    "file": "pick-1.jpg",
+    "full_ms": 266.4,
+    "raw_min": 0.0,
+    "raw_max": 0.99609375,
+    "opaque_fraction": 0.2328
+  },
+  {
+    "file": "pick-3.jpg",
+    "full_ms": 263.9,
+    "raw_min": 0.0,
+    "raw_max": 0.99609375,
+    "opaque_fraction": 0.113
+  },
+  {
+    "file": "pick-4.jpg",
+    "full_ms": 262.8,
+    "raw_min": 0.0,
+    "raw_max": 0.99609375,
+    "opaque_fraction": 0.063
+  },
+  {
+    "file": "pick-5.jpg",
+    "full_ms": 262.9,
+    "raw_min": 0.0,
+    "raw_max": 0.91796875,
+    "opaque_fraction": 0.0109
+  }
+]

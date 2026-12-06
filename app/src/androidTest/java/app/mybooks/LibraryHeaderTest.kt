@@ -1,0 +1,350 @@
+package app.mybooks
+
+import android.content.Intent
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
+import app.mybooks.data.*
+import app.mybooks.design.DesignCapture
+import app.mybooks.playback.*
+import app.mybooks.ui.MyAudiobooks
+import kotlinx.coroutines.runBlocking
+import org.junit.*
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import java.io.File
+
+/** Runs only against this task's isolated package. Never touches the real app or account data. */
+class LibraryHeaderTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    private val app get() = compose.activity.application as AudiobookApp
+    private lateinit var connection: PlaybackConnection
+    private var launched = false
+
+    @Before fun setup() {
+        assumeTrue(app.packageName == "app.mybooks.redesignqa")
+        app.welcome.finish(skipped = true)
+        clearLibrary()
+        app.getSharedPreferences("library_display", 0).edit().putBoolean("series", true).remove("source_filter").remove("excluded_source_ids").commit()
+        app.preferences.update(app.preferences.state.value.copy(theme = ThemeMode.BLACK))
+        compose.runOnUiThread { compose.activity.enableEdgeToEdge(); connection = PlaybackConnection(app) }
+    }
+    @After fun cleanup() {
+        if (app.packageName != "app.mybooks.redesignqa") return
+        if (::connection.isInitialized) compose.runOnUiThread { connection.stop(); connection.release() }
+        app.stopService(Intent(app, AudioService::class.java))
+        clearLibrary()
+    }
+    private fun clearLibrary() = runBlocking { app.library.dao.allBooks().forEach { app.library.dao.removeBook(it); ListeningHistory.get(app).removeBook(it.id) } }
+    private fun launch() { if (!launched) { compose.setContent { MyAudiobooks(app, connection) }; launched = true } }
+    private fun save(book: Book) = runBlocking { app.library.dao.save(book); book }
+    private fun until(timeoutMs: Long = 15_000, condition: () -> Boolean) = compose.waitUntil(timeoutMs, condition)
+    private fun exists(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+    private fun waitText(text: String) = until { exists(hasText(text)) }
+    private fun waitGone(matcher: SemanticsMatcher) = until { !exists(matcher) }
+    private fun clickable(text: String, substring: Boolean = false) = hasText(text, substring = substring) and hasClickAction()
+    private fun click(text: String, substring: Boolean = false) = compose.onAllNodes(clickable(text, substring)).onFirst().performClick()
+    private fun clickDescription(description: String) =
+        compose.onAllNodes(hasContentDescription(description) and hasClickAction()).onFirst().performClick()
+    private fun back() { InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK); compose.waitForIdle() }
+    private fun screenshot(name: String) {
+        compose.waitForIdle()
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+        Thread.sleep(350) // Let the Android window compositor present the settled Compose frame.
+        val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+        File(app.getExternalFilesDir(null), "$name.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        bitmap.recycle()
+    }
+    private fun clickFilter(label: String) = compose.onAllNodes(clickable(label, substring = label == "Downloads")).onFirst().performScrollTo().performClick()
+    private fun chip(label: String) = hasText(label) and hasClickAction()
+    private fun assertChipSelected(label: String) = compose.onAllNodes(chip(label)).onFirst().assertIsSelected()
+    private fun waitChipSelected(label: String) = until { compose.onAllNodes(chip(label) and isSelected()).fetchSemanticsNodes().isNotEmpty() }
+    private fun waitCount(text: String) = until { exists(hasText(text)) }
+    private fun waitSort(label: String) = until { exists(hasContentDescription("Sort library, currently $label")) }
+    private fun sortMenu(label: String) {
+        compose.onAllNodes(hasContentDescription("Sort library, currently", substring = true) and hasClickAction()).onFirst().performClick()
+        until { exists(clickable(label)) }
+        click(label)
+        back() // Sorting now lives in a sheet; close it before inspecting the library.
+        waitSort(label)
+    }
+    private fun assertTitleUpperLeft() {
+        val root = compose.onRoot().fetchSemanticsNode().size
+        val title = compose.onAllNodes(hasText("Library") and !hasClickAction()).fetchSemanticsNodes()
+        assertTrue("Library title should be a non-interactive heading", title.isNotEmpty())
+        val bounds = title.minBy { it.boundsInRoot.top }.boundsInRoot
+        assertTrue("Library title should sit in the upper left, was $bounds of $root", bounds.left < root.width / 2f && bounds.top < root.height / 3f)
+    }
+    private fun assertIconActions() {
+        compose.onAllNodes(hasContentDescription("Search library") and hasClickAction()).onFirst().assertIsDisplayed()
+        compose.onAllNodes(hasContentDescription("Library options") and hasClickAction()).onFirst().assertIsDisplayed()
+    }
+
+    @Test fun goodreadsFilterAndDirectRemoval() {
+        save(Book(id = "gr-filter", title = "Fugitive Telemetry", author = "Martha Wells", sourceId = "goodreads"))
+        save(Book(id = "local-filter", title = "The Maelstrom", author = "Peter J. Lee", lastPlayedAt = 12))
+        app.preferences.update(app.preferences.state.value.copy(librarySort = LibrarySort.ADDED))
+        launch(); waitCount("2 books")
+        clickDescription("Filter library sources")
+        compose.onNode(hasText("Goodreads") and hasClickAction()).assertIsOn()
+        compose.onNode(hasText("Other / local books") and hasClickAction()).assertIsOn()
+        screenshot("library-source-checklist")
+        click("Other / local books")
+        compose.onNode(hasText("Other / local books") and hasClickAction()).assertIsOff()
+        click("Done"); waitCount("1 of 2 books")
+        compose.onAllNodesWithText("The Maelstrom").assertCountEquals(0)
+        compose.onNodeWithContentDescription("Filter library sources").assertIsSelected()
+        screenshot("library-goodreads-filter")
+        clickDescription("Filter library sources")
+        click("Goodreads"); click("Done"); waitCount("0 of 2 books")
+        compose.onNodeWithText("Show all sources").performClick(); waitCount("2 books")
+        clickDescription("Filter library sources")
+        click("Goodreads"); click("Done"); waitCount("1 of 2 books")
+        compose.onAllNodesWithText("Fugitive Telemetry").assertCountEquals(0)
+        clickDescription("Filter library sources")
+        click("All sources"); click("Done"); waitCount("2 books")
+        sortMenu("Recently played"); waitCount("1 of 2 books")
+        compose.onAllNodesWithText("Fugitive Telemetry").assertCountEquals(0)
+        sortMenu("Newest added")
+        clickDescription("Library display"); click("Book list")
+        clickDescription("Options for Fugitive Telemetry")
+        click("Remove from library")
+        until { runBlocking { app.library.dao.allBooks().none { it.id == "gr-filter" } } }
+        compose.onAllNodesWithText("Remove from library?").assertCountEquals(0)
+    }
+
+    @Test fun sourceChecklistHidesMultipleProvidersAndResetRestoresTheLibrary() {
+        save(Book(id = "sources-goodreads", title = "Readers’ Shelf", sourceId = "goodreads"))
+        save(Book(id = "sources-audible", title = "Audible Recording", sourceId = "audible"))
+        save(Book(id = "sources-local", title = "Local Recording"))
+        app.preferences.update(app.preferences.state.value.copy(librarySort = LibrarySort.ADDED))
+        launch(); waitCount("3 books")
+        clickDescription("Filter library sources")
+        compose.onNode(hasText("Goodreads") and hasClickAction()).assertIsOn()
+        compose.onNode(hasText("Audible") and hasClickAction()).assertIsOn()
+        compose.onNode(hasText("Other / local books") and hasClickAction()).assertIsOn()
+        screenshot("library-source-providers")
+        click("Goodreads")
+        click("Audible")
+        compose.onNode(hasText("Goodreads") and hasClickAction()).assertIsOff()
+        compose.onNode(hasText("Audible") and hasClickAction()).assertIsOff()
+        compose.onNode(hasText("Other / local books") and hasClickAction()).assertIsOn()
+        click("Done"); waitCount("1 of 3 books")
+        compose.onAllNodesWithText("Readers’ Shelf").assertCountEquals(0)
+        compose.onAllNodesWithText("Audible Recording").assertCountEquals(0)
+        compose.onAllNodesWithText("Local Recording").onFirst().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Filter library sources").assertIsSelected()
+        screenshot("library-source-providers-filtered")
+        clickDescription("Filter library sources")
+        click("All sources"); click("Done"); waitCount("3 books")
+        compose.onAllNodesWithText("Readers’ Shelf").onFirst().assertExists()
+        compose.onAllNodesWithText("Audible Recording").onFirst().assertExists()
+        compose.onAllNodesWithText("Local Recording").onFirst().assertExists()
+        compose.onNodeWithContentDescription("Filter library sources").assertIsNotSelected()
+    }
+
+    private fun seed(): Triple<Book, Book, Book> {
+        // No lastPlayedAt: a freshly played book would open the player. Dummy URIs are never played.
+        val onDevice = save(Book(id = "header-on-device", title = "Alpha Lantern", author = "Ada Reader",
+            tracks = listOf(AudioTrack("file:///data/local/tmp/header-alpha.mp3", "Chapter one", 4000))))
+        val finished = save(Book(id = "header-finished", title = "Bravo Harbor", author = "Ben Writer", finished = true,
+            tracks = listOf(AudioTrack("file:///data/local/tmp/header-bravo.mp3", "Chapter one", 4000))))
+        val saved = save(Book(id = "header-saved", title = "Charlie Orchard", author = "Cy Author"))
+        return Triple(onDevice, finished, saved)
+    }
+
+    @Test fun emptyLibrarySearchHandsTheQueryToExplore() {
+        launch()
+        clickDescription("Search library")
+        compose.onNode(hasSetTextAction()).performTextInput("  The Culture  ")
+        waitText("Search in Explore")
+        screenshot("library-empty-search-explore")
+        click("Search in Explore")
+        until { exists(hasContentDescription("Back to Explore")) && exists(hasText("The Culture")) }
+        compose.onAllNodesWithText("The Culture").onFirst().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back to Explore").assertIsDisplayed()
+        screenshot("library-query-in-explore")
+    }
+
+    @Test fun seededLibraryHeaderFiltersSearchesAndKeepsStateAcrossDownloads() {
+        val (onDevice, finished, saved) = seed()
+        launch(); waitText(onDevice.title)
+        waitCount("3 books")
+        assertTitleUpperLeft(); assertIconActions()
+        compose.onAllNodes(hasContentDescription("Library display") and hasClickAction()).onFirst().assertIsDisplayed()
+        listOf("Books", "Downloads", "Saved", "On device", "Not started", "Finished").forEach { label ->
+            compose.onAllNodes(clickable(label, substring = label == "Downloads")).onFirst().assertExists()
+        }
+        assertChipSelected("Books")
+        screenshot("library-header-seeded")
+
+        // Status chips select the library and report a filtered count.
+        clickFilter("On device"); waitChipSelected("On device"); waitCount("2 of 3 books")
+        compose.onAllNodesWithText(saved.title).assertCountEquals(0)
+        clickFilter("Finished"); waitChipSelected("Finished"); waitCount("1 of 3 books")
+        compose.onAllNodesWithText(finished.title).onFirst().assertExists()
+        compose.onAllNodesWithText(onDevice.title).assertCountEquals(0)
+        clickFilter("Saved"); waitChipSelected("Saved"); waitCount("1 of 3 books")
+        compose.onAllNodesWithText(saved.title).onFirst().assertExists()
+        clickFilter("Books"); waitChipSelected("Books"); waitCount("3 books")
+
+        // Search expands to a text field and closes back to the count.
+        clickDescription("Search library")
+        until { exists(hasText("Search your library")) }
+        compose.onAllNodes(hasContentDescription("Close search") and hasClickAction()).onFirst().assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).performTextInput("Alpha")
+        until { !exists(hasText(finished.title)) && !exists(hasText(saved.title)) }
+        compose.onAllNodesWithText(onDevice.title).onFirst().assertExists()
+        clickDescription("Clear search")
+        until { exists(hasText(finished.title)) && exists(hasText(saved.title)) }
+        compose.onNode(hasSetTextAction()).performTextInput("Alpha")
+
+        // Search and filter survive a Downloads round trip.
+        clickFilter("On device"); waitChipSelected("On device")
+        clickFilter("Downloads")
+        waitText("No downloads")
+        back()
+        until { exists(hasText(onDevice.title)) }
+        waitChipSelected("On device")
+        compose.onAllNodes(hasSetTextAction() and hasText("Alpha")).onFirst().assertExists()
+        compose.onAllNodesWithText(finished.title).assertCountEquals(0)
+
+        // Selecting a status chip from Downloads returns to the library with that filter.
+        clickFilter("Downloads"); waitText("No downloads")
+        clickFilter("Saved"); waitChipSelected("Saved")
+        clickDescription("Close search")
+        until { !exists(hasContentDescription("Close search")) && exists(hasText(saved.title)) }
+        waitCount("1 of 3 books")
+        clickFilter("Books"); waitChipSelected("Books"); waitCount("3 books")
+
+        // Sort toolbar: description and visible label follow the chosen sort.
+        sortMenu("Author")
+        until { exists(hasText("Author")) }
+        sortMenu("Title")
+        until { exists(hasText("Title")) }
+        sortMenu("Recently played")
+        waitText("No recently played books")
+        click("Show newest added")
+
+        // Library display menu switches between shelves and a flat list.
+        clickDescription("Library display")
+        until { exists(clickable("Series shelves")) && exists(clickable("Book list")) }
+        click("Book list")
+        until { exists(hasContentDescription("Options for ${onDevice.title}")) }
+        clickDescription("Library display")
+        until { exists(clickable("Series shelves")) }
+        click("Series shelves")
+        until { !exists(hasContentDescription("Options for ${onDevice.title}")) }
+        compose.onAllNodesWithText(onDevice.title).onFirst().assertExists()
+    }
+
+    @Test fun freshEmptyLibraryHeaderAndOptionsAreAccessible() {
+        launch(); waitText("Find your first listen")
+        compose.onAllNodesWithText("Browse books").onFirst().assertIsDisplayed()
+        assertTitleUpperLeft(); assertIconActions()
+        listOf("Books", "Downloads", "On device", "Finished", "Saved").forEach { label ->
+            compose.onAllNodes(clickable(label, substring = label == "Downloads")).onFirst().assertExists()
+        }
+        screenshot("library-header-empty")
+        clickDescription("Library options")
+        until { exists(hasText("Import audio files")) }
+        compose.onAllNodes(hasText("Import audio files") and hasClickAction()).onFirst().assertIsDisplayed()
+        // Dismiss the menu without launching the system file picker.
+        back()
+        waitGone(hasText("Import audio files"))
+    }
+    private fun assertNewListAboveNavigationInset() {
+        compose.onNodeWithTag("library-new-list-action").assertIsDisplayed()
+        val bounds = compose.onNodeWithTag("library-new-list-action").fetchSemanticsNode().boundsInWindow
+        compose.runOnIdle {
+            val decor = compose.activity.window.decorView
+            val bottomInset = androidx.core.view.ViewCompat.getRootWindowInsets(decor)
+                ?.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())?.bottom ?: 0
+            val safeBottom = decor.height - bottomInset
+            assertTrue("New list button must stay above navigation inset: $bounds, safe bottom $safeBottom",
+                bounds.bottom <= safeBottom + 1f)
+            assertTrue("New list must retain a full 48dp target", bounds.height >= 48f * decor.resources.displayMetrics.density - 1f)
+        }
+    }
+
+    @Test fun emptyLibraryAllListsSheetKeepsCreationAvailable() {
+        launch()
+        click("All lists")
+        waitText("Lists")
+        compose.onNodeWithText("Default").assertIsDisplayed()
+        compose.onNodeWithText("New list").assertIsDisplayed()
+        assertNewListAboveNavigationInset()
+        DesignCapture.capture(compose, "dec03-library-all-lists-empty-oled", hasText("New list"),
+            "Actual Library opened All lists sheet with no books; isolated QA may retain unrelated empty lists",
+            ThemeMode.BLACK, "library-header")
+    }
+
+    @Test fun allListsSheetShowsPopulatedSeparatedRowsAndSelectsList() {
+        app.preferences.update(app.preferences.state.value.copy(librarySort = LibrarySort.ADDED, librarySortDescending = null))
+        val lists = runBlocking { listOf(app.library.createList("Sample · Weekend listens"),
+            app.library.createList("Sample · Favourite books with a longer list name")) }
+        try {
+            save(Book(id = "list-sheet-one", title = "Sample · One saved book", author = "Sample Author"))
+            save(Book(id = "list-sheet-two", title = "Sample · Two saved books", author = "Sample Author"))
+            save(Book(id = "list-sheet-default", title = "Sample · Unsorted book", author = "Sample Author"))
+            runBlocking {
+                app.library.setBookLists("list-sheet-one", setOf(lists[0].id, lists[1].id))
+                app.library.setBookLists("list-sheet-two", setOf(lists[0].id))
+            }
+            launch()
+            waitCount("3 books")
+            click("All lists")
+            waitText("Lists")
+            compose.onNodeWithText(lists[0].name).assertIsDisplayed()
+            compose.onNodeWithText(lists[1].name).assertIsDisplayed()
+            assertNewListAboveNavigationInset()
+            DesignCapture.capture(compose, "dec03-library-all-lists-populated-oled", hasText(lists[1].name),
+                "Actual Library All lists sheet; three saved sample books, overlapping custom lists, and a long list name",
+                ThemeMode.BLACK, "library-header")
+            click(lists[0].name)
+            waitGone(hasText("New list"))
+            waitCount("2 of 3 books")
+            compose.onAllNodesWithText("Sample · Unsorted book").assertCountEquals(0)
+        } finally { runBlocking { lists.forEach { app.library.deleteList(it.id) } } }
+    }
+
+    @Test fun continueStripSeeAllHasBackAndRestoresOriginalLibrary() {
+        val file = File(app.filesDir, "continue-fixture.wav")
+        InstrumentationRegistry.getInstrumentation().context.assets.open("playback-check.wav").use { input -> file.outputStream().use(input::copyTo) }
+        try {
+            save(Book(id = "continue-one", title = "One in progress", positionMs = 30_000, lastPlayedAt = 5,
+                tracks = listOf(AudioTrack(file.toURI().toString(), "One", durationMs = 120_000)), durationMs = 120_000))
+            save(Book(id = "finished-one", title = "Finished book", finished = true, lastPlayedAt = 4,
+                tracks = listOf(AudioTrack(file.toURI().toString(), "Finished", durationMs = 120_000))))
+            app.preferences.update(app.preferences.state.value.copy(librarySort = LibrarySort.ADDED, librarySortDescending = null))
+            launch(); waitText("Continue listening")
+            compose.onNodeWithContentDescription("Continue One in progress").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Continue One in progress").performTouchInput { longClick() }
+            click("Open book details")
+            waitText("Added to library")
+            back()
+            until { exists(hasContentDescription("Continue One in progress")) }
+            click("See all →")
+            until { exists(hasContentDescription("Back to library")) }
+            compose.onNodeWithText("One in progress").assertIsDisplayed()
+            compose.onAllNodesWithText("Finished book").assertCountEquals(0)
+            compose.onAllNodesWithContentDescription("Continue One in progress").assertCountEquals(0)
+            assertEquals(LibrarySort.ADDED, app.preferences.state.value.librarySort)
+            DesignCapture.capture(compose, "dec03-library-continue-all-oled", hasContentDescription("Back to library"),
+                "Actual Library Continue listening destination; unfinished playable sample book and visible Back, finished book omitted",
+                ThemeMode.BLACK, "library-header")
+            compose.onNodeWithContentDescription("Back to library").performClick()
+            until { exists(hasContentDescription("Continue One in progress")) }
+            waitSort("Newest added")
+            click("See all →")
+            until { exists(hasContentDescription("Back to library")) }
+            back()
+            until { exists(hasContentDescription("Continue One in progress")) }
+            waitSort("Newest added")
+        } finally { file.delete() }
+    }
+
+}

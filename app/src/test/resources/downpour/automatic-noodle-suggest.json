@@ -1,0 +1,105 @@
+{
+  "resources": {
+    "results": {
+      "products": [
+        {
+          "available": true,
+          "compare_at_price_max": "0.00",
+          "compare_at_price_min": "0.00",
+          "handle": "book-jsm3",
+          "id": 9916806496560,
+          "image": "https://cdn.shopify.com/s/files/1/0879/2784/9264/files/jsm3-Square-cover.webp?v=1790999480",
+          "price": "17.99",
+          "price_max": "17.99",
+          "price_min": "17.99",
+          "tags": [
+            "Adventure",
+            "Annalee Newitz",
+            "Em Grosland",
+            "Humorous",
+            "Literature & Fiction",
+            "Macmillan Audio",
+            "Science Fiction",
+            "Science Fiction & Fantasy",
+            "srp"
+          ],
+          "title": "Automatic Noodle",
+          "type": "",
+          "url": "/products/book-jsm3",
+          "variants": [],
+          "vendor": "Macmillan Audio",
+          "featured_image": {
+            "alt": "Automatic Noodle",
+            "aspect_ratio": 1.0,
+            "height": 2048,
+            "url": "https://cdn.shopify.com/s/files/1/0879/2784/9264/files/jsm3-Square-cover.webp?v=1790999480",
+            "width": 2048
+          }
+        },
+        {
+          "available": true,
+          "compare_at_price_max": "0.00",
+          "compare_at_price_min": "0.00",
+          "handle": "book-daj6",
+          "id": 9713664491824,
+          "image": "https://cdn.shopify.com/s/files/1/0879/2784/9264/files/252240-daj6-Square.jpg?v=1736540863",
+          "price": "49.00",
+          "price_max": "49.00",
+          "price_min": "49.00",
+          "tags": [
+            "Automatic Fluency\u00ae Immediate Italian for Travel and Eating",
+            "Education & Learning",
+            "Language Learning",
+            "Mark Frobose",
+            "NET",
+            "The Automatic Fluency Series"
+          ],
+          "title": "Automatic Fluency\u00ae Immediate Italian for Travel and Eating",
+          "type": "",
+          "url": "/products/book-daj6",
+          "variants": [],
+          "vendor": "Findaway World, LLC",
+          "featured_image": {
+            "alt": "Automatic Fluency\u00ae Immediate Italian for Travel and Eating",
+            "aspect_ratio": 1.0,
+            "height": 1422,
+            "url": "https://cdn.shopify.com/s/files/1/0879/2784/9264/files/252240-daj6-Square.jpg?v=1736540863",
+            "width": 1422
+          }
+        },
+        {
+          "available": true,
+          "compare_at_price_max": "0.00",
+          "compare_at_price_min": "0.00",
+          "handle": "book-fd12",
+          "id": 10120839201072,
+          "image": "https://cdn.shopify.com/s/files/1/0879/2784/9264/files/fd12-Square-cover.webp?v=1791320751",
+          "price": "5.50",
+          "price_max": "5.50",
+          "price_min": "5.50",
+          "tags": [
+            "Alan T. Norman",
+            "Computer Science",
+            "Computers & Technology",
+            "Fabio Giua",
+            "INAudio",
+            "net",
+            "Tektime"
+          ],
+          "title": "Apprendimento Automatico in Azione",
+          "type": "",
+          "url": "/products/book-fd12",
+          "variants": [],
+          "vendor": "INAudio",
+          "featured_image": {
+            "alt": "Apprendimento Automatico in Azione",
+            "aspect_ratio": 1.0,
+            "height": 2048,
+            "url": "https://cdn.shopify.com/s/files/1/0879/2784/9264/files/fd12-Square-cover.webp?v=1791320751",
+            "width": 2048
+          }
+        }
+      ]
+    }
+  }
+}

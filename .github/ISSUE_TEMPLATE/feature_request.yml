@@ -1,0 +1,27 @@
+name: Improvement or source request
+description: Describe a listening problem or suggest a source add-on.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Start with what you want to do; you do not need to design the solution. For casual impressions or questions, use the [public feedback repository](https://github.com/nixolas1/kvekk-audiobook-library-releases/issues).
+
+        Do not include passwords, cookies, API keys, books or audio files, library backups, recovery archives, or private download URLs.
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to do?
+      description: Describe the listening problem, when it comes up, and what would help.
+      placeholder: When I…, I want to…, so I can…
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your suggested solution (optional)
+      description: Describe an idea or workaround if you have one.
+  - type: textarea
+    id: source
+    attributes:
+      label: Source details (optional)
+      description: For a source request, give its name and public documentation link. Does it offer metadata, previews, purchases, loans, or downloadable full audiobooks? Do not include credentials or private links.

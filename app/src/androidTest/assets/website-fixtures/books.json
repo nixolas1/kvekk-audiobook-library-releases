@@ -1,0 +1,98 @@
+[
+  {
+    "title": "Dungeon Crawler Carl",
+    "author": "Matt Dinniman",
+    "series": "Dungeon Crawler Carl #1",
+    "cover": "cover-0.jpg",
+    "coverSource": "https://images1.penguinrandomhouse.com/cover/9780593820254",
+    "narrator": "Jeff Hays"
+  },
+  {
+    "title": "Carl’s Doomsday Scenario",
+    "author": "Matt Dinniman",
+    "series": "Dungeon Crawler Carl #2",
+    "cover": "cover-1.jpg",
+    "coverSource": "https://images2.penguinrandomhouse.com/cover/9780593820278",
+    "narrator": "Jeff Hays"
+  },
+  {
+    "title": "The Dungeon Anarchist’s Cookbook",
+    "author": "Matt Dinniman",
+    "series": "Dungeon Crawler Carl #3",
+    "cover": "cover-2.jpg",
+    "coverSource": "https://images4.penguinrandomhouse.com/cover/9780593820285",
+    "narrator": "Jeff Hays"
+  },
+  {
+    "title": "All Systems Red",
+    "author": "Martha Wells",
+    "series": "The Murderbot Diaries #1",
+    "cover": "cover-3.jpg",
+    "coverSource": "https://www.marthawells.com/Murderbot1small.jpg",
+    "narrator": "Kevin R. Free"
+  },
+  {
+    "title": "Artificial Condition",
+    "author": "Martha Wells",
+    "series": "The Murderbot Diaries #2",
+    "cover": "cover-4.jpg",
+    "coverSource": "https://www.marthawells.com/Murderbot2small.jpg",
+    "narrator": "Kevin R. Free"
+  },
+  {
+    "title": "Network Effect",
+    "author": "Martha Wells",
+    "series": "The Murderbot Diaries #5",
+    "cover": "cover-5.jpg",
+    "coverSource": "https://www.marthawells.com/networkeffectsmall.jpg",
+    "narrator": "Kevin R. Free"
+  },
+  {
+    "title": "The Way of Kings",
+    "author": "Brandon Sanderson",
+    "series": "The Stormlight Archive #1",
+    "cover": "cover-6.jpg",
+    "coverSource": "https://www.brandonsanderson.com/cdn/shop/files/1.png?v=1722015641&width=480",
+    "narrator": "Michael Kramer, Kate Reading"
+  },
+  {
+    "title": "Words of Radiance",
+    "author": "Brandon Sanderson",
+    "series": "The Stormlight Archive #2",
+    "cover": "cover-7.jpg",
+    "coverSource": "https://www.brandonsanderson.com/cdn/shop/files/Untitled_design_3.png?v=1722018277&width=480",
+    "narrator": "Michael Kramer, Kate Reading"
+  },
+  {
+    "title": "Wind and Truth",
+    "author": "Brandon Sanderson",
+    "series": "The Stormlight Archive #5",
+    "cover": "cover-8.jpg",
+    "coverSource": "https://www.brandonsanderson.com/cdn/shop/files/grounded_book_images_25.png?v=1734032011&width=480",
+    "narrator": "Michael Kramer, Kate Reading"
+  },
+  {
+    "title": "Red Rising",
+    "author": "Pierce Brown",
+    "series": "Red Rising #1",
+    "cover": "cover-9.jpg",
+    "coverSource": "https://images.squarespace-cdn.com/content/v1/620569f1fd93525bd2503bf8/7799b131-3aaa-4b80-9686-7445b8c9968e/RRsm.jpg",
+    "narrator": "Tim Gerard Reynolds"
+  },
+  {
+    "title": "Golden Son",
+    "author": "Pierce Brown",
+    "series": "Red Rising #2",
+    "cover": "cover-10.jpg",
+    "coverSource": "https://images.squarespace-cdn.com/content/v1/620569f1fd93525bd2503bf8/347234cc-0c0d-4047-8e71-f7635e5b3542/golden-sun-cover.png",
+    "narrator": "Tim Gerard Reynolds"
+  },
+  {
+    "title": "Morning Star",
+    "author": "Pierce Brown",
+    "series": "Red Rising #3",
+    "cover": "cover-11.jpg",
+    "coverSource": "https://images.squarespace-cdn.com/content/v1/620569f1fd93525bd2503bf8/a410d8cb-cf0f-4dce-b4cd-b5f39c3760d7/morning-star-cover.png",
+    "narrator": "Tim Gerard Reynolds"
+  }
+]

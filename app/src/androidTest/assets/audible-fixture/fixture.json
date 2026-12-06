@@ -1,0 +1,7 @@
+{
+  "key": "00112233445566778899aabbccddeeff",
+  "iv": "0f0e0d0c0b0a09080706050403020100",
+  "wrongKey": "ffeeddccbbaa99887766554433221100",
+  "packets": 260,
+  "note": "Synthetic key/IV for generated audio; not an Audible credential."
+}

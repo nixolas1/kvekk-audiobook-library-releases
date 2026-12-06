@@ -1,0 +1,29 @@
+<?xml version='1.0' encoding='utf-8'?>
+<MPD xmlns:ns0="urn:mpeg:dash:schema:mpd:2011" type="static" mediaPresentationDuration="PT4S"><ns0:Period id="0" start="PT0S" duration="PT2S">
+		<ns0:AdaptationSet id="0" contentType="audio" startWithSAP="1" segmentAlignment="true" bitstreamSwitching="true">
+			<ns0:Representation id="0" mimeType="audio/mp4" codecs="mp4a.40.2" bandwidth="64000" audioSamplingRate="22050">
+				<ns0:AudioChannelConfiguration schemeIdUri="urn:mpeg:dash:23003:3:audio_channel_configuration:2011" value="1" />
+				<ns0:SegmentTemplate timescale="22050" initialization="period-a-init.mp4" media="period-a-$Number%05d$.m4s" startNumber="1">
+					<ns0:SegmentTimeline>
+						<ns0:S t="0" d="21504" />
+						<ns0:S d="22528" />
+						<ns0:S d="68" />
+					</ns0:SegmentTimeline>
+				</ns0:SegmentTemplate>
+			</ns0:Representation>
+		</ns0:AdaptationSet>
+	</ns0:Period>
+<ns0:Period id="0" start="PT2S" duration="PT2S">
+		<ns0:AdaptationSet id="0" contentType="audio" startWithSAP="1" segmentAlignment="true" bitstreamSwitching="true">
+			<ns0:Representation id="0" mimeType="audio/mp4" codecs="mp4a.40.2" bandwidth="64000" audioSamplingRate="44100">
+				<ns0:AudioChannelConfiguration schemeIdUri="urn:mpeg:dash:23003:3:audio_channel_configuration:2011" value="2" />
+				<ns0:SegmentTemplate timescale="44100" initialization="period-b-init.mp4" media="period-b-$Number%05d$.m4s" startNumber="1">
+					<ns0:SegmentTimeline>
+						<ns0:S t="0" d="44032" />
+						<ns0:S d="44168" />
+					</ns0:SegmentTimeline>
+				</ns0:SegmentTemplate>
+			</ns0:Representation>
+		</ns0:AdaptationSet>
+	</ns0:Period>
+</MPD>

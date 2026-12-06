@@ -1,0 +1,24 @@
+{
+  "base_commit": "3e5740d560bf4ccd5ef714e746b3621ae0ecc0bb",
+  "source_files": [
+    "app/build.gradle.kts",
+    "app/src/main/java/app/mybooks/data/Library.kt",
+    "app/src/main/java/app/mybooks/data/SeriesReadSelection.kt",
+    "app/src/main/java/app/mybooks/ui/DiscoveryHome.kt",
+    "app/src/main/java/app/mybooks/ui/SeriesReadSelectionSheet.kt",
+    "app/src/test/java/app/mybooks/data/SeriesReadSelectionTest.kt",
+    "app/src/androidTest/java/app/mybooks/SeriesReadJourneyTest.kt"
+  ],
+  "source_manifest_sha256": "a5d1d2f5fb7be8c2f4db776f2855fdf4399caeb4cf47dbdcff550d488744b93c",
+  "qa_apk_sha256": "11b87d213fff7304e2cc6c71561bf1393e633e385e7083c298a45fc21ef09721",
+  "release_gate_unit_results": {
+    "tests": 822,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 2
+  },
+  "release_artifacts": {
+    "MyAudiobooks-v0.12.15-arm64-v8a.apk": "97e718d7e79f8efbe53c6235690b33b9e80d51d5b98940e3890650ca12a5948f",
+    "MyAudiobooks-v0.12.15.apk": "623558a986c6944c9fce7b3ddcb379ec8b4f3771b96bf6bd8d1b5aa45835eb5c"
+  }
+}

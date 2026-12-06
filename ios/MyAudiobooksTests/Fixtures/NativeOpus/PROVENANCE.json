@@ -1,0 +1,50 @@
+{
+  "source": "Original deterministic 3-second440Hz mono44100Hz PCM tone, matching Playback fixture recipe; or supplied original WAV",
+  "ffmpeg": "ffmpeg version v0.12.7-9-ga12f61b Copyright (c) 2000-2026 the FFmpeg developers",
+  "commands": [
+    [
+      "/tmp/myaudiobooks-ios-native-codec-probe/host-encoder/ffmpeg",
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-nostdin",
+      "-y",
+      "-i",
+      "/var/folders/c_/wbxnvqf52rxg9mslvw90qnv80000gn/T/tmpb688sduz/original-tone.wav",
+      "-map_metadata",
+      "-1",
+      "-vn",
+      "-c:a",
+      "libvorbis",
+      "-q:a",
+      "4",
+      "-f",
+      "ogg",
+      "/tmp/myaudiobooks-ios-native-codec-probe/NativeCodecProbe/vorbis.ogg"
+    ],
+    [
+      "/tmp/myaudiobooks-ios-native-codec-probe/host-encoder/ffmpeg",
+      "-hide_banner",
+      "-loglevel",
+      "error",
+      "-nostdin",
+      "-y",
+      "-i",
+      "/var/folders/c_/wbxnvqf52rxg9mslvw90qnv80000gn/T/tmpb688sduz/original-tone.wav",
+      "-map_metadata",
+      "-1",
+      "-vn",
+      "-c:a",
+      "libopus",
+      "-b:a",
+      "64k",
+      "-f",
+      "ogg",
+      "/tmp/myaudiobooks-ios-native-codec-probe/NativeCodecProbe/opus.opus"
+    ]
+  ],
+  "sha256": {
+    "opus.opus": "14c317ff9fc2ee1073e6d3808c22598fd708c088976fc0abded82d1d0769eeb9",
+    "vorbis.ogg": "8097f08ad4883d295f6c0237e8ff8948627f1e200683d44819d90fa3f9a74ce9"
+  }
+}

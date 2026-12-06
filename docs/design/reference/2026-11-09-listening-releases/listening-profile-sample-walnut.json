@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "fixtureCase": "listening-activity",
+  "name": "listening-profile-sample-walnut",
+  "fixtureDataId": "isolated-components-v1",
+  "theme": "DARK",
+  "fontScale": 1,
+  "captureScope": "full-screen",
+  "readyState": "Actual Profile with seeded 90-second sample activity and one legacy finished book",
+  "packageName": "app.mybooks.redesignqa",
+  "sdkInt": 36,
+  "widthPx": 1080,
+  "heightPx": 2400,
+  "sampleData": true
+}

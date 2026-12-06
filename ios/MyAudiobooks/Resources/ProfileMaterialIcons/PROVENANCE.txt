@@ -1,0 +1,1 @@
+Google Material Design Icons rounded, Apache-2.0. Source https://github.com/google/material-design-icons/tree/c1eb6286e18cd49bec9f243e5d38a6712fcdbb0b

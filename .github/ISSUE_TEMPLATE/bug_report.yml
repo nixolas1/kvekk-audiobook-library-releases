@@ -1,0 +1,72 @@
+name: Bug report
+description: Tell us about something that went wrong in the app or a source add-on.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A short description is enough to start. If you cannot reproduce it, describe what you were doing when it happened.
+
+        Review everything before sharing. Never include passwords, cookies, API keys, books or audio files, library backups, recovery archives, or private download URLs. Profile → About & Help lets you preview diagnostics before copying them.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Find it in Profile → About & Help. If the app will not open, check Android’s app info.
+      placeholder: Version number
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone model and Android version
+      placeholder: e.g. Pixel 10 Pro, Android 17
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: Describe the problem and any error message you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How did you get there?
+      description: List the taps or actions before the problem. If you are unsure, say so.
+      placeholder: |
+        1. Open…
+        2. Tap…
+        3. The problem appears…
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often does it happen? (optional)
+      options:
+        - Every time
+        - Sometimes
+        - Only once so far
+        - Not sure
+  - type: input
+    id: source
+    attributes:
+      label: Source or add-on (optional)
+      description: Name and version, if relevant. For imported audio, say whether it is a file or folder.
+  - type: input
+    id: output
+    attributes:
+      label: Audio output (optional)
+      description: For playback problems, say whether you used the phone speaker, wired headphones, Bluetooth, or casting. Include the device model if useful.
+  - type: textarea
+    id: context
+    attributes:
+      label: Reviewed diagnostics or screenshots (optional)
+      description: Preview diagnostics in About & Help and remove personal details before pasting. Crop screenshots to the problem. Do not attach books, backups, secrets, or private URLs.

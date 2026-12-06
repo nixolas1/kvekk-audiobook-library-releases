@@ -1,0 +1,40 @@
+{
+  "bytes": 126936236,
+  "sha256": "45949d02212562442576da4ff72029a00ffa2d99d0a0bc6a5c854bbe296f5307",
+  "deltaBytes": 10423961,
+  "newNativeLibraries": {
+    "lib/arm64-v8a/libtensorflowlite_jni.so": 4320520,
+    "lib/x86_64/libtensorflowlite_jni.so": 6053576
+  },
+  "note": "debug universal; baseline production ID versus final isolated QA ID",
+  "sourceBaseline": "4ec6b67e3a413baf271888e0153c114e22d0c74b",
+  "sourceSha256": {
+    "app/build.gradle.kts": "bc185816e9581c606d424a6f47b3ee9fd92338570f930a599356a6194eed1101",
+    "app/src/main/java/app/mybooks/ui/Player.kt": "369259109cde00e34d94bf7bb75462396d5df7f59d2bcaa93bda57e66a3dde00",
+    "app/src/main/java/app/mybooks/ui/PlayerCoverCutout.kt": "13151690c64446f577150951d50b789bf305f46d3d5e3f63a4940ec605eeff4e",
+    "app/src/main/java/app/mybooks/data/CoverBackgroundRemoval.kt": "816cd88f191978a7a8adcdf8fa411a93a0e4677c70cd1dcb294315a4a9877653",
+    "app/src/main/java/app/mybooks/data/FlatCoverBackground.kt": "bc0cddec5accf73d8506dca04c158e1c17e8d8cbd5cad814e06ef650b5f37f2c"
+  },
+  "screens": {
+    "carl-preview-android.jpg": {
+      "scope": "complete-screen",
+      "theme": "LIGHT",
+      "sampleState": true
+    },
+    "carl-applied-android.jpg": {
+      "scope": "complete-screen",
+      "theme": "LIGHT",
+      "sampleState": true
+    },
+    "floralinda-preview-android.jpg": {
+      "scope": "complete-screen",
+      "theme": "LIGHT",
+      "sampleState": true
+    },
+    "floralinda-applied-android.jpg": {
+      "scope": "complete-screen",
+      "theme": "LIGHT",
+      "sampleState": true
+    }
+  }
+}

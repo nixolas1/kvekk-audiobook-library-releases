@@ -1,0 +1,4 @@
+synthetic.aax is copied byte-for-byte from ios/MyAudiobooksTests/Fixtures/ProtectedAudio/synthetic.aax.
+Its generator and SHA256SUMS live there. It encrypts original generated tone AAC packets
+and constructs a real AAX adrm atom. Activation bytes 11223344 are deterministic test data.
+No purchased book, real account, or live Audible service is involved.

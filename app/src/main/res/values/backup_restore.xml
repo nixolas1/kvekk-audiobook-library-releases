@@ -1,0 +1,9 @@
+<resources>
+    <string name="backup_reconnected">Books reconnected: %1$d</string>
+    <string name="backup_audio_recovery">Books missing audio after restoring? Choose where you keep the files so Kvekk can find them.</string>
+    <string name="backup_choose_audio">Reconnect audio folder</string>
+    <string name="backup_source_reminder">To download again, connect any missing sources.</string>
+    <string name="backup_connect_sources">Open Sources</string>
+    <string name="backup_restore_help">More about restoring</string>
+    <string name="backup_restore_details">Audio files and sign-ins are not backed up. Matching files reconnect automatically; for any still missing, use Locate audio in book details. Enhanced Audible books need to be downloaded again after reinstalling or changing phones. Reinstall any missing source add-ons in Sources.</string>
+</resources>

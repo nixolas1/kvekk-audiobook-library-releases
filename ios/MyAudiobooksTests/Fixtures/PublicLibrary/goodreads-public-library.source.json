@@ -1,0 +1,56 @@
+{
+  "id": "goodreads",
+  "name": "Goodreads",
+  "description": "Public Goodreads book search with reader rating, rating count, cover and a short description when available. Book metadata only; it does not supply audiobook recordings or a full synopsis. Public shelves can be imported by user ID when available.",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "execution": "declarative-json",
+  "capabilities": [
+    "catalog.search",
+    "library.public"
+  ],
+  "domains": [
+    "www.goodreads.com",
+    "i.gr-assets.com"
+  ],
+  "baseUrl": "https://www.goodreads.com/",
+  "authentication": {
+    "type": "none"
+  },
+  "search": {
+    "url": "https://www.goodreads.com/book/auto_complete?format=json&q={query}",
+    "resultsPath": "",
+    "fields": {
+      "id": "bookId",
+      "title": "bookTitleBare",
+      "author": "author.name",
+      "description": "description.html",
+      "cover": "imageUrl",
+      "goodreadsRating": "avgRating",
+      "goodreadsRatingCount": "ratingsCount"
+    },
+    "templates": {
+      "goodreadsUrl": "https://www.goodreads.com/book/show/{id}"
+    }
+  },
+  "publicLibrary": {
+    "format": "rss",
+    "url": "https://www.goodreads.com/review/list_rss/{profileId}?shelf={shelf}&page={page}&per_page=100",
+    "shelves": [
+      "to-read",
+      "currently-reading",
+      "read"
+    ],
+    "fields": {
+      "id": "book_id",
+      "title": "title",
+      "author": "author_name",
+      "description": "book_description",
+      "cover": "book_image_url",
+      "avgRating": "average_rating",
+      "shelves": "user_shelves",
+      "userRating": "user_rating"
+    },
+    "goodreadsUrlTemplate": "https://www.goodreads.com/book/show/{id}"
+  }
+}

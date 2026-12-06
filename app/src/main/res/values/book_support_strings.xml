@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="book_support_stores_libraries">Stores &amp; libraries</string>
+    <string name="book_support_search_note">Search results may include other editions. Library locations may be abroad; borrowing depends on the library.</string>
+    <string name="book_support_title">Enjoyed this book?</string>
+    <string name="book_support_message">You can support the author by buying a copy, or look for it at a library.</string>
+    <string name="book_support_availability_note">Results may include other editions or libraries abroad. Check each store or library for availability.</string>
+    <string name="book_support_not_now">Not now</string>
+    <string name="book_support_browser_error">No browser could open this page.</string>
+    <string name="book_support_goodreads_search">Find purchase options on Goodreads</string>
+    <string name="book_support_goodreads_options">Purchase options on Goodreads</string>
+    <string name="book_support_kobo">Search Kobo audiobooks</string>
+    <string name="book_support_worldcat">Find in libraries with WorldCat</string>
+    <string name="book_support_downpour">Downpour purchase &amp; download options</string>
+    <string name="book_support_downpour_title">From Downpour to Kvekk</string>
+    <string name="book_support_downpour_steps">Choose and buy the matching edition on Downpour. If it offers audio files, save them on this device and extract any ZIP before importing. Some editions play only in Downpour’s app.</string>
+    <string name="book_support_downpour_search">Search Downpour</string>
+    <string name="book_support_import_audio">Import downloaded audio</string>
+    <string name="book_support_import_path">You can also import from Library options → Import audio.</string>
+    <string name="book_support_close">Close</string>
+    <string name="book_support_insight_pretitle">Enjoyed this book?</string>
+    <string name="book_support_insight_heading">Buy a copy to support the author</string>
+    <string name="book_support_edition_options">Edition options</string>
+    <string name="book_support_audiobook_options">Audiobook purchase options</string>
+    <string name="book_support_check_format">Check format at the store</string>
+    <string name="book_support_more_shops">More shops</string>
+    <string name="book_support_fewer_shops">Fewer shops</string>
+    <string name="book_support_no_purchase_links">No purchase links found yet.</string>
+    <string name="book_support_stale_links">Some shop links could not be refreshed.</string>
+    <string name="book_support_retry">Check again</string>
+</resources>

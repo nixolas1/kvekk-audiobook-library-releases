@@ -1,0 +1,72 @@
+{
+  "source_commit": "16c4f8b946b8162f10d9e233a3f8cd0f944ef596",
+  "version": "0.9.8 (22)",
+  "qa_package": "app.mybooks.productionqa",
+  "qa_apk_sha256": "a42a7fa556eb8b8c6199c8c05fa9bd7b36818a64dcd185f6e72ed8097c71c530",
+  "device": "emulator-5554, API 36, arm64, 4096-byte pages",
+  "jvm": {
+    "passed": 613,
+    "failed": 0
+  },
+  "python": {
+    "passed": 15,
+    "failed": 0
+  },
+  "lint": {
+    "errors": 0,
+    "warnings": 59
+  },
+  "instrumentation_initial": {
+    "passed": 40,
+    "failed": 1,
+    "skipped": 6
+  },
+  "journey_isolated_rerun": {
+    "passed": 4,
+    "failed": 0
+  },
+  "startup_isolated": {
+    "skipped": 5,
+    "reason": "hard-coded app.mybooks.startupqa guard"
+  },
+  "native_elf": {
+    "libraries_checked": 24,
+    "alignment_failures": 0
+  },
+  "scale": {
+    "0": {
+      "cold_am_start_total_ms": [
+        3015,
+        3061,
+        3075
+      ],
+      "median_ms": 3061,
+      "pss_kib": 143754
+    },
+    "1000": {
+      "cold_am_start_total_ms": [
+        3047,
+        3281,
+        3508
+      ],
+      "median_ms": 3281,
+      "pss_kib": 148303
+    },
+    "5000": {
+      "cold_am_start_total_ms": [
+        3101,
+        3278,
+        3228
+      ],
+      "median_ms": 3228,
+      "pss_kib": 154941
+    }
+  },
+  "limitations": [
+    "Debug emulator only; no release benchmark",
+    "Synthetic books have no tracks or artwork",
+    "am start -W is activity launch time, not fully-drawn library time",
+    "One extra start command occurred during scale sampling; all recorded starts report COLD; treat measurements as exploratory",
+    "No physical-device battery/thermal/soak, 16KB runtime or live-provider test"
+  ]
+}

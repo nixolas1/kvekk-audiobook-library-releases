@@ -1,0 +1,20 @@
+This application uses FFmpeg and FFmpegKit under LGPL version 3 or later.
+FFmpeg and FFmpegKit remain the property of their respective contributors.
+The GNU LGPL and GPL texts are included with these notices.
+
+The corresponding source archive, with patches, wrapper, enabled dependency
+sources, build scripts, licenses, source lock and replacement instructions,
+is provided alongside the APKs in the public releases:
+https://github.com/nixolas1/kvekk/releases
+Archive: FFmpegKit-6.0.4-kvekk-audio-corresponding-source.tar.gz
+
+The application's original code license does not restrict modification of
+the LGPL-covered portions or reverse engineering to debug such modifications.
+You may repackage or relink the distributed application object code with
+modified LGPL libraries for that purpose under the LGPL's requirements.
+Third-party code retains its own license. The production signing key is not
+required to create and sign your own modified application.
+
+This exception does not grant rights to audiobook content or provider services.
+Replacement instructions explain that your own signing key cannot replace an
+existing production-signed installation while preserving its Android identity.

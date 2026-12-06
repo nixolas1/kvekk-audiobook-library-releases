@@ -1,0 +1,11 @@
+{
+  "process_id": 12283,
+  "phase": "acquire",
+  "ciphertext_bytes": 12326748,
+  "offline_key_set_present": true,
+  "key_set_handle_bytes": 12,
+  "decoded_rate_hz": 44100,
+  "decoded_channels": 2,
+  "license_requests": 1,
+  "complete": true
+}

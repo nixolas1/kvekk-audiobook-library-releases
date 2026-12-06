@@ -1,0 +1,17 @@
+{
+  "_note": "INVENTED PLACEHOLDER DATA. Replace with a trimmed, real response saved from the API you are integrating. Remove this key.",
+  "results": [
+    {
+      "id": "placeholder-1",
+      "title": "Placeholder Title One",
+      "authors": [{ "name": "Placeholder Author" }],
+      "summary": "Invented text so the template has a valid shape.",
+      "cover_url": "https://covers.example.org/placeholder-1.jpg"
+    },
+    {
+      "id": "placeholder-2",
+      "title": "Placeholder Title Two",
+      "authors": [{ "name": "Placeholder Author" }, { "name": "Second Placeholder" }]
+    }
+  ]
+}

@@ -1,0 +1,140 @@
+{
+  "coordinate": "dev.ffmpegkit-maintained:ffmpeg:6.0.4",
+  "aarSha256": "8c413d69a63d16f3270f3e58d4bf2ed431e76c57770fad60ba80e639e630a452",
+  "upstreamAarUrl": "https://github.com/ffmpegkit-maintained/ffmpeg/releases/download/v6.0.4-lts-android/ffmpeg-kit-free-6.0.4-arm64-v8a-x86_64.aar",
+  "sources": {
+    "ffmpegkit": {
+      "repository": "ffmpegkit-maintained/ffmpeg",
+      "ref": "v6.0.4-lts-android",
+      "commit": "093636898e2c8db3afc04d5cbec6e4d5fd629269",
+      "archive": "ffmpegkit-093636898e2c8db3afc04d5cbec6e4d5fd629269.tar.gz",
+      "sha256": "2d66ab07fe348f901c7bd94df404901e0cd90096b26a4fa5f3286aa8b059bf32"
+    },
+    "ffmpeg": {
+      "repository": "arthenica/FFmpeg",
+      "ref": "n6.1.6",
+      "commit": "f1e3a2bf7a2f2cde936d1ed97f09a26853d20125",
+      "archive": "ffmpeg-f1e3a2bf7a2f2cde936d1ed97f09a26853d20125.tar.gz",
+      "sha256": "a6812d1f3d955450b8b8a4897551b93e4f7d26b173b5d39949893f578f318859"
+    },
+    "cpu-features": {
+      "repository": "arthenica/cpu_features",
+      "ref": "v0.8.0",
+      "commit": "936b9ab5515dead115606559502e3864958f7f6e",
+      "archive": "cpu-features-936b9ab5515dead115606559502e3864958f7f6e.tar.gz",
+      "sha256": "851c2f0b1e31b0d3a5389ba5df1850e27670fd7c09c8fa1d1ae322d6035135d2"
+    },
+    "dav1d": {
+      "repository": "arthenica/dav1d",
+      "ref": "1.2.1",
+      "commit": "8a6f054ef1e0f7886bc6e53e6be97c427154fe85",
+      "archive": "dav1d-8a6f054ef1e0f7886bc6e53e6be97c427154fe85.tar.gz",
+      "sha256": "60c703596bbd14a97a143fdeea19b58134a9202f3f5aeebe4dd1f47d97459923"
+    },
+    "libaom": {
+      "repository": "arthenica/libaom",
+      "ref": "v3.6.1",
+      "commit": "7ade96172b95adc91a5d85bf80c90989cd543ee8",
+      "archive": "libaom-7ade96172b95adc91a5d85bf80c90989cd543ee8.tar.gz",
+      "sha256": "bf277e3641e5350215b5f329b463f0b3e3073ced9d7d95b16df98231c757d705"
+    },
+    "libogg": {
+      "repository": "arthenica/ogg",
+      "ref": "v1.3.5",
+      "commit": "e1774cd77f471443541596e09078e78fdc342e4f",
+      "archive": "libogg-e1774cd77f471443541596e09078e78fdc342e4f.tar.gz",
+      "sha256": "588af45a3329b89b4506e5205fd1c99e57f088f492b2a247fe9472f42ffe8e5f"
+    },
+    "libvorbis": {
+      "repository": "arthenica/vorbis",
+      "ref": "v1.3.7",
+      "commit": "0657aee69dec8508a0011f47f3b69d7538e9d262",
+      "archive": "libvorbis-0657aee69dec8508a0011f47f3b69d7538e9d262.tar.gz",
+      "sha256": "6ccc3fa4cfd3072f9a772025cc8fd712098d081c00171b09b6627ffced7faa88"
+    },
+    "libvpx": {
+      "repository": "arthenica/libvpx",
+      "ref": "v1.13.0",
+      "commit": "d6eb9696aa72473c1a11d34d928d35a3acc0c9a9",
+      "archive": "libvpx-d6eb9696aa72473c1a11d34d928d35a3acc0c9a9.tar.gz",
+      "sha256": "b5a1f26ec7717b920e61846968b0fbd498f1316b043aef56fbf6e94a6f41a02e"
+    },
+    "opus": {
+      "repository": "arthenica/opus",
+      "ref": "v1.4",
+      "commit": "82ac57d9f1aaf575800cf17373348e45b7ce6c0d",
+      "archive": "opus-82ac57d9f1aaf575800cf17373348e45b7ce6c0d.tar.gz",
+      "sha256": "ccb8c3bcde07ac72ce9bb0297834c028de9097f95b62e55dca36464e3c59336d"
+    },
+    "speex": {
+      "repository": "arthenica/speex",
+      "ref": "Speex-1.2.1",
+      "commit": "5dceaaf3e23ee7fd17c80cb5f02a838fd6c18e01",
+      "archive": "speex-5dceaaf3e23ee7fd17c80cb5f02a838fd6c18e01.tar.gz",
+      "sha256": "21d479397e1d838e7ab9d74229f215c13c73aa8514fc68adfe959277b9c30a27"
+    },
+    "config": {
+      "repository": "arthenica/gnu-config",
+      "ref": "v20210814",
+      "commit": "805517123cbfe33d17c989a18e78c5789fab0437",
+      "archive": "config-805517123cbfe33d17c989a18e78c5789fab0437.tar.gz",
+      "sha256": "0a7fc52cf626ed21097de5610b6597d2b26cf95c4d8b3231a06fd4abb35ae84a"
+    }
+  },
+  "parentAarSha256": "dc8cab0b42bf26f7035345145a2f4a6388fdbad4f1f9fcdaf545465595303044",
+  "aarPath": "app/libs/ffmpeg-audio-6.0.4.aar",
+  "variant": "kvekk-audio",
+  "recipePath": "scripts/build_ffmpeg_audio_candidate.py",
+  "recipeSha256": "e7763e7dde7003b165d8d1b882e051e62827eb89cc3da3be83c3c59affe0dc78",
+  "ndkRevision": "27.2.12479018",
+  "nativeSha256": {
+    "jni/arm64-v8a/libavcodec.so": "baf9ac94348221c7a5c0a2a1e5142ba8a50ac69136a24f15089c900d7a028fb2",
+    "jni/arm64-v8a/libavdevice.so": "f6aeaa2164dfc215424b06934dec81f0b26b574af88eb83b10aeda382db44bf1",
+    "jni/arm64-v8a/libavfilter.so": "6aa19494dc3dcf680ac4c44df5aecfb3858dda6b6a53033ac5a06b3724094c9c",
+    "jni/arm64-v8a/libavformat.so": "86e99971f64af7d8518159f3e36769037f330628a9f9ea1fb956bebec8813d2d",
+    "jni/arm64-v8a/libavutil.so": "b8f97cbceca88d2eb14d29feef797f032d3f00be7f58d1e27a1e38376581053f",
+    "jni/arm64-v8a/libc++_shared.so": "f9992c4ba6b7c5a716e3a202fceb1ce029d6a2b0605838ac6b3219f489dd7970",
+    "jni/arm64-v8a/libffmpegkit.so": "f1d29c29748d415e92fd9fc206a080e5c10d6d26c6e2a43a29f7048e8c844d4d",
+    "jni/arm64-v8a/libffmpegkit_abidetect.so": "7f82b1a60e5fc78948912d9f7dde896c216bdd47cdb7dd5ee3d0c93aa302eeaf",
+    "jni/arm64-v8a/libswresample.so": "819a1cca3e7d80c307f908ae1559554f34b75e0308a263c9fbe35c38ad6bbc66",
+    "jni/arm64-v8a/libswscale.so": "0930d194ba7b556a0f64b12f850778f0fa6e94c706ba2f0869ebb9408f7ee196",
+    "jni/x86_64/libavcodec.so": "4c71de2d0e080d43d8abfcfbe9d56221bb7b52eecd350b68c7eef6c0929bb53d",
+    "jni/x86_64/libavdevice.so": "2d7360b8501e031b5c768b725e4abbff0fb47b30cd43a5832a22e849530b6066",
+    "jni/x86_64/libavfilter.so": "9693273a036894b6732ff38fff2ace395736e147ee46e80df06ef844086c539f",
+    "jni/x86_64/libavformat.so": "a99d21d97de50473b9146fe493eb1184407c9d0c49e3954759a7f3ca85e69450",
+    "jni/x86_64/libavutil.so": "949565b29b37dd1b95c8b786e6cf670a7b7f73ea83a396bab79d324585913daf",
+    "jni/x86_64/libc++_shared.so": "cd110349c4a6d0a3efb4aee6beb1a621e243d2a9bc5566c96fbe0c38c9ca9d39",
+    "jni/x86_64/libffmpegkit.so": "087da457f8c16e109c1966863645f3324c3c53b16fe96a361394f0d311e4dc03",
+    "jni/x86_64/libffmpegkit_abidetect.so": "1d67ee7bb966a83242a47ee501bfa94b0fc799fc22aceac785f5759d8b622cd4",
+    "jni/x86_64/libswresample.so": "4ce3ad8a6059de7c8e07718114dcffe4a556da8b0f07c1b04ddd680273beb6bb",
+    "jni/x86_64/libswscale.so": "2106f12c9171691be3039002d55cfddbf62c80bb3f3cf54ef7d14bcd82191793"
+  },
+  "parentMembersSha256": {
+    "AndroidManifest.xml": "ada9d7d6447ab53b8676703b013d271265bfb1523d2eb55f1f0e8a466b90aef9",
+    "META-INF/com/android/build/gradle/aar-metadata.properties": "9cc8517bbdf06d879f57a2cfd6f8c6914e48800d443421cd850971945f98e7b2",
+    "R.txt": "04d73768920717d471d98e9e8c7d80f1f926bdb4ed760d763d7c749442744cd2",
+    "classes.jar": "f1657313ccff4de8e6acbdd276a06754e8038dae0c4aebb06265dde7c31c9a3e",
+    "jni/": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "jni/arm64-v8a/": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "jni/arm64-v8a/libc++_shared.so": "f9992c4ba6b7c5a716e3a202fceb1ce029d6a2b0605838ac6b3219f489dd7970",
+    "jni/arm64-v8a/libffmpegkit.so": "f1d29c29748d415e92fd9fc206a080e5c10d6d26c6e2a43a29f7048e8c844d4d",
+    "jni/arm64-v8a/libffmpegkit_abidetect.so": "7f82b1a60e5fc78948912d9f7dde896c216bdd47cdb7dd5ee3d0c93aa302eeaf",
+    "jni/x86_64/": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "jni/x86_64/libc++_shared.so": "cd110349c4a6d0a3efb4aee6beb1a621e243d2a9bc5566c96fbe0c38c9ca9d39",
+    "jni/x86_64/libffmpegkit.so": "087da457f8c16e109c1966863645f3324c3c53b16fe96a361394f0d311e4dc03",
+    "jni/x86_64/libffmpegkit_abidetect.so": "1d67ee7bb966a83242a47ee501bfa94b0fc799fc22aceac785f5759d8b622cd4",
+    "proguard.txt": "ea623434252984dd4567d178c2365c70784e3f273e41309125ca8cf254910267",
+    "res/": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "res/raw/": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "res/raw/license.txt": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+    "res/raw/license_cpu_features.txt": "af272c1b4dd08dd61d43e001d3134119d03ca7a2b057a64f7355fdf27fbea3dd",
+    "res/raw/license_dav1d.txt": "b327887de263238deaa80c34cdd2ff3e0ba1d35db585ce14a37ce3e74ee389e9",
+    "res/raw/license_libaom.txt": "4764a286d8b2faeaf42f4418e7d7a28d58fc8fd4d00a3d0a7f44b0a4099de7f2",
+    "res/raw/license_libogg.txt": "d2ab5758336489da61c12cc5bb757da5339c4ae9001f9bb0562b4370249af814",
+    "res/raw/license_libvorbis.txt": "ec1815db59fcd302846df949d7424876cb2e2dc5ed1606c5fb0b36787b1cf43a",
+    "res/raw/license_libvpx.txt": "8267348d5af1262c11d1a08de2f5afc77457755f1ac658627dd9acf71011d615",
+    "res/raw/license_opus.txt": "8338ce8d922bb4416ce3dd1e5680173332435e3f0755007ac7801ccd674fe682",
+    "res/raw/license_speex.txt": "2654a4264b2bfe298dedc508748d140111840c315cc8eb646a3a68c13fa75b01",
+    "res/raw/source.txt": "abf82e6ec062e51a4b590c5d7dad15907f96c48158f46cd99b2c28e7fef9541b"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "source": {
+    "commit": "cf493cb1da6b76361bd87663643edf9980871ebd",
+    "sha256": "b373eb8a1cd3071ef46fe24c84d2c16e8384e2dfcac18640b6019cb7b2617f2e"
+  },
+  "artifacts": [
+    {
+      "package": "app.mybooks.dialqa",
+      "sha256": "6bb518afaab38d797512352c8d1cb0bdaadb973ada0c206a29e98e2aedf30426",
+      "signer_sha256": "54b177f07f8418ba0b4134f0e02aafb19d8732ba4a40ae53bee102def7d6fbf4"
+    },
+    {
+      "package": "app.mybooks.dialqa.test",
+      "sha256": "9f0168fc6897df15a46881cae7c49f494f57c8af0690455d17fcae86cc0e8750",
+      "signer_sha256": "54b177f07f8418ba0b4134f0e02aafb19d8732ba4a40ae53bee102def7d6fbf4"
+    }
+  ],
+  "serial": "emulator-5556",
+  "instrumentation": "OK (1 test)",
+  "scope": "Production compact recording cards; synthetic exact editions and fake account boundaries, no live purchases/downloads",
+  "captures": {
+    "selected-a-native-libro-signed-out-dark.png": "fd631b6352e335b723279c66d044bea540c02f7f29d54a6c1ffad3c0ae4082d7"
+  },
+  "checks": {
+    "jvm": "34 focused Libro/storefront-price tests, 0 failures",
+    "native": "1 exact-ISBN USD-default purchase/library case passed",
+    "visual": "Actual dark detail inspected: USD 12.38 shown once; full footer and controls visible without clipping",
+    "limit": "Synthetic payload and account; no live purchase or download"
+  }
+}

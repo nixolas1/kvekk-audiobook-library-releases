@@ -1,0 +1,40 @@
+{
+ "response": {
+  "numFound": 10,
+  "start": 0,
+  "docs": [
+   {
+    "creator": "Dune Reads Goosebumps",
+    "description": "Bootleg audio books of the RL Stine's Goosebumps series with drunken commentary. This site ques up the very first episode from years ago first, I would start with the newer ones as they're a better representation of the show and myself.",
+    "identifier": "DuneReadsGoosebumps",
+    "item_size": 13439501409,
+    "title": "Dune Reads Goosebumps"
+   },
+   {
+    "creator": "Frank Herbert",
+    "date": "1965-01-01T00:00:00Z",
+    "description": "Dune Chronicles: Book 1 (Unabridged Audiobook). Narrated by George Guidall.",
+    "identifier": "dune-part-ii",
+    "item_size": 2465687204,
+    "language": "eng",
+    "title": "Dune, Book 1 (Audiobook)"
+   },
+   {
+    "creator": "Octave Mirbeau",
+    "description": "Livre audio gratuit enregistre par Sabine Pour Audiocite.net . De nombreux autres enregistrements sont disponibles sur www.audiocite.net Vous pouvez participer Ã  ce projet et nous aider de nombreuses autres maniÃ¨res: En devenant vous-mÃªme lecteur ou lectrice pour Audiocite. En faisant connaÃ®tre ",
+    "identifier": "LeJournalDuneFemmeDeChambre_721",
+    "item_size": 1127168787,
+    "title": "le journal dune femme de chambre"
+   },
+   {
+    "creator": "Frank Herbert",
+    "date": "1993-01-01T00:00:00Z",
+    "description": "Dune audiobook narrated by George Guidall ",
+    "identifier": "Dune__20240327",
+    "item_size": 201649950,
+    "language": "eng",
+    "title": "Dune Audiobook Read by George Guidall"
+   }
+  ]
+ }
+}

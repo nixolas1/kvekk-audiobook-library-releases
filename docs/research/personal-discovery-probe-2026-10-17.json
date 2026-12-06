@@ -1,0 +1,159 @@
+{
+  "checked_date": "2026-10-17",
+  "source_commit": "cac62a1ae05fa53dd2f23078b3faaeab06f17d18",
+  "scope": "Anonymous public examples; not user library data, completeness benchmark, or model evaluation.",
+  "requests": [
+    {
+      "url": "https://audiobookdb.org/api/series?q=Cradle&take=5",
+      "result": {
+        "id": "9KPTj7tLtRcB",
+        "bookCount": 13,
+        "previewMemberCount": 5
+      }
+    },
+    {
+      "url": "https://audiobookdb.org/api/series/9KPTj7tLtRcB?include=books",
+      "result": {
+        "memberCount": 13,
+        "members": [
+          {
+            "id": "x9k6rRWiVhRQ",
+            "title": "Threshold",
+            "ordinal": "0"
+          },
+          {
+            "id": "BfFDCNrfLPiy",
+            "title": "Unsouled",
+            "ordinal": "1"
+          },
+          {
+            "id": "3Y6zNp3EqnxJ",
+            "title": "Soulsmith",
+            "ordinal": "2"
+          },
+          {
+            "id": "k36yKXeW7zYE",
+            "title": "Blackflame",
+            "ordinal": "3"
+          },
+          {
+            "id": "dyct7a8hwTbB",
+            "title": "Skysworn",
+            "ordinal": "4"
+          },
+          {
+            "id": "wNTtJz6pmXfE",
+            "title": "Ghostwater",
+            "ordinal": "5"
+          },
+          {
+            "id": "rYVLkezrwMFL",
+            "title": "Underlord",
+            "ordinal": "6"
+          },
+          {
+            "id": "3EWj7mJyDnFe",
+            "title": "Uncrowned",
+            "ordinal": "7"
+          },
+          {
+            "id": "PgBUMnLg4R7j",
+            "title": "Wintersteel",
+            "ordinal": "8"
+          },
+          {
+            "id": "eiGtmLDDWPBX",
+            "title": "Bloodline",
+            "ordinal": "9"
+          },
+          {
+            "id": "UVAyVMFjWc73",
+            "title": "Reaper",
+            "ordinal": "10"
+          },
+          {
+            "id": "DAnj7fRziYtU",
+            "title": "Dreadgod",
+            "ordinal": "11"
+          },
+          {
+            "id": "C3FM9gXRBzqT",
+            "title": "Waybound",
+            "ordinal": "12"
+          }
+        ]
+      }
+    },
+    {
+      "url": "https://audiobookdb.org/api/series?q=The%20Culture&take=5",
+      "result": [
+        {
+          "id": "naqr8ricXzxr",
+          "title": "Re-Educating the Culture"
+        }
+      ]
+    },
+    {
+      "url": "https://audiobookdb.org/api/series?q=Culture&take=10",
+      "result": [
+        {
+          "id": "Bn6FA8RPEbyn",
+          "title": "Custom Culture",
+          "bookCount": 2
+        },
+        {
+          "id": "CHK4DiXJQcre",
+          "title": "The Blackwell Philosophy and Pop Culture Series",
+          "bookCount": 2
+        },
+        {
+          "id": "LCzbyYNNhDHD",
+          "title": "Blackwell Philosophy and Pop Culture",
+          "bookCount": 4
+        },
+        {
+          "id": "N6gG8xftHkNc",
+          "title": "The Great Courses: Civilization & Culture",
+          "bookCount": 24
+        },
+        {
+          "id": "naqr8ricXzxr",
+          "title": "Re-Educating the Culture",
+          "bookCount": 3
+        },
+        {
+          "id": "pJMa6zrRQjDf",
+          "title": "Gun Culture",
+          "bookCount": 1
+        },
+        {
+          "id": "pNf8Hc9pXtNY",
+          "title": "Culture",
+          "bookCount": 10
+        },
+        {
+          "id": "zdtadqarTdKT",
+          "title": "Diana Flowers Floriculture Mysteries",
+          "bookCount": 4
+        }
+      ]
+    },
+    {
+      "url": "https://audiobookdb.org/api/series/pNf8Hc9pXtNY?include=books",
+      "result": "HTTP 403; no detail data obtained; not used to claim membership verification."
+    }
+  ],
+  "cross_check": {
+    "url": "https://www.panmacmillan.com/series/cradle/panmac106512",
+    "observations": [
+      "Threshold listed as 13 and described as a story collection.",
+      "Underlord tile labeled 4; its description identifies sixth book."
+    ]
+  },
+  "schema_sha256": "85b75b30ebb9ecf4c89a2213f262d867c01bfc60e2a0ab7f0d612a4cd1f56ea7",
+  "not_executed": [
+    "Authenticated Hardcover query",
+    "Jev API inference",
+    "Personal taste evaluation"
+  ]
+}

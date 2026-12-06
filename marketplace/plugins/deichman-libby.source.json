@@ -1,0 +1,39 @@
+{
+  "id": "no.deichman.libby",
+  "name": "Deichman via Libby (borrow)",
+  "description": "English audiobooks in Oslo's Deichman library catalogue, with narrators, durations and whether a copy is available now. Borrowing or placing a hold needs a Deichman library card and happens in Libby. Opens the title's Libby share page to find it at your library.",
+  "version": "1.0.1",
+  "protocolVersion": 1,
+  "execution": "declarative-json",
+  "capabilities": ["catalog.search", "acquisition.resolve"],
+  "domains": ["thunder.api.overdrive.com", "share.libbyapp.com", "img1.od-cdn.com", "img2.od-cdn.com", "img3.od-cdn.com"],
+  "baseUrl": "https://thunder.api.overdrive.com/",
+  "authentication": { "type": "none" },
+  "search": {
+    "url": "https://thunder.api.overdrive.com/v2/libraries/deichman/media?mediaTypes=audiobook&perPage=24&query={query}",
+    "resultsPath": "items",
+    "fields": {
+      "id": "id",
+      "title": "title",
+      "description": "description",
+      "series": "series",
+      "cover": ["covers.cover510Wide.href", "covers.cover300Wide.href"],
+      "durationSeconds": "formats[0].duration",
+      "sizeBytes": "formats[0].fileSize",
+      "releaseDate": "publishDate"
+    },
+    "extract": {
+      "author": { "from": "creators[]", "where": { "path": "role", "equals": ["Author"] }, "value": "name", "max": 4 },
+      "narrator": { "from": "creators[]", "where": { "path": "role", "equals": ["Narrator"] }, "value": "name", "max": 4 },
+      "availabilityLabel": {
+        "from": "isAvailable",
+        "labels": { "true": "Available to borrow now", "false": "Not available now: place a hold" }
+      }
+    }
+  },
+  "acquisition": {
+    "type": "external",
+    "externalUrl": "https://share.libbyapp.com/title/{id}",
+    "label": "Find this title in Libby"
+  }
+}
