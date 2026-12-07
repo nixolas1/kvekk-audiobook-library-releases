@@ -23,7 +23,7 @@ class CompanionStoreTest {
             assertArrayEquals(oldBytes, store.epubFile("book")!!.readBytes())
             // Metadata publication failure must also keep the last complete generation.
             File(store.directory("book"), "candidates.json.part").mkdir()
-            try { store.publish(pending, model); fail("publication should fail") } catch (_: Exception) { }
+            try { store.publish(tempEpub(), model); fail("publication should fail") } catch (_: Exception) { }
             assertEquals(original, store.model("book"))
             File(store.directory("book"), "candidates.json.part").delete()
             val replacement = store.publish(tempEpub(epubBytes(ncx = true)), model)
