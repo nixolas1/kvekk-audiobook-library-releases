@@ -1,10 +1,102 @@
 package app.mybooks.playback
 
+import android.os.BatteryManager
 import org.junit.Assert.*
 import org.junit.Test
 import app.mybooks.data.ListeningSettings
 
 class SleepModeTest {
+    @Test fun batteryChargingDetectionHonorsExternalPowerAcrossModernChargingStates() {
+        // Unplugged stays false for definitive non-charging statuses even if BatteryManager is stale.
+        for (status in listOf(
+            BatteryManager.BATTERY_STATUS_DISCHARGING,
+            BatteryManager.BATTERY_STATUS_NOT_CHARGING,
+            BatteryManager.BATTERY_STATUS_FULL,
+        )) {
+            assertFalse("unplugged status=$status", isChargingFromBattery(0, status, managerCharging = false))
+            assertFalse(
+                "unplugged status=$status with stale manager",
+                isChargingFromBattery(0, status, managerCharging = true, managerStatus = BatteryManager.BATTERY_STATUS_CHARGING),
+            )
+        }
+
+        // Any external power source counts as charging even when chemical charging is paused/full/weak.
+        val plugSources = listOf(
+            BatteryManager.BATTERY_PLUGGED_AC,
+            BatteryManager.BATTERY_PLUGGED_USB,
+            BatteryManager.BATTERY_PLUGGED_WIRELESS,
+            BatteryManager.BATTERY_PLUGGED_DOCK,
+        )
+        val pluggedStatuses = listOf(
+            BatteryManager.BATTERY_STATUS_CHARGING,
+            BatteryManager.BATTERY_STATUS_NOT_CHARGING, // Pixel 10 80% limit / Adaptive Charging / thermal pause
+            BatteryManager.BATTERY_STATUS_FULL,
+            BatteryManager.BATTERY_STATUS_DISCHARGING, // Weak USB trickle while plugged in
+            BatteryManager.BATTERY_STATUS_UNKNOWN,
+        )
+        for (source in plugSources) {
+            for (status in pluggedStatuses) {
+                assertTrue(
+                    "plugged=$source status=$status should count as charging even when managerCharging=false",
+                    isChargingFromBattery(source, status, managerCharging = false, managerStatus = BatteryManager.BATTERY_STATUS_NOT_CHARGING),
+                )
+            }
+        }
+
+        // Active CHARGING status still counts even if EXTRA_PLUGGED reports 0.
+        assertTrue(isChargingFromBattery(0, BatteryManager.BATTERY_STATUS_CHARGING, managerCharging = false))
+
+        // Missing/unknown sticky broadcast falls back to BatteryManager.
+        assertFalse(isChargingFromBattery(0, BatteryManager.BATTERY_STATUS_UNKNOWN, managerCharging = false))
+        assertFalse(
+            isChargingFromBattery(
+                0,
+                BatteryManager.BATTERY_STATUS_UNKNOWN,
+                managerCharging = false,
+                managerStatus = BatteryManager.BATTERY_STATUS_DISCHARGING,
+            ),
+        )
+        assertTrue(isChargingFromBattery(0, BatteryManager.BATTERY_STATUS_UNKNOWN, managerCharging = true))
+        assertTrue(
+            isChargingFromBattery(
+                0,
+                BatteryManager.BATTERY_STATUS_UNKNOWN,
+                managerCharging = false,
+                managerStatus = BatteryManager.BATTERY_STATUS_CHARGING,
+            ),
+        )
+    }
+
+    @Test fun reenablingAutoSleepOrChargingGateRearmsWindowWhileUnchangedSettingsHonorCancel() {
+        val key = "2026-12-07"
+        val enabled = ListeningSettings(autoSleep = true, sleepHour = 22, autoSleepOnlyWhileCharging = true)
+        val window = AutomaticSleepWindow(lastAutoSleep = enabled.autoSleep, lastOnlyWhileCharging = enabled.autoSleepOnlyWhileCharging)
+
+        // Explicit cancel suppresses retries when settings have not changed.
+        window.consume(key)
+        window.observeSettings(enabled, idle = true)
+        assertFalse(window.available(key))
+
+        // Toggling autoSleepOnlyWhileCharging off -> on while idle re-arms tonight's window.
+        window.observeSettings(enabled.copy(autoSleepOnlyWhileCharging = false), idle = true)
+        assertFalse(window.available(key))
+        window.observeSettings(enabled.copy(autoSleepOnlyWhileCharging = true), idle = true)
+        assertTrue(window.available(key))
+
+        // Toggling autoSleep off -> on while idle also re-arms tonight's window.
+        window.consume(key)
+        window.observeSettings(enabled.copy(autoSleep = false), idle = true)
+        assertFalse(window.available(key))
+        window.observeSettings(enabled.copy(autoSleep = true), idle = true)
+        assertTrue(window.available(key))
+
+        // Re-enabling while a timer is already active/expired (not idle) does not clear suppression.
+        window.consume(key)
+        window.observeSettings(enabled.copy(autoSleepOnlyWhileCharging = false), idle = false)
+        window.observeSettings(enabled.copy(autoSleepOnlyWhileCharging = true), idle = false)
+        assertFalse(window.available(key))
+    }
+
     @Test fun chargingGateAllowsPluggingInDuringTheNightAndPreservesLegacyBehaviorWhenDisabled() {
         val gated = ListeningSettings(autoSleep = true, sleepHour = 22, autoSleepOnlyWhileCharging = true)
         assertFalse(automaticSleepEligible(gated, 21, true))
