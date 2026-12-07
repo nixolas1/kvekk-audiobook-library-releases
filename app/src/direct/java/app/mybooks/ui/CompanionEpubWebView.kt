@@ -11,6 +11,10 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.jsoup.nodes.DataNode
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,7 +40,8 @@ private const val COMPANION_HOST = "companion.kvekk.invalid"
 
 internal data class CompanionScrollTarget(
     val docIndex: Int,
-    val orderInDoc: Int,
+    val orderInDoc: Int? = null,
+    val fragment: String? = null,
     val token: Int,
 )
 
@@ -46,6 +51,8 @@ private data class LoadedPageKey(
     val bgArgb: Int,
     val fgArgb: Int,
     val scrollToken: Int,
+    val horizontalInsetDp: Int,
+    val mutedHex: String,
 )
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -95,7 +102,20 @@ internal fun CompanionEpubWebView(
         bgArgb = bgArgb,
         fgArgb = fgArgb,
         scrollToken = scrollTarget?.takeIf { it.docIndex == docIndex }?.token ?: 0,
+        horizontalInsetDp = horizontalInsetDp,
+        mutedHex = mutedHex,
     )
+
+    val preparedPage by produceState<Pair<LoadedPageKey, String>?>(null, pageKey, epub) {
+        value = null
+        val selected = document ?: return@produceState
+        value = withContext(Dispatchers.IO) {
+            val raw = runCatching { archive.readUtf8(epub.opfDir + selected.href) }.getOrNull() ?: return@withContext null
+            pageKey to rewriteEpubHtml(raw, epub, selected.href, bgHex, fgHex, mutedHex,
+                isDark, horizontalInsetDp, activeScrollOrder,
+                scrollTarget?.takeIf { it.docIndex == docIndex }?.fragment)
+        }
+    }
 
     AndroidView(
         modifier = modifier
@@ -140,23 +160,10 @@ internal fun CompanionEpubWebView(
         },
         update = { view ->
             view.setBackgroundColor(bgArgb)
-            if (view.tag != pageKey && document != null) {
+            val prepared = preparedPage?.takeIf { it.first == pageKey }
+            if (view.tag != pageKey && document != null && prepared != null) {
                 view.tag = pageKey
-                val entryPath = epub.opfDir + document.href
-                val rawHtml = archive.readUtf8(entryPath).orEmpty()
-                val rewritten = rewriteEpubHtml(
-                    rawHtml = rawHtml,
-                    epub = epub,
-                    docHref = document.href,
-                    backgroundHex = bgHex,
-                    foregroundHex = fgHex,
-                    mutedHex = mutedHex,
-                    isDark = isDark,
-                    horizontalInsetDp = horizontalInsetDp,
-                    scrollOrderInDoc = activeScrollOrder,
-                )
-                val baseUrl = companionBaseUrl(entryPath)
-                view.loadDataWithBaseURL(baseUrl, rewritten, "text/html", "utf-8", null)
+                view.loadDataWithBaseURL(companionBaseUrl(epub.opfDir + document.href), prepared.second, "text/html", "utf-8", null)
             }
         },
     )
@@ -275,9 +282,10 @@ internal fun rewriteEpubHtml(
     isDark: Boolean,
     horizontalInsetDp: Int,
     scrollOrderInDoc: Int?,
+    scrollFragment: String? = null,
 ): String {
     val doc = Jsoup.parse(rawHtml)
-    doc.select("script, base, iframe, object, embed").remove()
+    doc.select("script, base, iframe, frame, frameset, object, embed, portal, fencedframe").remove()
     doc.select("meta[http-equiv]").remove()
     doc.select("meta[name=viewport]").remove()
 
@@ -346,7 +354,7 @@ internal fun rewriteEpubHtml(
         figure { margin: 16px 0; text-align: center; }
         figcaption { color: $mutedHex !important; font-size: 0.88em; margin-top: 6px; }
         img, svg, image { max-width: 100% !important; height: auto !important; }
-        img[data-kvekk-href], image[data-kvekk-href] { cursor: pointer; }
+        img[data-kvekk-href], image[data-kvekk-href] { cursor: pointer !important; pointer-events: auto !important; }
         a, a:link, a:visited, a:hover, a:active {
             color: inherit !important;
             text-decoration: none !important;
@@ -359,10 +367,12 @@ internal fun rewriteEpubHtml(
     val body = doc.body()
     if (scrollOrderInDoc != null) {
         body.attr("data-kvekk-scroll", "kvekk-img-$scrollOrderInDoc")
+    } else if (scrollFragment != null) {
+        body.attr("data-kvekk-scroll", scrollFragment)
     } else {
         body.removeAttr("data-kvekk-scroll")
     }
-    body.appendElement("script").appendText(
+    body.appendElement("script").appendChild(DataNode(
         """
         (function() {
             document.addEventListener('click', function(e) {
@@ -390,7 +400,7 @@ internal fun rewriteEpubHtml(
             else window.addEventListener('load', scrollTarget);
         })();
         """.trimIndent(),
-    )
+    ))
     return doc.outerHtml()
 }
 
@@ -411,10 +421,16 @@ internal fun interceptCompanionRequest(
     }
     val normalized = normalizeZipPath(decoded) ?: return emptyWebResponse()
     val entryName = archive.resolveEntryName(normalized) ?: return emptyWebResponse()
+    val mimeType = resolveMimeType(entryName, epub).lowercase(Locale.ROOT)
+    // Only passive reader resources can be fetched from the archive. Documents are
+    // prepared separately; never serve publisher markup into a browsing context.
+    if (request.isForMainFrame || mimeType !in PASSIVE_COMPANION_MIME_TYPES) return emptyWebResponse()
     val stream = archive.openStream(entryName) ?: return emptyWebResponse()
-    val mimeType = resolveMimeType(entryName, epub)
     val encoding = if (mimeType.startsWith("text/") || mimeType.contains("xml") || mimeType.contains("json")) "utf-8" else null
-    return WebResourceResponse(mimeType, encoding, stream)
+    return WebResourceResponse(mimeType, encoding, 200, "OK", mapOf(
+        "Content-Security-Policy" to "default-src 'none'; style-src 'unsafe-inline' https://$COMPANION_HOST; img-src https://$COMPANION_HOST; font-src https://$COMPANION_HOST; sandbox",
+        "X-Content-Type-Options" to "nosniff",
+    ), stream)
 }
 
 private fun normalizeZipPath(path: String): String? {
@@ -454,6 +470,12 @@ private fun resolveMimeType(entryName: String, epub: EpubBook): String {
         else -> "application/octet-stream"
     }
 }
+
+internal val PASSIVE_COMPANION_MIME_TYPES = setOf(
+    "image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml", "image/avif",
+    "text/css", "font/woff", "font/woff2", "font/ttf", "font/otf",
+    "application/font-woff", "application/vnd.ms-fontobject",
+)
 
 private fun emptyWebResponse(): WebResourceResponse =
     WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))

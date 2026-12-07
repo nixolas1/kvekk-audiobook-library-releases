@@ -418,7 +418,7 @@ internal fun miniPlayerShowsFinished(state: PlaybackState, book: Book?): Boolean
         if (timeOptions) PlayerTimesSheet(settings, app.preferences::update) { timeOptions = false }
         if (tool == 2) EqualizerSheet(sound, app.sound, sleep.sleepActive) { tool = -1 }
         if (chapterList && hasChapters) ChapterSheet(chapterRows(state.chapters, lengths), state.currentChapterIndex.takeIf { chapterKnown }, book.tracks.size > 1, { chapterList = false }, onSelect = { connection.seekChapter(it); chapterList = false }, numbering = state.chapterNumbering, onNumberingChange = connection::setChapterNumbering)
-        if (companionOpen) CompanionPlayerViewer(app, book, state.chapters.map { it.title }, chapterTitle(state.chapters, state.currentChapterIndex), onDismiss = { companionOpen = false })
+        if (companionOpen) CompanionPlayerViewer(app, book, state.chapters.map { it.title }, chapterTitle(state.chapters, state.currentChapterIndex), state.currentChapterIndex, onDismiss = { companionOpen = false })
     }
 }
 
