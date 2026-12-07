@@ -1,6 +1,8 @@
 package app.mybooks.playback
 
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -25,16 +27,45 @@ import kotlinx.serialization.json.Json
 
 fun inSleepWindow(hour: Int, startsAt: Int): Boolean = if (startsAt < 6) hour in startsAt until 6 else hour >= startsAt || hour < 6
 
+/**
+ * Determines whether the device is on external power or actively charging.
+ * Sticky ACTION_BATTERY_CHANGED extras are authoritative over [BatteryManager.isCharging], which
+ * returns false on modern Android devices (e.g. Pixel Charging Optimization / 80% limit, Qi2
+ * wireless negotiation, thermal pause, or 100% full) while still connected to a charger.
+ */
+internal fun isChargingFromBattery(
+    plugged: Int,
+    status: Int,
+    managerCharging: Boolean,
+    managerStatus: Int = BatteryManager.BATTERY_STATUS_UNKNOWN,
+): Boolean {
+    if (plugged > 0 || status == BatteryManager.BATTERY_STATUS_CHARGING) return true
+    if (plugged == 0 && status == BatteryManager.BATTERY_STATUS_UNKNOWN) {
+        return managerCharging || managerStatus == BatteryManager.BATTERY_STATUS_CHARGING
+    }
+    return false
+}
+
 /** The charging option gates starting a timer, never cancels an existing timer on unplug. */
 internal fun automaticSleepEligible(settings: ListeningSettings, hour: Int, charging: Boolean): Boolean =
     settings.autoSleep && inSleepWindow(hour, settings.sleepHour) && (!settings.autoSleepOnlyWhileCharging || charging)
 
-/** Once per book/night; explicit Cancel suppresses retries until a new book or night. */
-internal class AutomaticSleepWindow {
+/** Once per book/night; explicit Cancel suppresses retries until a new book, night, or re-enable. */
+internal class AutomaticSleepWindow(
+    private var lastAutoSleep: Boolean = false,
+    private var lastOnlyWhileCharging: Boolean = false,
+) {
     private var consumed: String? = null
     fun available(window: String): Boolean = consumed != window
     fun consume(window: String) { consumed = window }
     fun newBook() { consumed = null }
+    fun observeSettings(settings: ListeningSettings, idle: Boolean) {
+        val rearmed = (!lastAutoSleep && settings.autoSleep) ||
+            (!lastOnlyWhileCharging && settings.autoSleepOnlyWhileCharging)
+        lastAutoSleep = settings.autoSleep
+        lastOnlyWhileCharging = settings.autoSleepOnlyWhileCharging
+        if (rearmed && idle) newBook()
+    }
 }
 
 /** Session-only activation leaves the listener's saved Sleep mode and EQ untouched. */
@@ -115,6 +146,7 @@ internal class SleepPauseReason {
 }
 
 class SleepController(context: Context, private val preferences: Preferences) : SensorEventListener {
+    private val appContext = context.applicationContext
     private val battery = context.getSystemService(BatteryManager::class.java)
     private val sensors = context.getSystemService(SensorManager::class.java)
     private val wakeLock = context.getSystemService(PowerManager::class.java)
@@ -154,7 +186,9 @@ class SleepController(context: Context, private val preferences: Preferences) : 
     /** Pitch factor chosen in the sound settings; multiplied by the sleep pitch while sleep mode is active. */
     var normalPitch = 1f
         private set
-    private val automaticWindow = AutomaticSleepWindow()
+    private val automaticWindow = preferences.state.value.let {
+        AutomaticSleepWindow(it.autoSleep, it.autoSleepOnlyWhileCharging)
+    }
     private val automaticMode = AutomaticSleepMode()
     private var pulseAt = 0L
     private var snoozedAt = 0L
@@ -167,7 +201,7 @@ class SleepController(context: Context, private val preferences: Preferences) : 
     fun attach(player: Player, onTimerStarted: ((Int) -> Unit)? = null) {
         this.player = player; this.onTimerStarted = onTimerStarted; applySpeed()
     }
-    fun detach() { cancel(); player = null; onTimerStarted = null; pauseReason.clear() }
+    fun detach() { cancel(suppressAutomatic = false); player = null; onTimerStarted = null; pauseReason.clear() }
     internal fun consumeTimerPause(playWhenReady: Boolean): Boolean {
         val stopped = pauseReason.consume(playWhenReady)
         if (stopped) sessionTracker.pausedByTimer(bookId, positionMs, System.currentTimeMillis())?.let {
@@ -307,18 +341,39 @@ class SleepController(context: Context, private val preferences: Preferences) : 
     private fun motionSnooze(now: Long) {
         snooze(); snoozedAt = now
     }
+    private fun isChargingNow(): Boolean {
+        val intent = runCatching {
+            appContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        }.getOrNull()
+        val plugged = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+        val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN)
+            ?: BatteryManager.BATTERY_STATUS_UNKNOWN
+        if (intent != null && (plugged > 0 || status != BatteryManager.BATTERY_STATUS_UNKNOWN)) {
+            return isChargingFromBattery(plugged, status, managerCharging = false)
+        }
+        val managerCharging = runCatching { battery?.isCharging == true }.getOrDefault(false)
+        val managerStatus = runCatching {
+            battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_STATUS) ?: BatteryManager.BATTERY_STATUS_UNKNOWN
+        }.getOrDefault(BatteryManager.BATTERY_STATUS_UNKNOWN)
+        return isChargingFromBattery(plugged, status, managerCharging, managerStatus)
+    }
     private fun windowKey(now: LocalDateTime) = (if (now.hour < 6) now.toLocalDate().minusDays(1) else now.toLocalDate()).toString()
     fun tick() {
-        val effectiveMode = automaticMode.effective(preferences.state.value.sleepMode)
-        if (mutable.value.sleepMode != effectiveMode) mutable.value = mutable.value.copy(sleepMode = effectiveMode)
-        if (mutable.value.sleepActive || normalSpeed != preferences.state.value.playbackSpeed) applySpeed()
         val settings = preferences.state.value
+        val effectiveMode = automaticMode.effective(settings.sleepMode)
+        if (mutable.value.sleepMode != effectiveMode) mutable.value = mutable.value.copy(sleepMode = effectiveMode)
+        if (mutable.value.sleepActive || normalSpeed != settings.playbackSpeed) applySpeed()
+        automaticWindow.observeSettings(settings, idle = target == null && expiredAt == 0L)
         if (settings.autoSleep && player?.isPlaying == true && target == null && expiredAt == 0L) {
             val wall = LocalDateTime.now()
-            if (automaticSleepEligible(settings, wall.hour, !settings.autoSleepOnlyWhileCharging || battery.isCharging) && automaticWindow.available(windowKey(wall))) {
-                automaticWindow.consume(windowKey(wall))
-                arm(SleepTarget.Minutes(settings.sleepMinutes.coerceIn(1, 180)), false,
-                    chargingTriggered = settings.autoSleepOnlyWhileCharging)
+            val window = windowKey(wall)
+            if (inSleepWindow(wall.hour, settings.sleepHour) && automaticWindow.available(window)) {
+                val charging = !settings.autoSleepOnlyWhileCharging || isChargingNow()
+                if (automaticSleepEligible(settings, wall.hour, charging)) {
+                    automaticWindow.consume(window)
+                    arm(SleepTarget.Minutes(settings.sleepMinutes.coerceIn(1, 180)), false,
+                        chargingTriggered = settings.autoSleepOnlyWhileCharging)
+                }
             }
         }
         val time = SystemClock.elapsedRealtime()
