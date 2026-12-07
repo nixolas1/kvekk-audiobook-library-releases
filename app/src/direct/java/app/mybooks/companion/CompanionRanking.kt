@@ -24,6 +24,7 @@ object CompanionRanking {
     internal fun titleCompatible(requested: String, offered: String): Boolean {
         fun core(value: String) = normalizedWords(value.substringBefore(':').substringBefore(" - ").substringBefore(". ")
             .replace(Regex("\\([^)]*\\)"), "")
+            .replace(Regex("(?i)\\s+(?:scans?|scanned(?:\\s+edition)?)\\s*$"), "")
             .replace(Regex("(?i)\\b(illustrated|deluxe|annotated|definitive|edition|collector['’]?s)\\b"), ""))
         val title = core(requested)
         val candidate = core(offered)
