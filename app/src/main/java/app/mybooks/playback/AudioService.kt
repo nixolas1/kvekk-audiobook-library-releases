@@ -36,6 +36,8 @@ import app.mybooks.AudiobookApp
 import app.mybooks.MainActivity
 import app.mybooks.sources.NativePlaybackEvent
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class AudioService : MediaLibraryService() {
@@ -71,6 +73,7 @@ class AudioService : MediaLibraryService() {
     private var sessionPlayer: SessionSeekPlayer? = null
     private val chapterNumberingStore by lazy { ChapterNumberingStore(getSharedPreferences("chapter-numbering", MODE_PRIVATE)) }
     private val chapterNumberingProjection = ChapterNumberingProjection()
+    private val playbackWake = Channel<Unit>(Channel.CONFLATED)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val soundProcessor = SoundAudioProcessor()
     private val rewindTracker = ResumeRewindTracker()
@@ -302,6 +305,10 @@ class AudioService : MediaLibraryService() {
                 }
             }
             override fun onEvents(player: Player, events: Player.Events) {
+                if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED,
+                        Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_MEDIA_ITEM_TRANSITION,
+                        Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_PARAMETERS_CHANGED,
+                        Player.EVENT_TIMELINE_CHANGED)) playbackWake.trySend(Unit)
                 sessionPlayer?.refreshMetadata()
                 if (!events.containsAny(Player.EVENT_IS_PLAYING_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED,
                         Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_PLAY_WHEN_READY_CHANGED)) return
@@ -486,7 +493,24 @@ class AudioService : MediaLibraryService() {
             seekPreference.state.collect { session?.setMediaButtonPreferences(SystemMediaControls.buttons(it)) }
         }
         scope.launch { app.sleep.state.collect { refreshChapterTimerMessage() } }
-        scope.launch { while (isActive) { sessionPlayer?.refreshMetadata(); updateSleepContext(); app.sleep.tick(); rememberCastPosition(); if (player.isPlaying) { saveProgress() }; delay(1000) } }
+        scope.launch {
+            app.sleep.state.map { Triple(it.remainingSeconds != null, it.target is SleepTarget.Minutes, it.expired) }.distinctUntilChanged()
+                .collect { playbackWake.trySend(Unit) }
+        }
+        scope.launch {
+            while (isActive) {
+                // No recurring wakeups while paused/idle without a timer or its snooze window.
+                val sleep = app.sleep.state.value
+                if (needsPlaybackClock(player.isPlaying, sleep)) {
+                    withTimeoutOrNull(1000) { playbackWake.receive() }
+                } else playbackWake.receive()
+                sessionPlayer?.refreshMetadata()
+                updateSleepContext()
+                app.sleep.tick()
+                rememberCastPosition()
+                if (player.isPlaying) saveProgress()
+            }
+        }
         app.cast.castContext?.let { cast ->
             castPlayer = CastPlayer(cast, castConverter).also { remote ->
                 remote.setSessionAvailabilityListener(object : SessionAvailabilityListener {
@@ -738,6 +762,7 @@ class AudioService : MediaLibraryService() {
         }
         castPosition = null
         player = target
+        playbackWake.trySend(Unit)
         target.addListener(playerListener)
         app.sleep.attach(ResumeBeforePlayPlayer(target) { prepareResume(target) }, sleepTimerStarted)
         updateSleepContext()
@@ -1043,3 +1068,7 @@ internal class BookOutputEvidence {
     fun clear() { confirmedBook = null }
     fun hasConfirmed(book: String): Boolean = confirmedBook == book
 }
+
+/** Countdown/fade and the brief post-expiry snooze window need a clock even while paused. */
+internal fun needsPlaybackClock(isPlaying: Boolean, sleep: SleepState): Boolean =
+    isPlaying || (sleep.remainingSeconds != null && sleep.target is SleepTarget.Minutes) || sleep.expired
