@@ -514,16 +514,28 @@ class DownloadCoordinatorTest {
         val fake = FakeTorrent(entries)
         val c1 = coordinator(torrent = { fake })
         val id = c1.enqueue("Tor", magnet('b'), TransferKind.TORRENT)
-        c1.await(id, TransferStates.SELECTING_FILES)
-        Thread.sleep(200)
+        val selecting = c1.await(id, TransferStates.SELECTING_FILES)
+        // The UI state is published before saveNow finishes its fsync and atomic rename.
+        // Restart only once the actual durable record contains the selection prompt.
+        val store = JobStore(File(root, "jobs-v${JobStore.SCHEMA}.json"))
+        runBlocking {
+            kotlinx.coroutines.withTimeout(15_000) {
+                while (true) {
+                    val saved = store.load().singleOrNull { it.id == id }
+                    if (saved?.state == TransferStates.SELECTING_FILES && saved.files == selecting.files) break
+                    delay(25)
+                }
+            }
+        }
         val fake2 = FakeTorrent(entries)
         val c2 = coordinator(torrent = { fake2 })
         val restored = c2.jobs.value.single { it.id == id }
         assertEquals(TransferStates.SELECTING_FILES, restored.state)
         assertEquals(2, restored.files.size)
+        assertEquals(selecting.files, restored.files)
         c2.selectFiles(id, setOf(0)); c2.await(id, TransferStates.READY)
         assertEquals(0, fake2.metadataCalls.get())
-        assertEquals(1, fake2.downloads.size)
+        assertEquals(listOf(setOf(0)), fake2.downloads.toList())
     }
 
     @Test fun singleAudioFileTorrentIsSelectedAutomaticallyAndNonAudioIgnored() {
