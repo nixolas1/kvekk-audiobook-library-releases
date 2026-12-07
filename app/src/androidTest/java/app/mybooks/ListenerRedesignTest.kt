@@ -735,7 +735,8 @@ class ListenerRedesignTest {
         compose.waitUntil(10_000) { connection.state.value.playing && connection.position.value >= 1500 }
         assertEquals(1, ListeningHistory.get(app).events.value.count { it.bookId == book.id && it.action == "Automatic rewind" })
         compose.runOnUiThread { connection.pause() }
-        compose.onNodeWithContentDescription("Player settings").performClick()
+        compose.onNodeWithContentDescription("More player options").performClick()
+        compose.onNodeWithText("Player settings").performClick()
         compose.onNodeWithContentDescription("Manual rewind: Back 20 s").performScrollTo().performClick()
         click("Back 30 s")
         assertEquals(30, SeekPreference.get(app).current.backSeconds)
@@ -778,7 +779,8 @@ class ListenerRedesignTest {
         history.append(ListeningEvent(bookId = book.id, action = "Seek", trackIndex = 0, positionMs = 1500,
             chapter = chapter, remainingMs = 2500))
         compose.waitUntil(10_000) { connection.state.value.chapters.size == 1 }
-        compose.onNodeWithContentDescription("Listening history").performClick()
+        compose.onNodeWithContentDescription("More player options").performClick()
+        compose.onNodeWithText("Listening history").performClick()
         waitText("Recorded at 0:01")
         compose.onAllNodesWithContentDescription("Go to −1s").onFirst().assertIsDisplayed()
         compose.onNodeWithText("Newest first").assertDoesNotExist()
@@ -859,7 +861,8 @@ class ListenerRedesignTest {
         assertTrue(seek.before.positionMs in 950..1050)
         assertEquals(2500L, seek.positionMs)
         compose.waitUntil(10_000) { connection.state.value.chapters.size == 2 }
-        compose.onNodeWithContentDescription("Listening history").performClick()
+        compose.onNodeWithContentDescription("More player options").performClick()
+        compose.onNodeWithText("Listening history").performClick()
         waitText("Listening history")
         compose.onNodeWithText("Latest").assertIsDisplayed()
         screenshot("timeline-before-return-black")
@@ -921,7 +924,8 @@ class ListenerRedesignTest {
         compose.onNodeWithContentDescription("Back 20 seconds").assertExists()
         compose.runOnUiThread { connection.pause() }
         compose.waitUntil(10_000) { ListeningHistory.get(app).events.value.any { it.bookId == book.id && it.action == "Paused" } }
-        compose.onNodeWithContentDescription("Listening history").performClick()
+        compose.onNodeWithContentDescription("More player options").performClick()
+        compose.onNodeWithText("Listening history").performClick()
         waitText("Listening history"); screenshot("redesign-history-black")
         compose.onAllNodes(hasText("Rewind", substring = true) or
             hasText("Forward", substring = true) or hasContentDescription("Already here")).onFirst().assertExists()

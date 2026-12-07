@@ -201,7 +201,8 @@ class PlayerSheetsUiTest {
     @Test fun playerSettingsOpensPreferencesAndTimeDisplayWithoutStoppingPlayback() = withPlayer(ThemeMode.DARK) { player ->
         compose.onNodeWithContentDescription("Full book progress").assertIsDisplayed()
         capture("player-cover-dark.png")
-        compose.onNodeWithContentDescription("Player settings").performClick()
+        compose.onNodeWithContentDescription("More player options").performClick()
+        compose.onNodeWithText("Player settings").performClick()
         compose.onNodeWithContentDescription("Start at night").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Shake or turn to snooze").performScrollTo().performClick()
         compose.runOnIdle { assertTrue(app.preferences.state.value.shakeSnooze) }
