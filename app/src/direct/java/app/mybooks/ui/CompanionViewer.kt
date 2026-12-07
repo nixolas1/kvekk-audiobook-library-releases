@@ -68,6 +68,7 @@ internal fun CompanionViewer(
     book: Book,
     audioChapterTitles: List<String>,
     currentChapterTitle: String,
+    currentChapterIndex: Int = audioChapterTitles.indexOf(currentChapterTitle),
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -80,8 +81,8 @@ internal fun CompanionViewer(
     var activeImage by remember(book.id) { mutableStateOf<EpubIllustration?>(null) }
     var overviewOpen by rememberSaveable(book.id) { mutableStateOf(false) }
 
-    LaunchedEffect(book.id, repository) {
-        if (repository.state(book.id) !is CompanionState.Ready) repository.request(book.id, book.title, book.author, audioChapterTitles)
+    LaunchedEffect(book.id, repository, audioChapterTitles) {
+        repository.request(book.id, book.title, book.author, audioChapterTitles)
     }
 
     fun retryOpen() = repository.request(book.id, book.title, book.author, audioChapterTitles)
@@ -116,7 +117,7 @@ internal fun CompanionViewer(
                         model = current.model,
                         book = book,
                         store = store,
-                        currentChapterTitle = currentChapterTitle,
+                        currentChapterIndex = currentChapterIndex,
                         horizontalPadding = horizontalPadding,
                         activeImage = activeImage,
                         onActiveImageChange = { activeImage = it },
@@ -152,7 +153,7 @@ private fun CompanionReadyScreen(
     model: CompanionModel,
     book: Book,
     store: CompanionStore,
-    currentChapterTitle: String,
+    currentChapterIndex: Int,
     horizontalPadding: Dp,
     activeImage: EpubIllustration?,
     onActiveImageChange: (EpubIllustration?) -> Unit,
@@ -164,31 +165,27 @@ private fun CompanionReadyScreen(
     val epub = model.epub
     val docCount = epub.documents.size
     val maxDocIndex = (docCount - 1).coerceAtLeast(0)
-    val myMatch = remember(model, currentChapterTitle) { findAudioChapterMatch(model, currentChapterTitle) }
+    val myMatch = remember(model, currentChapterIndex) { findAudioChapterMatch(model, currentChapterIndex) }
     val myDoc = (myMatch?.docIndex ?: 0).coerceIn(0, maxDocIndex)
-
     var followListening by rememberSaveable(book.id) { mutableStateOf(true) }
     var currentDoc by rememberSaveable(book.id, model.candidate.md5) { mutableIntStateOf(myDoc) }
-    var lastObservedChapter by rememberSaveable(book.id, model.candidate.md5) { mutableStateOf(currentChapterTitle) }
-    var scrollTarget by remember(book.id, model.candidate.md5) { mutableStateOf<CompanionScrollTarget?>(null) }
+    var currentFragment by rememberSaveable(book.id, model.candidate.md5) { mutableStateOf(myMatch?.toc?.fragment) }
     var scrollSequence by remember(book.id, model.candidate.md5) { mutableIntStateOf(0) }
-
-    if (currentDoc > maxDocIndex) currentDoc = maxDocIndex
-
-    LaunchedEffect(currentChapterTitle, followListening, model) {
-        if (currentChapterTitle != lastObservedChapter) {
-            lastObservedChapter = currentChapterTitle
-            if (followListening && docCount > 0) {
-                findAudioChapterMatch(model, currentChapterTitle)?.let { match ->
-                    currentDoc = match.docIndex.coerceIn(0, maxDocIndex)
-                    scrollTarget = null
-                }
-            }
-        }
+    var scrollTarget by remember(book.id, model.candidate.md5) {
+        mutableStateOf<CompanionScrollTarget?>(CompanionScrollTarget(myDoc, fragment = currentFragment, token = 0))
+    }
+    fun navigate(doc: Int, fragment: String?) {
+        currentDoc = doc.coerceIn(0, maxDocIndex)
+        currentFragment = fragment
+        scrollSequence++
+        scrollTarget = CompanionScrollTarget(currentDoc, fragment = fragment, token = scrollSequence)
+    }
+    LaunchedEffect(currentChapterIndex, followListening, model) {
+        if (followListening) myMatch?.let { navigate(it.docIndex, it.toc?.fragment) }
     }
 
-    val epubFile = remember(model.bookId, model.candidate.md5) { store.epubFile(model.bookId) }
-    val archive = remember(epubFile, model.candidate.md5) {
+    val epubFile = remember(model.bookId, model.epubGeneration, model.candidate.md5) { store.epubFile(model) }
+    val archive = remember(epubFile, model.epubGeneration, model.candidate.md5) {
         epubFile?.let { runCatching { CompanionZipArchive(it) }.getOrNull() }
     }
     DisposableEffect(archive) {
@@ -220,8 +217,9 @@ private fun CompanionReadyScreen(
     val activeMatchForDoc = remember(model, myMatch, currentDoc) {
         myMatch?.takeIf { it.docIndex == currentDoc } ?: model.chapters.firstOrNull { it.docIndex == currentDoc }
     }
-    val currentChapterLabel = remember(epub, currentDoc, activeMatchForDoc) {
-        companionDocumentLabel(epub, currentDoc, activeMatchForDoc)
+    val currentChapterLabel = remember(epub, currentDoc, currentFragment, activeMatchForDoc) {
+        epub.toc.firstOrNull { it.href == epub.documents.getOrNull(currentDoc)?.href && it.fragment == currentFragment }
+            ?.label?.takeIf { it.isNotBlank() } ?: companionDocumentLabel(epub, currentDoc, activeMatchForDoc)
     }
     val subtitle = remember(currentChapterLabel, hereCount, nearbyOtherCount) {
         val hereWord = if (hereCount == 1) "1 illustration" else "$hereCount illustrations"
@@ -229,124 +227,118 @@ private fun CompanionReadyScreen(
     }
 
     val chapterTargets = remember(epub) { buildChapterNavTargets(epub) }
-    val prevDoc = remember(chapterTargets, currentDoc) {
-        if (currentDoc <= 0) null
-        else chapterTargets.lastOrNull { it < currentDoc } ?: (currentDoc - 1)
-    }
-    val nextDoc = remember(chapterTargets, currentDoc, maxDocIndex) {
-        if (currentDoc >= maxDocIndex) null
-        else chapterTargets.firstOrNull { it > currentDoc } ?: (currentDoc + 1)
-    }
+    val currentTargetIndex = chapterTargets.indexOfFirst { it.docIndex == currentDoc && it.fragment == currentFragment }
+        .takeIf { it >= 0 } ?: chapterTargets.indexOfFirst { it.docIndex >= currentDoc }.coerceAtLeast(0)
+    val prevDoc = chapterTargets.getOrNull(currentTargetIndex - 1)
+    val nextDoc = chapterTargets.getOrNull(currentTargetIndex + 1)
     val upgradeCandidate = remember(model) { findUpgradeCandidate(model) }
 
-    val selectedImage = activeImage
-    if (selectedImage != null) {
-        CompanionImageView(
-            illustration = selectedImage,
-            epub = epub,
-            archive = archive,
-            imageLoader = imageLoader,
-            horizontalPadding = horizontalPadding,
-            onShowInChapter = {
-                scrollSequence++
-                scrollTarget = CompanionScrollTarget(
-                    docIndex = selectedImage.docIndex.coerceIn(0, maxDocIndex),
-                    orderInDoc = selectedImage.orderInDoc,
-                    token = scrollSequence,
-                )
-                currentDoc = selectedImage.docIndex.coerceIn(0, maxDocIndex)
-                onActiveImageChange(null)
-            },
-            onClose = { onActiveImageChange(null) },
-        )
-        return
-    }
-
-    Column(Modifier.fillMaxSize()) {
-        CompanionHeaderRow(
-            bookTitle = book.title,
-            subtitle = subtitle,
-            horizontalPadding = horizontalPadding,
-            onClose = onClose,
-        )
-
-        if (!epub.illustrated) {
-            CompanionTextEditionNotice(
-                upgradeCandidate = upgradeCandidate,
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            CompanionHeaderRow(
+                bookTitle = book.title,
+                subtitle = subtitle,
                 horizontalPadding = horizontalPadding,
-                onTryCandidate = onTryCandidate,
+                onClose = onClose,
             )
-        }
 
-        if (frontIllustrations.isNotEmpty() || nearby.isNotEmpty() || backIllustrations.isNotEmpty()) {
-            CompanionNearbyStrip(
-                epub = epub,
-                currentDoc = currentDoc,
-                frontIllustrations = frontIllustrations,
-                nearby = nearby,
-                backIllustrations = backIllustrations,
-                imageLoader = imageLoader,
-                horizontalPadding = horizontalPadding,
-                onOpenIllustration = { onActiveImageChange(it) },
-            )
-        }
-
-        CompanionChapterBar(
-            chapterLabel = currentChapterLabel,
-            canPrevious = currentDoc > 0,
-            canNext = currentDoc < maxDocIndex,
-            canJumpToMyChapter = currentDoc != myDoc,
-            followListening = followListening,
-            horizontalPadding = horizontalPadding,
-            onPrevious = {
-                prevDoc?.let {
-                    currentDoc = it
-                    scrollTarget = null
-                }
-            },
-            onNext = {
-                nextDoc?.let {
-                    currentDoc = it
-                    scrollTarget = null
-                }
-            },
-            onJumpToMyChapter = {
-                currentDoc = myDoc
-                scrollTarget = null
-            },
-            onOpenOverview = { onOverviewOpenChange(true) },
-            onToggleFollow = {
-                followListening = !followListening
-                if (followListening && docCount > 0) {
-                    findAudioChapterMatch(model, currentChapterTitle)?.let { match ->
-                        currentDoc = match.docIndex.coerceIn(0, maxDocIndex)
-                        scrollTarget = null
-                    }
-                }
-            },
-        )
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-        Box(Modifier.weight(1f).fillMaxWidth().testTag("companion-page")) {
-            if (archive != null && docCount > 0) {
-                CompanionEpubWebView(
-                    archive = archive,
-                    epub = epub,
-                    docIndex = currentDoc,
-                    horizontalInsetDp = horizontalPadding.value.toInt(),
-                    scrollTarget = scrollTarget,
-                    onOpenIllustration = { href ->
-                        val target = nonDecoration.firstOrNull { it.docIndex == currentDoc && it.href == href }
-                            ?: nonDecoration.firstOrNull { it.href == href }
-                            ?: epub.illustrations.firstOrNull { it.docIndex == currentDoc && it.href == href }
-                            ?: epub.illustrations.firstOrNull { it.href == href }
-                        if (target != null) onActiveImageChange(target)
-                    },
-                    modifier = Modifier.fillMaxSize(),
+            if (!epub.illustrated) {
+                CompanionTextEditionNotice(
+                    upgradeCandidate = upgradeCandidate,
+                    horizontalPadding = horizontalPadding,
+                    onTryCandidate = onTryCandidate,
                 )
             }
+
+            if (frontIllustrations.isNotEmpty() || nearby.isNotEmpty() || backIllustrations.isNotEmpty()) {
+                CompanionNearbyStrip(
+                    epub = epub,
+                    currentDoc = currentDoc,
+                    frontIllustrations = frontIllustrations,
+                    nearby = nearby,
+                    backIllustrations = backIllustrations,
+                    imageLoader = imageLoader,
+                    horizontalPadding = horizontalPadding,
+                    onOpenIllustration = { onActiveImageChange(it) },
+                )
+            }
+
+            CompanionChapterBar(
+                chapterLabel = currentChapterLabel,
+                canPrevious = prevDoc != null,
+                canNext = nextDoc != null,
+                canJumpToMyChapter = currentDoc != myDoc || currentFragment != myMatch?.toc?.fragment,
+                followListening = followListening,
+                horizontalPadding = horizontalPadding,
+                onPrevious = {
+                    prevDoc?.let {
+                        navigate(it.docIndex, it.fragment)
+                    }
+                },
+                onNext = {
+                    nextDoc?.let {
+                        navigate(it.docIndex, it.fragment)
+                    }
+                },
+                onJumpToMyChapter = {
+                    navigate(myDoc, myMatch?.toc?.fragment)
+                },
+                onOpenOverview = { onOverviewOpenChange(true) },
+                onToggleFollow = {
+                    followListening = !followListening
+                    if (followListening && docCount > 0) {
+                        findAudioChapterMatch(model, currentChapterIndex)?.let { match ->
+                            navigate(match.docIndex, match.toc?.fragment)
+                        }
+                    }
+                },
+            )
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+            Box(Modifier.weight(1f).fillMaxWidth().testTag("companion-page")) {
+                if (archive != null && docCount > 0) {
+                    CompanionEpubWebView(
+                        archive = archive,
+                        epub = epub,
+                        docIndex = currentDoc,
+                        horizontalInsetDp = horizontalPadding.value.toInt(),
+                        scrollTarget = scrollTarget,
+                        onOpenIllustration = { href ->
+                            val target = nonDecoration.firstOrNull { it.docIndex == currentDoc && it.href == href }
+                                ?: nonDecoration.firstOrNull { it.href == href }
+                                ?: epub.illustrations.firstOrNull { it.docIndex == currentDoc && it.href == href }
+                                ?: epub.illustrations.firstOrNull { it.href == href }
+                            if (target != null) onActiveImageChange(target)
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
         }
+
+        val selectedImage = activeImage
+        if (selectedImage != null) {
+            CompanionImageView(
+                illustration = selectedImage,
+                epub = epub,
+                archive = archive,
+                imageLoader = imageLoader,
+                horizontalPadding = horizontalPadding,
+                onShowInChapter = {
+                    scrollSequence++
+                    scrollTarget = CompanionScrollTarget(
+                        docIndex = selectedImage.docIndex.coerceIn(0, maxDocIndex),
+                        orderInDoc = selectedImage.orderInDoc,
+                        token = scrollSequence,
+                    )
+                    currentDoc = selectedImage.docIndex.coerceIn(0, maxDocIndex)
+                    onActiveImageChange(null)
+                },
+                onClose = { onActiveImageChange(null) },
+            )
+        }
+
     }
 
     if (overviewOpen) {
@@ -1201,12 +1193,8 @@ private fun nonReadySubtitle(state: CompanionState): String = when (state) {
     is CompanionState.Ready -> ""
 }
 
-internal fun findAudioChapterMatch(model: CompanionModel, currentChapterTitle: String): AudioChapterMatch? {
-    val trimmed = currentChapterTitle.trim()
-    if (trimmed.isEmpty()) return null
-    return model.chapters.firstOrNull { it.audioTitle == currentChapterTitle }
-        ?: model.chapters.firstOrNull { it.audioTitle.trim().equals(trimmed, ignoreCase = true) }
-}
+internal fun findAudioChapterMatch(model: CompanionModel, currentChapterIndex: Int): AudioChapterMatch? =
+    model.chapters.firstOrNull { it.index == currentChapterIndex }
 
 /** Publisher `alt` text is often a file code ("f0010-01", "00009"); prefer a real caption, else the chapter. */
 internal fun illustrationCaption(illustration: EpubIllustration, docLabel: String): String {
@@ -1238,13 +1226,14 @@ internal fun companionDocumentLabel(
     return if (match?.approximate == true) "$base (approx.)" else base
 }
 
-private fun buildChapterNavTargets(epub: EpubBook): List<Int> {
-    val fromToc = epub.toc
-        .distinctBy { it.href }
-        .mapNotNull { entry -> epub.documents.indexOfFirst { it.href == entry.href }.takeIf { it >= 0 } }
-        .distinct()
-        .sorted()
-    return fromToc.ifEmpty { epub.documents.indices.toList() }
+internal data class CompanionChapterTarget(val docIndex: Int, val fragment: String?)
+
+internal fun buildChapterNavTargets(epub: EpubBook): List<CompanionChapterTarget> {
+    val fromToc = epub.toc.mapNotNull { entry ->
+        epub.documents.indexOfFirst { it.href == entry.href }.takeIf { it >= 0 }
+            ?.let { CompanionChapterTarget(it, entry.fragment) }
+    }.distinct()
+    return fromToc.ifEmpty { epub.documents.indices.map { CompanionChapterTarget(it, null) } }
 }
 
 private fun findUpgradeCandidate(model: CompanionModel): CompanionCandidate? {

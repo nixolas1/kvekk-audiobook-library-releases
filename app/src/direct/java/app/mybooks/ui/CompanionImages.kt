@@ -118,7 +118,8 @@ internal class CompanionImageLoader(
                 illustration.width to illustration.height
             } else {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                archive.openStream(entryPath)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return@withContext null
+                val stream = archive.openStream(entryPath) ?: return@withContext null
+                stream.use { BitmapFactory.decodeStream(it, null, bounds) }
                 bounds.outWidth to bounds.outHeight
             }
             if (knownWidth <= 0 || knownHeight <= 0) return@withContext null

@@ -15,6 +15,6 @@ import androidx.compose.ui.unit.dp
     DropdownMenuItem(text = { Text("Companion book") }, leadingIcon = { Icon(Icons.Rounded.AutoStories, null) },
         modifier = Modifier.heightIn(min = 48.dp), onClick = onClick)
 }
-@Composable internal fun CompanionPlayerViewer(app: AudiobookApp, book: Book, chapters: List<String>, chapter: String, onDismiss: () -> Unit) {
-    CompanionViewer(app.companion, book, chapters, chapter, onDismiss)
+@Composable internal fun CompanionPlayerViewer(app: AudiobookApp, book: Book, chapters: List<String>, chapter: String, chapterIndex: Int, onDismiss: () -> Unit) {
+    CompanionViewer(app.companion, book, chapters, chapter, chapterIndex, onDismiss)
 }
