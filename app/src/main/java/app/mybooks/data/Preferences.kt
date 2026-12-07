@@ -63,6 +63,9 @@ class Preferences(context: Context) {
         PlayerTime.entries.firstOrNull { it.name == prefs.getString(key, null) } ?: fallback
     val state = mutable.asStateFlow()
     val destination get() = mutable.value.folder?.let(Uri::parse)
+    // Synchronous delivery preserves quick off→on changes that StateFlow collectors may conflate.
+    private val listeners = mutableListOf<(ListeningSettings) -> Unit>()
+    internal fun observeUpdates(listener: (ListeningSettings) -> Unit) { listeners += listener }
     fun update(requested: ListeningSettings) {
         val value = requested.copy(playbackSpeed = requested.playbackSpeed.takeIf { it.isFinite() }?.coerceIn(.5f, 2f) ?: 1f)
         prefs.edit().putString("folder", value.folder).putString("folderName", value.folderName)
@@ -82,5 +85,6 @@ class Preferences(context: Context) {
             .putBoolean("autoSleepOnlyWhileCharging", value.autoSleepOnlyWhileCharging)
             .putFloat("playbackSpeed", value.playbackSpeed.coerceIn(.5f, 2f)).apply()
         mutable.value = value
+        listeners.toList().forEach { it(value) }
     }
 }

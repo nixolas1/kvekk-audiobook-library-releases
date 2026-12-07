@@ -6,6 +6,16 @@ import org.junit.Test
 import app.mybooks.data.ListeningSettings
 
 class SleepModeTest {
+    @Test fun playbackClockStopsWhenNothingCanAdvance() {
+        assertFalse(needsPlaybackClock(false, SleepState()))
+        assertFalse(needsPlaybackClock(false, SleepState(sleepMode = true)))
+        assertFalse(needsPlaybackClock(false, SleepState(remainingSeconds = 60, target = SleepTarget.ChapterEnd(60_000))))
+        assertTrue(needsPlaybackClock(true, SleepState()))
+        assertTrue(needsPlaybackClock(false, SleepState(remainingSeconds = 60, target = SleepTarget.Minutes(1))))
+        assertTrue(needsPlaybackClock(false, SleepState(expired = true)))
+        assertFalse(needsPlaybackClock(false, SleepState(target = SleepTarget.Minutes(1))))
+    }
+
     @Test fun batteryChargingDetectionHonorsExternalPowerAcrossModernChargingStates() {
         // Unplugged stays false for definitive non-charging statuses even if BatteryManager is stale.
         for (status in listOf(
