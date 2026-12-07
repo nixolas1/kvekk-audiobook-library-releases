@@ -1,5 +1,8 @@
 package app.mybooks
 
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
 import android.os.SystemClock
@@ -37,15 +40,27 @@ class ChargingSleepModeTest {
             SystemClock.sleep(50)
         }
     }
-    private fun charging(enabled: Boolean) {
-        shell("cmd battery unplug")
-        if (enabled) {
-            shell("cmd battery set ac 1")
-            shell("cmd battery set status 2")
-        } else shell("cmd battery set status 3")
+    private fun stickyBattery(context: Context): Pair<Int, Int> {
+        val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            ?: return 0 to BatteryManager.BATTERY_STATUS_UNKNOWN
+        return intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) to
+            intent.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN)
     }
-
-    @Test fun latePlugInActivatesTransientSleepModeAndBookSwitchDoesNotSuppressIt() {
+    private fun setBattery(context: Context, source: String?, expectedPlugged: Int, status: Int, level: Int? = null, controller: SleepController? = null) {
+        shell("cmd battery unplug")
+        if (level != null) shell("cmd battery set level $level")
+        if (source != null) shell("cmd battery set $source 1")
+        shell("cmd battery set status $status")
+        await("Battery sticky broadcast did not reach plugged=$expectedPlugged status=$status") {
+            stickyBattery(context) == (expectedPlugged to status) &&
+                (controller == null || onMain { controller.onExternalPower } ==
+                    (expectedPlugged > 0 || status == BatteryManager.BATTERY_STATUS_CHARGING))
+        }
+    }
+    private fun withSleepHarness(
+        startPlaying: Boolean = true,
+        block: (app: AudiobookApp, player: ExoPlayer, controller: SleepController, battery: BatteryManager) -> Unit,
+    ) {
         val app = instrumentation.targetContext.applicationContext as AudiobookApp
         assumeTrue("Never simulate battery state on the real app", app.packageName in setOf("app.mybooks.redesignqa", "app.mybooks.coverqa"))
         assumeTrue("Battery simulation requires a disposable emulator", Build.HARDWARE in setOf("ranchu", "goldfish"))
@@ -64,65 +79,30 @@ class ChargingSleepModeTest {
                 sleepHour = 22, sleepMinutes = 30, sleepMode = false, shakeSnooze = false,
                 playbackSpeed = 1.2f, sleepSpeed = .8f))
             instrumentation.context.assets.open("playback-check.wav").use { input -> audio.outputStream().use(input::copyTo) }
-            charging(false)
+            setBattery(app, controller = controller, source = null, expectedPlugged = 0, status = BatteryManager.BATTERY_STATUS_DISCHARGING)
             val battery = app.getSystemService(BatteryManager::class.java)
-            await("Battery simulator did not unplug") { !battery.isCharging }
             onMain {
                 player = ExoPlayer.Builder(app).build().apply {
                     repeatMode = Player.REPEAT_MODE_ONE
                     setMediaItem(MediaItem.fromUri(audio.toURI().toString()))
                     prepare()
-                    play()
+                    if (startPlaying) play()
                 }
                 controller = SleepController(app, app.preferences).also {
                     it.attach(player!!)
                     it.updateContext("charging-sleep-first", 0, emptyList())
                 }
             }
-            await("Real Media3 fixture did not play and advance") {
-                onMain { player!!.isPlaying && player!!.currentPosition >= 250 }
+            if (startPlaying) {
+                await("Real Media3 fixture did not play and advance") {
+                    onMain { player!!.isPlaying && player!!.currentPosition >= 250 }
+                }
+            } else {
+                await("Real Media3 fixture did not prepare while paused") {
+                    onMain { player!!.playbackState == Player.STATE_READY && !player!!.isPlaying }
+                }
             }
-            onMain { controller!!.tick() }
-            assertNull(controller!!.state.value.remainingSeconds)
-            assertFalse(controller!!.state.value.sleepActive)
-
-            charging(true)
-            await("Plugging in did not activate automatic Sleep mode") {
-                onMain { controller!!.tick(); controller!!.state.value.sleepActive }
-            }
-            assertFalse("Automatic session must preserve saved mode", app.preferences.state.value.sleepMode)
-            onMain {
-                assertEquals(.8f, player!!.playbackParameters.speed, .001f)
-                controller!!.cancel()
-                assertFalse(controller!!.state.value.sleepActive)
-                assertEquals(1.2f, player!!.playbackParameters.speed, .001f)
-            }
-
-            // Charging cannot replace a manual timer or enable its mode behind the listener's back.
-            charging(false)
-            await("Battery simulator did not unplug again") { !battery.isCharging }
-            onMain {
-                controller!!.updateContext("charging-sleep-manual", 0, emptyList())
-                controller!!.start(12)
-            }
-            charging(true)
-            await("Battery simulator did not charge again") { battery.isCharging }
-            onMain {
-                controller!!.tick()
-                assertFalse(controller!!.state.value.sleepActive)
-                assertTrue(controller!!.state.value.remainingSeconds!! in 700L..720L)
-                // Real book-switch cleanup cancels the old timer without consuming the new window.
-                controller!!.updateContext("charging-sleep-second", 0, emptyList())
-                assertNull(controller!!.state.value.remainingSeconds)
-                controller!!.tick()
-                assertTrue(controller!!.state.value.sleepActive)
-                assertEquals(.8f, player!!.playbackParameters.speed, .001f)
-                controller!!.cancel()
-                assertFalse(controller!!.state.value.sleepActive)
-                assertEquals(1.2f, player!!.playbackParameters.speed, .001f)
-            }
-            assertFalse(app.preferences.state.value.sleepMode)
-            assertEquals(originalSettings.sleepPitch, app.preferences.state.value.sleepPitch, 0f)
+            block(app, player!!, controller!!, battery)
         } finally {
             try {
                 onMain { controller?.detach(); player?.release() }
@@ -134,5 +114,134 @@ class ChargingSleepModeTest {
                 }
             }
         }
+    }
+
+    @Test fun latePlugInActivatesTransientSleepModeAndBookSwitchDoesNotSuppressIt() = withSleepHarness { app, player, controller, _ ->
+        val originalSleepPitch = app.preferences.state.value.sleepPitch
+        // Ordering 1: play while unplugged -> connect charger after sleepHour -> activates Sleep mode + timer.
+        onMain { controller.tick() }
+        assertNull(controller.state.value.remainingSeconds)
+        assertFalse(controller.state.value.sleepActive)
+
+        setBattery(app, controller = controller, source = "ac", expectedPlugged = BatteryManager.BATTERY_PLUGGED_AC, status = BatteryManager.BATTERY_STATUS_CHARGING)
+        await("Plugging in while playing did not activate automatic Sleep mode") {
+            onMain { controller.state.value.sleepActive }
+        }
+        assertNotNull(controller.state.value.remainingSeconds)
+        assertFalse("Automatic session must preserve saved mode", app.preferences.state.value.sleepMode)
+        onMain {
+            assertEquals(.8f, player.playbackParameters.speed, .001f)
+            controller.cancel()
+            assertFalse(controller.state.value.sleepActive)
+            assertEquals(1.2f, player.playbackParameters.speed, .001f)
+        }
+
+        // Charging cannot replace a manual timer or enable its mode behind the listener's back.
+        setBattery(app, controller = controller, source = null, expectedPlugged = 0, status = BatteryManager.BATTERY_STATUS_DISCHARGING)
+        onMain {
+            controller.updateContext("charging-sleep-manual", 0, emptyList())
+            controller.start(12)
+        }
+        setBattery(app, controller = controller, source = "ac", expectedPlugged = BatteryManager.BATTERY_PLUGGED_AC, status = BatteryManager.BATTERY_STATUS_CHARGING)
+        onMain {
+            controller.tick()
+            assertFalse(controller.state.value.sleepActive)
+            assertTrue(controller.state.value.remainingSeconds!! in 700L..720L)
+            // Real book-switch cleanup cancels the old timer without consuming the new window.
+            controller.updateContext("charging-sleep-second", 0, emptyList())
+            assertNull(controller.state.value.remainingSeconds)
+            controller.tick()
+            assertTrue(controller.state.value.sleepActive)
+            assertEquals(.8f, player.playbackParameters.speed, .001f)
+            controller.cancel()
+            assertFalse(controller.state.value.sleepActive)
+            assertEquals(1.2f, player.playbackParameters.speed, .001f)
+        }
+        assertFalse(app.preferences.state.value.sleepMode)
+        assertEquals(originalSleepPitch, app.preferences.state.value.sleepPitch, 0f)
+    }
+
+    @Test fun plugInBeforePlayActivatesTransientSleepModeOncePlaybackStarts() = withSleepHarness(startPlaying = false) { app, player, controller, _ ->
+        // Ordering 2: connect charger first while paused -> then start playback after sleepHour.
+        setBattery(app, controller = controller, source = "ac", expectedPlugged = BatteryManager.BATTERY_PLUGGED_AC, status = BatteryManager.BATTERY_STATUS_CHARGING)
+        onMain { controller.tick() }
+        assertNull("Paused playback must not start the sleep timer early", controller.state.value.remainingSeconds)
+        assertFalse(controller.state.value.sleepActive)
+
+        onMain { player.play() }
+        await("Real Media3 fixture did not start playing after plug-in") {
+            onMain { player.isPlaying && player.currentPosition >= 250 }
+        }
+        await("Starting playback while already plugged in did not activate automatic Sleep mode") {
+            onMain { controller.tick(); controller.state.value.sleepActive }
+        }
+        assertNotNull(controller.state.value.remainingSeconds)
+        assertFalse("Automatic session must preserve saved mode", app.preferences.state.value.sleepMode)
+        onMain {
+            assertEquals(.8f, player.playbackParameters.speed, .001f)
+            controller.cancel()
+            assertFalse(controller.state.value.sleepActive)
+            assertEquals(1.2f, player.playbackParameters.speed, .001f)
+        }
+    }
+
+    @Test fun wirelessNotChargingAndAcFullStillActivateAutomaticSleepMode() = withSleepHarness { app, player, controller, battery ->
+        // Pixel 10 Charging Optimization (Limit to 80% / Adaptive Charging) on Qi2/wireless charger:
+        // Level 80 (< AOSP battery_charging_enforce_level=90) + EXTRA_PLUGGED == BATTERY_PLUGGED_WIRELESS
+        // + EXTRA_STATUS == BATTERY_STATUS_NOT_CHARGING causes BatteryManager.isCharging == false.
+        setBattery(
+            app,
+            controller = controller,
+            source = "wireless",
+            expectedPlugged = BatteryManager.BATTERY_PLUGGED_WIRELESS,
+            status = BatteryManager.BATTERY_STATUS_NOT_CHARGING,
+            level = 80,
+        )
+        assertEquals(BatteryManager.BATTERY_PLUGGED_WIRELESS, stickyBattery(app).first)
+        await("Expected BatteryManager.isCharging == false under NOT_CHARGING at 80%") { !battery.isCharging }
+        assertFalse("Reproduces Pixel 10 bug: BatteryManager.isCharging is false", battery.isCharging)
+
+        await("Wireless plugged + NOT_CHARGING must activate Sleep mode from its battery event") {
+            onMain { controller.state.value.sleepActive }
+        }
+        assertNotNull(controller.state.value.remainingSeconds)
+        onMain {
+            assertEquals(.8f, player.playbackParameters.speed, .001f)
+            controller.cancel()
+            assertFalse(controller.state.value.sleepActive)
+            controller.updateContext("charging-sleep-ac-full", 0, emptyList())
+        }
+
+        // AC plugged while battery is 100% FULL must also activate automatic Sleep mode.
+        setBattery(
+            app,
+            controller = controller,
+            source = "ac",
+            expectedPlugged = BatteryManager.BATTERY_PLUGGED_AC,
+            status = BatteryManager.BATTERY_STATUS_FULL,
+            level = 100,
+        )
+        await("AC plugged + FULL must activate Sleep mode from its battery event") {
+            onMain { controller.state.value.sleepActive }
+        }
+        assertNotNull(controller.state.value.remainingSeconds)
+        onMain { assertEquals(.8f, player.playbackParameters.speed, .001f) }
+        assertFalse(app.preferences.state.value.sleepMode)
+    }
+
+    @Test fun detachDuringSleepWindowDoesNotSuppressAutomaticSleepAfterReattach() = withSleepHarness { app, player, controller, _ ->
+        // Detaching while unplugged during the sleep window (e.g. AudioService.onDestroy) must not consume the window.
+        onMain {
+            controller.tick()
+            assertFalse(controller.state.value.sleepActive)
+            controller.detach()
+            controller.attach(player)
+        }
+        setBattery(app, controller = controller, source = "ac", expectedPlugged = BatteryManager.BATTERY_PLUGGED_AC, status = BatteryManager.BATTERY_STATUS_CHARGING)
+        await("Reattaching and plugging in must activate Sleep mode from its battery event") {
+            onMain { controller.state.value.sleepActive }
+        }
+        assertNotNull(controller.state.value.remainingSeconds)
+        onMain { assertEquals(.8f, player.playbackParameters.speed, .001f) }
     }
 }

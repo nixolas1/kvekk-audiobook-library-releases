@@ -2,6 +2,7 @@ package app.mybooks.data
 
 import android.content.Context
 import android.net.Uri
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -63,7 +64,12 @@ class Preferences(context: Context) {
         PlayerTime.entries.firstOrNull { it.name == prefs.getString(key, null) } ?: fallback
     val state = mutable.asStateFlow()
     val destination get() = mutable.value.folder?.let(Uri::parse)
-    fun update(requested: ListeningSettings) {
+    // Synchronous delivery preserves quick off→on changes that StateFlow collectors may conflate.
+    private val listeners = mutableListOf<WeakReference<(ListeningSettings) -> Unit>>()
+    @Synchronized internal fun observeUpdates(listener: (ListeningSettings) -> Unit) {
+        listeners += WeakReference(listener)
+    }
+    @Synchronized fun update(requested: ListeningSettings) {
         val value = requested.copy(playbackSpeed = requested.playbackSpeed.takeIf { it.isFinite() }?.coerceIn(.5f, 2f) ?: 1f)
         prefs.edit().putString("folder", value.folder).putString("folderName", value.folderName)
             .putBoolean("autoSleep", value.autoSleep).putInt("sleepHour", value.sleepHour)
@@ -82,5 +88,7 @@ class Preferences(context: Context) {
             .putBoolean("autoSleepOnlyWhileCharging", value.autoSleepOnlyWhileCharging)
             .putFloat("playbackSpeed", value.playbackSpeed.coerceIn(.5f, 2f)).apply()
         mutable.value = value
+        listeners.removeAll { it.get() == null }
+        listeners.mapNotNull { it.get() }.forEach { it(value) }
     }
 }
