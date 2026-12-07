@@ -207,14 +207,20 @@ class SleepController(context: Context, private val preferences: Preferences) : 
             tick()
         }
     }
-    init {
-        preferences.observeUpdates { settings ->
+    // Keep the callback alive while this controller exists; Preferences only holds a weak reference.
+    private val settingsObserver: (ListeningSettings) -> Unit = { settings ->
+        // Always enqueue, including main-thread updates, to retain the serialized update order.
+        // Backup restore calls Preferences.update on IO. Player access must stay on main.
+        handler.post {
             automaticWindow.observeSettings(settings, idle = target == null && expiredAt == 0L)
-            // Also works with no service attached; never relies on periodic playback ticks.
-            tick()
-            applySpeed()
+            if (settings == preferences.state.value) {
+                tick()
+                applySpeed()
+            }
         }
     }
+    init { preferences.observeUpdates(settingsObserver) }
+    internal val onExternalPower: Boolean get() = charging
     fun attach(player: Player, onTimerStarted: ((Int) -> Unit)? = null) {
         this.player = player; this.onTimerStarted = onTimerStarted; applySpeed()
         if (!observingPower) {
