@@ -12,6 +12,8 @@ import android.webkit.WebViewClient
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.produceState
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jsoup.nodes.DataNode
@@ -110,10 +112,16 @@ internal fun CompanionEpubWebView(
         value = null
         val selected = document ?: return@produceState
         value = withContext(Dispatchers.IO) {
+            currentCoroutineContext().ensureActive()
+            // Disposal may close the ZIP while its stream is being read. That is a
+            // normal abandoned page, not an error to deliver to the next page.
             val raw = runCatching { archive.readUtf8(epub.opfDir + selected.href) }.getOrNull() ?: return@withContext null
-            pageKey to rewriteEpubHtml(raw, epub, selected.href, bgHex, fgHex, mutedHex,
+            currentCoroutineContext().ensureActive()
+            val rewritten = rewriteEpubHtml(raw, epub, selected.href, bgHex, fgHex, mutedHex,
                 isDark, horizontalInsetDp, activeScrollOrder,
                 scrollTarget?.takeIf { it.docIndex == docIndex }?.fragment)
+            currentCoroutineContext().ensureActive()
+            pageKey to rewritten
         }
     }
 

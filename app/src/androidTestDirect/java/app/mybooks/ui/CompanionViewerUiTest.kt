@@ -513,6 +513,86 @@ class CompanionViewerUiTest {
         }
     }
 
+    @Test
+    fun sameDocumentFragmentsAndLinkedImagePreserveReaderPosition() {
+        assumeTrue(android.os.Build.VERSION.SDK_INT >= 29)
+        val store = CompanionStore(File(app.filesDir, "companion"))
+        val book = Book(id = "fragment-reader-fixture", title = "Reader fixture", author = "Fixture Author")
+        val image = EpubIllustration("plate.png", "A linked plate", 0, 0, 200, 200, IllustrationKind.ILLUSTRATION)
+        val epub = EpubBook(book.title, book.author, null,
+            listOf(EpubDocument("chapter.xhtml", "Reader fixture", 1000, false, false, listOf(image.href))),
+            listOf(image), listOf(TocEntry("First", "chapter.xhtml", 0, "first"),
+                TocEntry("Second", "chapter.xhtml", 0, "second")), true,
+            mapOf("chapter.xhtml" to "application/xhtml+xml", "plate.png" to "image/png"))
+        val file = File(store.directory(book.id), "book.epub")
+        ZipOutputStream(file.outputStream()).use { zip ->
+            fun entry(name: String, bytes: ByteArray) {
+                zip.putNextEntry(ZipEntry(name)); zip.write(bytes); zip.closeEntry()
+            }
+            entry("chapter.xhtml", ("<html><body><h1 id='first'>First</h1>" +
+                "<p>Reader fixture text</p>".repeat(100) +
+                "<h1 id='second'>Second</h1><a href='chapter.xhtml#first'><img src='plate.png' alt='A linked plate'></a>" +
+                "<p>More reader fixture text</p>".repeat(100) + "</body></html>").toByteArray())
+            val bitmap = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
+            val bytes = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+            bitmap.recycle()
+            entry("plate.png", bytes)
+        }
+        val candidate = CompanionCandidate(book.title, book.author, null, "en", "epub", file.length(), "", "fixture", false, 1)
+        val chapters = listOf("First", "Second")
+        store.save(CompanionModel(book.id, candidate, epub, ChapterMatcher.match(chapters, epub), emptyList()))
+        val repository = CompanionRepository(LibGenClient(CompanionFetcher { _, _ -> error("Cached fixture must not search") }, emptyList()),
+            CompanionDownloader(OkHttpClient()), store)
+        var chapterIndex by mutableStateOf(0)
+        compose.setContent {
+            DesignComponent(ThemeMode.LIGHT) {
+                CompanionViewer(repository, book, chapters, chapters[chapterIndex], chapterIndex, onDismiss = {})
+            }
+        }
+        waitForWebPageLoaded()
+        fun findWebView(view: android.view.View): android.webkit.WebView? {
+            if (view is android.webkit.WebView) return view
+            if (view is android.view.ViewGroup) for (index in 0 until view.childCount) {
+                findWebView(view.getChildAt(index))?.let { return it }
+            }
+            return null
+        }
+        lateinit var reader: android.webkit.WebView
+        compose.runOnUiThread {
+            reader = android.view.inspector.WindowInspector.getGlobalWindowViews().firstNotNullOf { findWebView(it) }
+        }
+        fun script(expression: String): String {
+            val result = java.util.concurrent.ArrayBlockingQueue<String>(1)
+            compose.runOnUiThread { reader.evaluateJavascript(expression) { result.offer(it) } }
+            return requireNotNull(result.poll(5, TimeUnit.SECONDS)) { "WebView expression did not complete" }
+        }
+        assertTrue(script("window.scrollY").toDouble() < 100)
+        compose.runOnUiThread { chapterIndex = 1 }
+        compose.waitUntil(10_000) { script("document.body.getAttribute('data-kvekk-scroll')") == "\"second\"" }
+        waitForWebPageLoaded()
+        compose.waitUntil(5_000) { script("window.scrollY").toDouble() > 500 }
+        val before = script("window.scrollY").toDouble()
+        // Generate a real touch at the rendered linked illustration's DOM bounds.
+        val point = org.json.JSONArray(script("(function(){var r=document.querySelector('img').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()"))
+        compose.runOnUiThread {
+            val scale = reader.resources.displayMetrics.density
+            val now = android.os.SystemClock.uptimeMillis()
+            for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                val event = android.view.MotionEvent.obtain(now, now + if (action == android.view.MotionEvent.ACTION_UP) 50 else 0,
+                    action, point.getDouble(0).toFloat() * scale, point.getDouble(1).toFloat() * scale, 0)
+                reader.dispatchTouchEvent(event)
+                event.recycle()
+            }
+        }
+        DesignCapture.awaitDisplayed(compose, hasTestTag("companion-image"))
+        compose.onNodeWithText("Close").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("companion-image").fetchSemanticsNodes().isEmpty() }
+        assertTrue("Closing image preserves scroll", kotlin.math.abs(script("window.scrollY").toDouble() - before) <= 2)
+        compose.runOnUiThread {
+            assertTrue("Reader remains mounted", reader.isAttachedToWindow)
+        }
+    }
+
     private fun waitForWebPageLoaded() {
         compose.waitUntil(10_000) {
             compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Page loaded"))
