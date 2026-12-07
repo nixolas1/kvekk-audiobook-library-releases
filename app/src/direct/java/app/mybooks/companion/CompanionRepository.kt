@@ -35,33 +35,50 @@ class CompanionRepository(
 
     /** Runs [open] (or [fetch] for a [candidate]) outside the caller's lifecycle, so a download survives closing the viewer. [clear] cancels it. */
     fun request(bookId: String, bookTitle: String, bookAuthor: String, audioChapterTitles: List<String>, candidate: CompanionCandidate? = null) {
+        val generation = generations[bookId] ?: 0L
         background.launch {
+            if ((generations[bookId] ?: 0L) != generation) return@launch
             try {
-                if (candidate == null) open(bookId, bookTitle, bookAuthor, audioChapterTitles)
-                else fetch(bookId, bookTitle, bookAuthor, audioChapterTitles, candidate)
+                if (candidate == null) open(bookId, bookTitle, bookAuthor, audioChapterTitles, generation)
+                else fetch(bookId, bookTitle, bookAuthor, audioChapterTitles, candidate, generation)
             } catch (e: CancellationException) { throw e } catch (_: Exception) { }
         }
     }
 
-    suspend fun open(bookId: String, bookTitle: String, bookAuthor: String, audioChapterTitles: List<String>): CompanionModel =
+    suspend fun open(bookId: String, bookTitle: String, bookAuthor: String, audioChapterTitles: List<String>, submittedGeneration: Long = generations[bookId] ?: 0L): CompanionModel =
         locks.getOrPut(bookId) { Mutex() }.withLock {
+            if ((generations[bookId] ?: 0L) != submittedGeneration) throw CancellationException("Companion was cleared")
             withContext(Dispatchers.IO) {
                 val job = currentCoroutineContext().job
-                active[bookId] = job
-                val generation = generations[bookId] ?: 0L
+                synchronized(generations) {
+                    if ((generations[bookId] ?: 0L) != submittedGeneration) throw CancellationException("Companion was cleared")
+                    active[bookId] = job
+                }
+                val generation = submittedGeneration
                 try {
                     val cached = store.model(bookId)
                     if (cached != null && store.epubFile(bookId) != null) {
-                        publish(bookId, CompanionState.Ready(cached))
-                        return@withContext cached
+                        val refreshed = cached.copy(chapters = ChapterMatcher.match(audioChapterTitles, cached.epub))
+                        synchronized(generations) {
+                            if ((generations[bookId] ?: 0L) != submittedGeneration) throw CancellationException("Companion was cleared")
+                            store.save(refreshed)
+                            publish(bookId, CompanionState.Ready(refreshed))
+                        }
+                        return@withContext refreshed
                     }
                     publish(bookId, CompanionState.Searching)
-                    val illustrated = client.search("$bookTitle illustrated")
-                    val plain = client.search(bookTitle)
+                    var readablePasses = 0
+                    suspend fun search(query: String): List<LibGenResult> = try {
+                        client.search(query).also { readablePasses++ }
+                    } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
+                    val illustrated = search("$bookTitle illustrated")
+                    val plain = search(bookTitle)
+                    if (readablePasses == 0) throw CompanionUnreachable()
+
                     val ranked = CompanionRanking.rank(bookTitle, bookAuthor, illustrated, plain).take(candidateLimit.coerceAtLeast(0))
                     val rejected = (illustrated + plain).filter {
                         !it.extension.equals("epub", true) && CompanionRanking.authorCompatible(bookAuthor, it.author) &&
-                            normalizedWords(it.title).contains(normalizedWords(bookTitle))
+                            CompanionRanking.titleCompatible(bookTitle, it.title)
                     }.map { CompanionRanking.candidate(bookTitle, it, false) }.distinctBy { it.md5 }
                         .sortedByDescending { it.score }.take(candidateLimit.coerceAtLeast(0))
                     store.saveCandidates(bookId, ranked + rejected)
@@ -88,13 +105,17 @@ class CompanionRepository(
         }
 
     @Suppress("UNUSED_PARAMETER")
-    suspend fun fetch(bookId: String, bookTitle: String, bookAuthor: String, audioChapterTitles: List<String>, candidate: CompanionCandidate): CompanionModel =
+    suspend fun fetch(bookId: String, bookTitle: String, bookAuthor: String, audioChapterTitles: List<String>, candidate: CompanionCandidate, submittedGeneration: Long = generations[bookId] ?: 0L): CompanionModel =
         locks.getOrPut(bookId) { Mutex() }.withLock {
+            if ((generations[bookId] ?: 0L) != submittedGeneration) throw CancellationException("Companion was cleared")
             withContext(Dispatchers.IO) {
                 val job = currentCoroutineContext().job
-                active[bookId] = job
+                synchronized(generations) {
+                    if ((generations[bookId] ?: 0L) != submittedGeneration) throw CancellationException("Companion was cleared")
+                    active[bookId] = job
+                }
                 try {
-                    fetchInternal(bookId, audioChapterTitles, candidate, store.candidates(bookId).filterNot { it.md5 == candidate.md5 }, generations[bookId] ?: 0L)
+                    fetchInternal(bookId, audioChapterTitles, candidate, store.candidates(bookId).filterNot { it.md5 == candidate.md5 }, submittedGeneration)
                 } catch (e: CancellationException) { throw e }
                 catch (e: CompanionUnreachable) { publish(bookId, CompanionState.Unreachable); throw e }
                 catch (e: Exception) { publish(bookId, CompanionState.Error(e.message ?: "Cannot open companion book", true)); throw e }
@@ -120,13 +141,12 @@ class CompanionRepository(
             }
             val epub = EpubAnalyzer.analyze(pending)
             val model = CompanionModel(bookId, candidate, epub, ChapterMatcher.match(audio, epub), alternatives)
-            synchronized(generations) {
+            return synchronized(generations) {
                 if ((generations[bookId] ?: 0L) != generation) throw CancellationException("Companion was cleared")
-                check(pending.renameTo(File(directory, "book.epub"))) { "Cannot save companion EPUB" }
-                store.save(bookId, model)
-                publish(bookId, CompanionState.Ready(model))
+                val published = store.publish(pending, model)
+                publish(bookId, CompanionState.Ready(published))
+                published
             }
-            return model
         } finally { pending.delete() }
     }
 

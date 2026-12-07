@@ -8,22 +8,23 @@ class EpubAnalyzerTest {
         val book = EpubAnalyzer.analyze(tempEpub())
         assertEquals("Test Edition", book.title)
         assertEquals("Test Author", book.author)
-        assertEquals(listOf("text/front.xhtml", "text/one.xhtml", "text/two.xhtml", "text/back.xhtml"), book.documents.map { it.href })
+        assertEquals(listOf("OEBPS/text/front.xhtml", "OEBPS/text/one.xhtml", "OEBPS/text/two.xhtml", "OEBPS/text/back.xhtml"), book.documents.map { it.href })
         assertTrue(book.documents.first().frontMatter)
         assertTrue(book.documents.last().backMatter)
         assertFalse(book.documents[1].frontMatter)
         assertFalse(book.documents[2].backMatter)
-        assertEquals("images/cover.png", book.coverHref)
+        assertEquals("OEBPS/images/cover.png", book.coverHref)
         assertEquals(1, book.illustrations.count { it.kind == IllustrationKind.COVER })
         assertEquals(1, book.illustrations.count { it.kind == IllustrationKind.DECORATION })
         assertEquals(4, book.illustrations.count { it.kind == IllustrationKind.ILLUSTRATION })
         assertTrue(book.illustrated)
         assertEquals(4, book.toc.size)
-        assertEquals("text/one.xhtml", book.toc[1].href)
-        assertEquals("images/X.png", book.resolve("text/one.xhtml", "../images/x.png#fragment"))
-        assertEquals("images/X.png", book.resolve("text/one.xhtml", "../images/%58.png"))
-        assertNull(book.resolve("text/one.xhtml", "https://remote.example/image.png"))
-        assertNull(book.resolve("text/one.xhtml", "../../outside.png"))
+        assertEquals("chapter", book.toc[1].fragment)
+        assertEquals("OEBPS/text/one.xhtml", book.toc[1].href)
+        assertEquals("OEBPS/images/X.png", book.resolve("OEBPS/text/one.xhtml", "../images/x.png#fragment"))
+        assertEquals("OEBPS/images/X.png", book.resolve("OEBPS/text/one.xhtml", "../images/%58.png"))
+        assertNull(book.resolve("OEBPS/text/one.xhtml", "https://remote.example/image.png"))
+        assertNull(book.resolve("OEBPS/text/one.xhtml", "../../../outside.png"))
         assertEquals("A warrior", book.illustrations[1].caption)
         assertEquals("A warrior", book.illustrations[1].alt)
         assertEquals(400, book.illustrations[1].width)
@@ -34,7 +35,7 @@ class EpubAnalyzerTest {
         val book = EpubAnalyzer.analyze(tempEpub(epubBytes(ncx = true)))
         assertEquals(listOf("Chapter I", "Chapter II"), book.toc.map { it.label })
         assertEquals(listOf(0, 1), book.toc.map { it.level })
-        assertEquals("text/one.xhtml", book.toc.first().href)
+        assertEquals("OEBPS/text/one.xhtml", book.toc.first().href)
     }
 
     @Test fun textOnlyIsNotIllustrated() {
@@ -44,6 +45,47 @@ class EpubAnalyzerTest {
     @Test fun rejectsNonZip() {
         try { EpubAnalyzer.analyze(tempEpub("<html>not a zip</html>".toByteArray())); fail() }
         catch (e: IllegalArgumentException) { assertTrue(e.message!!.startsWith("Not a readable EPUB:")) }
+    }
+
+    private fun rewriteZip(transform: (String, ByteArray) -> Pair<String, ByteArray>?): java.io.File {
+        val output = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(output).use { target ->
+            java.util.zip.ZipInputStream(epubBytes().inputStream()).use { source ->
+                while (true) {
+                    val entry = source.nextEntry ?: break
+                    val changed = transform(entry.name, source.readBytes()) ?: continue
+                    target.putNextEntry(java.util.zip.ZipEntry(changed.first)); target.write(changed.second); target.closeEntry()
+                }
+            }
+        }
+        return tempEpub(output.toByteArray())
+    }
+
+    @Test fun manifestCanResolveOutsidePackageDirectoryWithinArchive() {
+        val file = rewriteZip { name, bytes ->
+            when (name) {
+                "OEBPS/content.opf" -> name to bytes.toString(Charsets.UTF_8).replace("text/one.xhtml", "../Text/one.xhtml").toByteArray()
+                "OEBPS/text/one.xhtml" -> "Text/one.xhtml" to bytes
+                else -> name to bytes
+            }
+        }
+        assertEquals("Text/one.xhtml", EpubAnalyzer.analyze(file).documents[1].href)
+        assertNull(epubPath("OEBPS/content.opf", "../../escape.xhtml"))
+    }
+
+    @Test fun rejectsMissingOversizedEmptyAndUnsupportedSpine() {
+        for (mode in listOf("missing", "oversized", "empty", "unsupported")) {
+            val file = rewriteZip { name, bytes ->
+                when {
+                    name == "OEBPS/text/one.xhtml" && mode == "missing" -> null
+                    name == "OEBPS/text/one.xhtml" && mode == "oversized" -> name to ByteArray(5 * 1024 * 1024 + 1)
+                    name == "OEBPS/text/one.xhtml" && mode == "empty" -> name to "<html><body/></html>".toByteArray()
+                    name == "OEBPS/content.opf" && mode == "unsupported" -> name to bytes.toString(Charsets.UTF_8).replace("application/xhtml+xml", "text/plain").toByteArray()
+                    else -> name to bytes
+                }
+            }
+            try { EpubAnalyzer.analyze(file); fail(mode) } catch (_: IllegalArgumentException) { }
+        }
     }
 
     @Test fun dimensionsUseImageHeaders() {

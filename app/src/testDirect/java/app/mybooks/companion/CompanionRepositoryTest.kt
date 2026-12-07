@@ -41,7 +41,7 @@ class CompanionRepositoryTest {
                 if (url.encodedPath == "/ads.php") "<a href='get.php?md5=${url.queryParameter("md5")}&amp;key=test'>GET</a>"
                 else fixture("search-fiction.html")
             }, listOf(mirror)), FakeDownloader(), store)
-            try { repo.open("book", "Earthsea", "Le Guin", emptyList()); fail("checksum mismatch") }
+            try { repo.open("book", "The Books of Earthsea", "Le Guin", emptyList()); fail("checksum mismatch") }
             catch (_: Exception) { }
             assertFalse(repo.state("book") is CompanionState.Ready)
             assertNull(store.model("book"))
@@ -55,12 +55,14 @@ class CompanionRepositoryTest {
             val store = CompanionStore(dir)
             val downloader = FakeDownloader()
             val repo = CompanionRepository(LibGenClient(fetcher(), listOf(mirror)), downloader, store)
-            val model = repo.open("book", "Earthsea", "Ursula Le Guin", listOf("Chapter 1", "Chapter 2"))
+            val model = repo.open("book", "The Books of Earthsea", "Ursula Le Guin", listOf("Chapter 1", "Chapter 2"))
             assertTrue(repo.state("book") is CompanionState.Ready)
             assertEquals(2, model.chapters.size)
             assertNotNull(store.epubFile("book"))
             val offline = CompanionRepository(LibGenClient(CompanionFetcher { _, _ -> error("Network used for cache") }, listOf(mirror)), downloader, store)
-            assertEquals(model, offline.open("book", "ignored", "ignored", emptyList()))
+            val rematched = offline.open("book", "ignored", "ignored", listOf("Chapter 1", "Chapter 2", "Chapter 3"))
+            assertEquals(3, rematched.chapters.size)
+            assertEquals(rematched, store.model("book"))
             assertTrue(offline.state("book") is CompanionState.Ready)
             assertEquals(1, downloader.attempts)
             repo.clear("book")
@@ -74,7 +76,7 @@ class CompanionRepositoryTest {
         try {
             val downloader = FakeDownloader(failFirst = true)
             val repo = CompanionRepository(LibGenClient(fetcher(), listOf(mirror)), downloader, CompanionStore(dir))
-            val model = repo.open("book", "Earthsea", "Le Guin", emptyList())
+            val model = repo.open("book", "The Books of Earthsea", "Le Guin", emptyList())
             assertEquals(2, downloader.attempts)
             assertEquals(fallbackMd5, model.candidate.md5)
             assertTrue(repo.state("book") is CompanionState.Ready)
@@ -87,7 +89,7 @@ class CompanionRepositoryTest {
             var count = 0
             val client = LibGenClient(CompanionFetcher { _, _ -> count++; "<table id='tablelibgen'></table>" }, listOf(mirror))
             val repo = CompanionRepository(client, FakeDownloader(), CompanionStore(dir))
-            try { repo.open("book", "Earthsea", "Le Guin", emptyList()); fail() } catch (_: CompanionNotFound) { }
+            try { repo.open("book", "The Books of Earthsea", "Le Guin", emptyList()); fail() } catch (_: CompanionNotFound) { }
             assertEquals(2, count)
             assertTrue(repo.state("book") is CompanionState.NotFound)
         } finally { dir.deleteRecursively() }
@@ -98,7 +100,7 @@ class CompanionRepositoryTest {
         try {
             val html = fixture("search-fiction.html").replace(">epub<", ">pdf<")
             val repo = CompanionRepository(LibGenClient(CompanionFetcher { _, _ -> html }, listOf(mirror)), FakeDownloader(), CompanionStore(dir))
-            try { repo.open("book", "Earthsea", "Le Guin", emptyList()); fail() } catch (_: CompanionNotFound) { }
+            try { repo.open("book", "The Books of Earthsea", "Le Guin", emptyList()); fail() } catch (_: CompanionNotFound) { }
             val state = repo.state("book") as CompanionState.NotFound
             assertTrue(state.alternatives.isNotEmpty())
             assertTrue(state.alternatives.none { it.extension.equals("epub", true) })
@@ -118,7 +120,7 @@ class CompanionRepositoryTest {
             }
             val store = CompanionStore(dir)
             val repo = CompanionRepository(LibGenClient(fetcher(), listOf(mirror)), downloader, store)
-            val task = launch { repo.open("book", "Earthsea", "Le Guin", emptyList()) }
+            val task = launch { repo.open("book", "The Books of Earthsea", "Le Guin", emptyList()) }
             withTimeout(5_000) {
                 started.await()
                 repo.clear("book")
@@ -130,11 +132,27 @@ class CompanionRepositoryTest {
             assertNull(store.epubFile("book"))
         } finally { dir.deleteRecursively() }
     }
+    @Test fun eitherSearchPassMayFailWithoutDiscardingUsableResults() = runBlocking {
+        for (failIllustrated in listOf(true, false)) {
+            val dir = Files.createTempDirectory("companion-pass").toFile()
+            try {
+                val delegate = fetcher()
+                val client = LibGenClient(CompanionFetcher { url, referer ->
+                    if (url.encodedPath != "/ads.php" && (url.toString().contains("illustrated") == failIllustrated)) throw IOException("pass failed")
+                    delegate.get(url, referer)
+                }, listOf(mirror))
+                val repo = CompanionRepository(client, FakeDownloader(), CompanionStore(dir))
+                repo.open("book", "The Books of Earthsea", "Le Guin", emptyList())
+                assertTrue(repo.state("book") is CompanionState.Ready)
+            } finally { dir.deleteRecursively() }
+        }
+    }
+
     @Test fun everyMirrorFailedIsUnreachable() = runBlocking {
         val dir = Files.createTempDirectory("companion-unreachable").toFile()
         try {
             val repo = CompanionRepository(LibGenClient(CompanionFetcher { _, _ -> throw IOException("offline") }, listOf(mirror)), FakeDownloader(), CompanionStore(dir))
-            try { repo.open("book", "Earthsea", "Le Guin", emptyList()); fail() } catch (_: CompanionUnreachable) { }
+            try { repo.open("book", "The Books of Earthsea", "Le Guin", emptyList()); fail() } catch (_: CompanionUnreachable) { }
             assertEquals(CompanionState.Unreachable, repo.state("book"))
         } finally { dir.deleteRecursively() }
     }
@@ -143,7 +161,7 @@ class CompanionRepositoryTest {
         val dir = Files.createTempDirectory("companion-request").toFile()
         try {
             val repo = CompanionRepository(LibGenClient(fetcher(), listOf(mirror)), FakeDownloader(), CompanionStore(dir))
-            repo.request("book", "Earthsea", "Le Guin", emptyList())
+            repo.request("book", "The Books of Earthsea", "Le Guin", emptyList())
             withTimeout(5_000) { while (repo.state("book") !is CompanionState.Ready) delay(20) }
             assertNotNull(CompanionStore(dir).model("book"))
         } finally { dir.deleteRecursively() }
@@ -160,11 +178,14 @@ class CompanionRepositoryTest {
                 }
             }
             val repo = CompanionRepository(LibGenClient(fetcher(), listOf(mirror)), downloader, CompanionStore(dir))
-            repo.request("book", "Earthsea", "Le Guin", emptyList())
+            repo.request("book", "The Books of Earthsea", "Le Guin", emptyList())
             withTimeout(5_000) { started.await() }
             assertTrue(repo.state("book") is CompanionState.Downloading)
+            repo.request("book", "The Books of Earthsea", "Le Guin", emptyList())
+            yield()
             repo.clear("book")
             withTimeout(5_000) { cancelled.await() }
+            delay(100)
             assertEquals(CompanionState.Idle, repo.state("book"))
         } finally { dir.deleteRecursively() }
     }

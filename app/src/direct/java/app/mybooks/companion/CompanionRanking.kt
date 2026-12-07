@@ -5,7 +5,7 @@ import java.text.Normalizer
 object CompanionRanking {
     fun rank(bookTitle: String, bookAuthor: String, illustratedResults: List<LibGenResult>, plainResults: List<LibGenResult>): List<CompanionCandidate> =
         (illustratedResults.map { candidate(bookTitle, it, true) } + plainResults.map { candidate(bookTitle, it, false) })
-            .filter { it.extension.equals("epub", true) && authorCompatible(bookAuthor, it.author) }
+            .filter { it.extension.equals("epub", true) && authorCompatible(bookAuthor, it.author) && titleCompatible(bookTitle, it.title) }
             .groupBy { it.md5.lowercase() }.values.map { versions -> versions.maxBy { it.score } }
             .sortedWith(compareByDescending<CompanionCandidate> { it.score }.thenByDescending { it.sizeBytes ?: 0 }
                 .thenByDescending { it.year ?: 0 })
@@ -21,8 +21,36 @@ object CompanionRanking {
             result.sizeText, result.md5, illustrated, score)
     }
 
-    internal fun authorCompatible(a: String, b: String): Boolean = authorTokens(a).intersect(authorTokens(b)).isNotEmpty()
-    private fun authorTokens(text: String) = normalizedWords(text).split(' ').filter { it.length > 1 }.toSet()
+    internal fun titleCompatible(requested: String, offered: String): Boolean {
+        fun core(value: String) = normalizedWords(value.substringBefore(':').substringBefore(" - ").substringBefore(". ")
+            .replace(Regex("\\([^)]*\\)"), "")
+            .replace(Regex("(?i)\\b(illustrated|deluxe|annotated|definitive|edition|collector['’]?s)\\b"), ""))
+        val title = core(requested)
+        val candidate = core(offered)
+        // Omnibus titles must name the requested work explicitly, rather than share a token.
+        return title.isNotEmpty() && (title == candidate ||
+            offered.split(Regex("(?i)\\s+(?:and|&)\\s+|;")).any { core(it) == title })
+    }
+
+    internal fun authorCompatible(a: String, b: String): Boolean {
+        fun name(value: String): List<String> {
+            val ordered = if (',' in value) value.substringAfter(',') + " " + value.substringBefore(',') else value
+            return normalizedWords(ordered).split(' ').filter { it.isNotEmpty() }
+        }
+        val left = name(a); val right = name(b)
+        if (left.isEmpty() || right.isEmpty() || left.last() != right.last() || left.last().length < 2) return false
+        val shorter = if (left.size <= right.size) left else right
+        val longer = if (left.size <= right.size) right else left
+        var position = 0
+        return shorter.all { token ->
+            val found = (position until longer.size).firstOrNull { index ->
+                val other = longer[index]
+                token == other || (minOf(token.length, other.length) == 1 && token.first() == other.first())
+            }
+            if (found == null) false else { position = found + 1; true }
+        }
+    }
+
 }
 
 internal fun normalizedWords(text: String): String = Normalizer.normalize(text, Normalizer.Form.NFD)
