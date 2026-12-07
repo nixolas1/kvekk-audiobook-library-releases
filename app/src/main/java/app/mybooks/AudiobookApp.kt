@@ -18,7 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-class AudiobookApp : Application(), coil.ImageLoaderFactory {
+class AudiobookApp : CompanionApplication(), coil.ImageLoaderFactory {
     override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this).components {
         add(app.mybooks.sources.AudiobookDbCoverMapper())
         nativeSourceUi.values.forEach { it.artwork(this) }

@@ -172,6 +172,8 @@ internal fun miniPlayerShowsFinished(state: PlaybackState, book: Book?): Boolean
     var renewingOfflineAccess by remember { mutableStateOf(false) }
     var historyOpen by rememberSaveable(state.bookId) { mutableStateOf(false) }
     var bookmarksOpen by rememberSaveable(state.bookId) { mutableStateOf(false) }
+    var companionOpen by rememberSaveable(state.bookId) { mutableStateOf(false) }
+    var overflowOpen by remember { mutableStateOf(false) }
     var chapterList by rememberSaveable(state.bookId) { mutableStateOf(false) }
     var timeOptions by rememberSaveable { mutableStateOf(false) }
     var playerSettings by rememberSaveable { mutableStateOf(false) }
@@ -264,9 +266,27 @@ internal fun miniPlayerShowsFinished(state: PlaybackState, book: Book?): Boolean
                 Spacer(Modifier.weight(1f))
                 CastButton(app.cast, connection = connection, output = output, blockedMessage = if (book.tracks.any { !canCastAudioUri(it.uri) })
                     ProtectedOfflinePlayback.CAST_ERROR else null, onBlocked = onMessage)
-                IconButton(onClick = { historyOpen = true }) { Icon(Icons.Rounded.History, "Listening history") }
                 IconButton(onClick = { bookmarksOpen = true }) { Icon(Icons.Rounded.Bookmark, "Bookmarks") }
-                IconButton(onClick = { playerSettings = true }) { Icon(Icons.Rounded.Settings, "Player settings") }
+                Box {
+                    IconButton(onClick = { overflowOpen = true }, modifier = Modifier.testTag("player-overflow")) {
+                        Icon(Icons.Rounded.MoreVert, "More player options")
+                    }
+                    DropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
+                        CompanionPlayerMenuItem { overflowOpen = false; companionOpen = true }
+                        DropdownMenuItem(
+                            text = { Text("Listening history") },
+                            leadingIcon = { Icon(Icons.Rounded.History, null) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            onClick = { overflowOpen = false; historyOpen = true },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Player settings") },
+                            leadingIcon = { Icon(Icons.Rounded.Settings, null) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                            onClick = { overflowOpen = false; playerSettings = true },
+                        )
+                    }
+                }
             }
                 val mapping = serverState.mappings.firstOrNull { it.bookId == book.id }
                 val originServer = (serverState.knownConnections + listOfNotNull(serverState.connection)).firstOrNull {
@@ -398,6 +418,7 @@ internal fun miniPlayerShowsFinished(state: PlaybackState, book: Book?): Boolean
         if (timeOptions) PlayerTimesSheet(settings, app.preferences::update) { timeOptions = false }
         if (tool == 2) EqualizerSheet(sound, app.sound, sleep.sleepActive) { tool = -1 }
         if (chapterList && hasChapters) ChapterSheet(chapterRows(state.chapters, lengths), state.currentChapterIndex.takeIf { chapterKnown }, book.tracks.size > 1, { chapterList = false }, onSelect = { connection.seekChapter(it); chapterList = false }, numbering = state.chapterNumbering, onNumberingChange = connection::setChapterNumbering)
+        if (companionOpen) CompanionPlayerViewer(app, book, state.chapters.map { it.title }, chapterTitle(state.chapters, state.currentChapterIndex), onDismiss = { companionOpen = false })
     }
 }
 

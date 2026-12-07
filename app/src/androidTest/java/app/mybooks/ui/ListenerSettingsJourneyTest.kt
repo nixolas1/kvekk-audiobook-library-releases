@@ -20,14 +20,14 @@ class ListenerSettingsJourneyTest {
     private val app get() = compose.activity.application as AudiobookApp
     private var connection: PlaybackConnection? = null
     @Before fun setup() {
-        check(app.packageName == "app.mybooks.dialqa")
+        check(app.packageName in setOf("app.mybooks.redesignqa", "app.mybooks.dialqa"))
         runBlocking { app.library.dao.allBooks().forEach { app.library.dao.removeBook(it) }; ListeningActivityRepository.get(app).clear() }
         app.welcome.finish(skipped = true)
         app.preferences.update(app.preferences.state.value.copy(theme = ThemeMode.DARK))
         compose.runOnUiThread { compose.activity.enableEdgeToEdge(); connection = PlaybackConnection(app) }
     }
     @After fun cleanup() {
-        if (app.packageName != "app.mybooks.dialqa") return
+        if (app.packageName !in setOf("app.mybooks.redesignqa", "app.mybooks.dialqa")) return
         compose.runOnUiThread { connection?.stop(); connection?.release() }
         app.stopService(Intent(app, AudioService::class.java))
         runBlocking { app.library.dao.allBooks().forEach { app.library.dao.removeBook(it) }; ListeningActivityRepository.get(app).clear() }
@@ -57,8 +57,9 @@ class ListenerSettingsJourneyTest {
         runBlocking { app.library.dao.save(book) }
         compose.runOnUiThread { connection?.release(); connection = PlaybackConnection(app) }
         launch()
-        DesignCapture.awaitDisplayed(compose, hasContentDescription("Player settings"))
-        compose.onNodeWithContentDescription("Player settings").performClick()
+        DesignCapture.awaitDisplayed(compose, hasContentDescription("More player options"))
+        compose.onNodeWithContentDescription("More player options").performClick()
+        compose.onNodeWithText("Player settings").performClick()
         capture("player-settings-context-dark", "Display", "Actual player settings sheet over paused sample audiobook, no playback claim")
         compose.onNodeWithContentDescription("Manual rewind: Back 20 s").performScrollTo().performClick()
         capture("player-skip-choices-context-dark", "Back 60 s", "Actual manual rewind choice dialog; sample audiobook paused")

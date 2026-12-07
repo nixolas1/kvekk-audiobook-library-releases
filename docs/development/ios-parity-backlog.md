@@ -2,6 +2,16 @@
 
 The [native iPhone plan](../future-plans/ios-app.md) owns scope and architecture. This file owns actionable Android-to-iOS deltas, platform fallbacks and implementation evidence. Android remains primary; iOS catch-up must not hold an unrelated Android release.
 
+## IOS-COMPANION-BOOK-20261207 — Companion book (EPUB) with nearby illustrations
+
+- **Android reference:** direct Android source set, `app/src/direct/java/app/mybooks/companion/{LibGenClient,CompanionRanking,EpubAnalyzer,ChapterMatcher,CompanionRepository,CompanionDownloader,CompanionStore,CompanionModels}.kt`, `app/src/direct/java/app/mybooks/ui/{CompanionViewer,CompanionEpubWebView,CompanionImages}.kt`, and the Player toolbar overflow in `ui/Player.kt`.
+- **Status / owner:** pending / native iOS Player owner. No iOS or shared-core changes; Android evidence does not establish iOS parity.
+- [ ] Replace the Player's history and settings toolbar buttons with an overflow menu (Companion book, Listening history, Player settings); keep Cast and Bookmarks as direct actions.
+- [ ] On first open, search Library Genesis for the audiobook title with an "illustrated" pass followed by a plain pass, rank EPUB candidates (author-compatible, illustrated query, size, year, language), download with progress that survives closing the viewer, and fall back to the next candidate (up to three) when a file is not an EPUB.
+- [ ] Analyze the EPUB (package document, spine, nav/NCX, per-document images with dimensions, cover vs illustration vs decoration, front/back matter), match audiobook chapter titles to the table of contents with numeral-aware fuzzy matching and a fraction fallback, and cache the model beside the book file.
+- [ ] Show a full-screen reader for the matched chapter with a strip of nearby illustrations (front/end matter chips, current chapter selected), chapter previous/next, jump-to-my-chapter, follow-listening, a sectioned illustration overview grid and a pinch-zoom image view that honours EXIF rotation; offer the next larger or illustrated candidate when the edition has no interior illustrations.
+- [ ] Render EPUB documents with network access blocked (synthetic origin, ZIP-backed resource loading, publisher scripts stripped) and show truthful searching, downloading, not-found, unreachable and error states. Verify populated, text-only, loading and error states at normal text size.
+
 ## IOS-LISTENING-INSIGHTS-20261203 — Profile history insights
 
 - **Android reference:** `90f29ec` through `e273143`; `ui/ProfileScreen.kt`, `data/ListeningActivityRepository.kt`, and the associated listening-insights domain/UI tests. [Android verification](verification-2026-12-03-listening-insights.md).
