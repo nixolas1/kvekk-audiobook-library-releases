@@ -30,14 +30,10 @@ object EpubAnalyzer {
         val opfText = read(opfPath) ?: error("missing package document")
         val opf = Jsoup.parse(opfText, "", Parser.xmlParser())
         require(opf.getElementsByTag("package").isNotEmpty()) { "missing package" }
-        val prefix = opfPath.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
-        fun canonical(href: String): String {
-            val full = prefix + href
-            val actual = entries.keys.firstOrNull { it == full } ?: entries.keys.firstOrNull { it.equals(full, true) }
-            return actual?.removePrefix(prefix) ?: href
-        }
+        fun canonical(href: String): String = entries.keys.firstOrNull { it == href }
+            ?: entries.keys.firstOrNull { it.equals(href, true) } ?: href
         val items = opf.getElementsByTag("manifest").flatMap { it.getElementsByTag("item") }.mapNotNull {
-            val href = epubPath("", it.attr("href")) ?: return@mapNotNull null
+            val href = epubPath(opfPath, it.attr("href")) ?: return@mapNotNull null
             Item(it.attr("id"), canonical(href), it.attr("media-type"), it.attr("properties").split(Regex("\\s+")).toSet())
         }
         require(items.isNotEmpty()) { "missing manifest" }
@@ -47,37 +43,39 @@ object EpubAnalyzer {
         val spine = opf.getElementsByTag("spine").flatMap { it.getElementsByTag("itemref") }
             .filterNot { it.attr("linear").equals("no", true) }.mapNotNull { byId[it.attr("idref")] }
             .filter { it.type in setOf("application/xhtml+xml", "text/html") }
+        require(spine.isNotEmpty()) { "missing supported spine documents" }
         val media = items.associate { it.href to it.type }
         val navItem = items.firstOrNull { "nav" in it.properties }
         val toc = mutableListOf<TocEntry>()
         if (navItem != null) {
-            val html = read(prefix + navItem.href).orEmpty()
+            val html = read(navItem.href).orEmpty()
             val nav = Jsoup.parse(html).getElementsByTag("nav").firstOrNull {
                 "toc" in it.attr("epub:type").split(' ') || it.attr("role") == "doc-toc"
             }
             nav?.select("li > a[href]")?.forEach { a ->
                 val href = epubPath(navItem.href, a.attr("href")) ?: return@forEach
                 val level = a.parents().count { it.tagName() == "ol" }.coerceAtLeast(1) - 1
-                toc += TocEntry(a.text().trim(), canonical(href), level)
+                toc += TocEntry(a.text().trim(), canonical(href), level, epubFragment(a.attr("href")))
             }
         }
         if (toc.isEmpty()) items.firstOrNull { it.type == "application/x-dtbncx+xml" }?.let { ncx ->
-            val xml = Jsoup.parse(read(prefix + ncx.href).orEmpty(), "", Parser.xmlParser())
+            val xml = Jsoup.parse(read(ncx.href).orEmpty(), "", Parser.xmlParser())
             xml.getElementsByTag("navPoint").forEach { point ->
                 val content = point.children().firstOrNull { it.tagName() == "content" } ?: return@forEach
                 val label = point.children().firstOrNull { it.tagName() == "navLabel" }?.text().orEmpty()
                 val href = epubPath(ncx.href, content.attr("src")) ?: return@forEach
-                toc += TocEntry(label, canonical(href), point.parents().count { it.tagName() == "navPoint" })
+                toc += TocEntry(label, canonical(href), point.parents().count { it.tagName() == "navPoint" }, epubFragment(content.attr("src")))
             }
         }
         val illustrations = mutableListOf<EpubIllustration>()
         val documents = spine.mapIndexed { index, item ->
-            val html = Jsoup.parse(read(prefix + item.href).orEmpty())
+            val html = Jsoup.parse(requireNotNull(read(item.href)) { "unreadable spine document: ${item.href}" })
+            require(html.body().text().isNotBlank() || html.select("img, image").isNotEmpty()) { "empty spine document: ${item.href}" }
             val docImages = mutableListOf<String>()
             html.getAllElements().filter { (it.tagName() == "img" && it.hasAttr("src")) || it.tagName() == "image" }.forEach { img ->
                 val src = if (img.tagName() == "img") img.attr("src") else img.attr("xlink:href").ifEmpty { img.attr("href") }
                 val href = epubPath(item.href, src)?.let(::canonical) ?: return@forEach
-                val entry = entries[prefix + href] ?: return@forEach
+                val entry = entries[href] ?: return@forEach
                 val figure = img.parents().firstOrNull { it.tagName() == "figure" }
                 val caption = figure?.getElementsByTag("figcaption")?.firstOrNull()?.text().orEmpty()
                 val alt = img.attr("alt").ifBlank { img.attr("title") }.ifBlank { caption }
@@ -102,7 +100,7 @@ object EpubAnalyzer {
         fun metadata(tag: String): String? = opf.getAllElements().firstOrNull { it.tagName().substringAfter(':') == tag }?.text()?.ifBlank { null }
         return EpubBook(metadata("title"), metadata("creator"), cover,
             documents.mapIndexed { i, doc -> doc.copy(frontMatter = i < first, backMatter = i > last) },
-            illustrations, toc, illustrations.count { it.kind == IllustrationKind.ILLUSTRATION } >= 2, media, prefix)
+            illustrations, toc, illustrations.count { it.kind == IllustrationKind.ILLUSTRATION } >= 2, media, "")
     }
 }
 
@@ -149,4 +147,8 @@ internal fun java.io.InputStream.readCompanionBytes(limit: Int): ByteArray {
         output.write(buffer, 0, count)
     }
     return output.toByteArray()
+}
+
+internal fun epubFragment(href: String): String? = href.substringAfter('#', "").takeIf { it.isNotEmpty() }?.let {
+    try { java.net.URLDecoder.decode(it.replace("+", "%2B"), "UTF-8") } catch (_: IllegalArgumentException) { null }
 }

@@ -21,6 +21,15 @@ class CompanionRankingTest {
         assertEquals(listOf("c", "b", "a"), CompanionRanking.rank("Earthsea", "Le Guin", entries, emptyList()).map { it.md5.take(1) })
         assertEquals(653_000L, parseCompanionSize("653 kB"))
     }
+    @Test fun workIdentityPrecedesEditionBonuses() {
+        assertTrue(CompanionRanking.titleCompatible("Dune", "Dune: Illustrated edition"))
+        assertTrue(CompanionRanking.titleCompatible("Dune", "Dune (Deluxe Edition)"))
+        assertFalse(CompanionRanking.titleCompatible("Dune", "Children of Dune"))
+        assertFalse(CompanionRanking.titleCompatible("Dune", "Dune Messiah"))
+        assertFalse(CompanionRanking.authorCompatible("John Steinbeck", "John Grisham"))
+        assertTrue(CompanionRanking.authorCompatible("John Steinbeck", "Steinbeck, J."))
+        assertTrue(CompanionRanking.authorCompatible("J. R. R. Tolkien", "John Ronald Reuel Tolkien"))
+    }
     @Test fun initialsDoNotEstablishAuthorCompatibility() {
         assertFalse(CompanionRanking.authorCompatible("A. B. Smith", "A. B. Jones"))
         assertTrue(CompanionRanking.authorCompatible("Ursula K. Le Guin", "Le Guin, Ursula K."))

@@ -15,7 +15,7 @@ data class CompanionCandidate(
 )
 
 @Serializable
-data class TocEntry(val label: String, val href: String, val level: Int)
+data class TocEntry(val label: String, val href: String, val level: Int, val fragment: String? = null)
 
 @Serializable
 enum class IllustrationKind { COVER, ILLUSTRATION, DECORATION }
@@ -53,7 +53,7 @@ data class AudioChapterMatch(
 @Serializable
 data class CompanionModel(
     val bookId: String, val candidate: CompanionCandidate, val epub: EpubBook,
-    val chapters: List<AudioChapterMatch>, val alternatives: List<CompanionCandidate>,
+    val chapters: List<AudioChapterMatch>, val alternatives: List<CompanionCandidate>, val epubGeneration: String? = null,
 )
 
 sealed interface CompanionState {
