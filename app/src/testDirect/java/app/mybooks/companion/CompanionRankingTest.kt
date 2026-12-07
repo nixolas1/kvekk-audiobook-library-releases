@@ -30,6 +30,15 @@ class CompanionRankingTest {
         assertTrue(CompanionRanking.authorCompatible("John Steinbeck", "Steinbeck, J."))
         assertTrue(CompanionRanking.authorCompatible("J. R. R. Tolkien", "John Ronald Reuel Tolkien"))
     }
+    @Test fun scanSuffixesPreserveWorkIdentityForAlternativeFormats() {
+        val title = "Alice’s Adventures in Wonderland"
+        for (suffix in listOf("Scan", "Scans", "Scanned", "Scanned edition")) {
+            assertTrue(CompanionRanking.titleCompatible(title, "$title $suffix"))
+        }
+        assertFalse(CompanionRanking.titleCompatible(title, "Through the Looking Glass Scans"))
+        assertFalse(CompanionRanking.titleCompatible("Dune", "Children of Dune Scans"))
+        assertFalse(CompanionRanking.titleCompatible("Dune", "Dune Messiah Scanned edition"))
+    }
     @Test fun initialsDoNotEstablishAuthorCompatibility() {
         assertFalse(CompanionRanking.authorCompatible("A. B. Smith", "A. B. Jones"))
         assertTrue(CompanionRanking.authorCompatible("Ursula K. Le Guin", "Le Guin, Ursula K."))
