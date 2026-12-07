@@ -61,7 +61,7 @@ class CompanionRepository(
                         val refreshed = cached.copy(chapters = ChapterMatcher.match(audioChapterTitles, cached.epub))
                         synchronized(generations) {
                             if ((generations[bookId] ?: 0L) != submittedGeneration) throw CancellationException("Companion was cleared")
-                            store.save(refreshed)
+                            if (refreshed != cached) store.save(refreshed)
                             publish(bookId, CompanionState.Ready(refreshed))
                         }
                         return@withContext refreshed
@@ -141,9 +141,11 @@ class CompanionRepository(
             }
             val epub = EpubAnalyzer.analyze(pending)
             val model = CompanionModel(bookId, candidate, epub, ChapterMatcher.match(audio, epub), alternatives)
+            val staged = store.prepare(pending, model)
             return synchronized(generations) {
                 if ((generations[bookId] ?: 0L) != generation) throw CancellationException("Companion was cleared")
-                val published = store.publish(pending, model)
+                store.activate(staged)
+                val published = staged
                 publish(bookId, CompanionState.Ready(published))
                 published
             }
