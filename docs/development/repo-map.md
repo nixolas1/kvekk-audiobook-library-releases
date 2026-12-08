@@ -9,6 +9,7 @@ Single-home index of Kvekk project constants, copy-paste commands, verified file
 | Android `applicationId` | `no.nixo.kvekk` (legacy `app.mybooks` must never be uninstalled or cleared) | `app/build.gradle.kts` |
 | Android `namespace` | `app.mybooks` | `app/build.gradle.kts` |
 | Android SDK & JDK | `minSdk 26`, `compileSdk 36`, `targetSdk 36`, JDK 17 | `app/build.gradle.kts` |
+| Android NDK | Install pinned NDK `27.0.12077973` for release native-library stripping | `app/build.gradle.kts` |
 | Android stack | Kotlin, Jetpack Compose, Room, Media3 | `app/build.gradle.kts` |
 | Current version | Dynamic — read `versionName` / `versionCode` in `app/build.gradle.kts` | `app/build.gradle.kts` |
 | Private source repo | `nixolas1/kvekk-audiobook-library` | Git remote |
