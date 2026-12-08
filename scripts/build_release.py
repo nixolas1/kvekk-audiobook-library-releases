@@ -102,7 +102,26 @@ def prepare_ci_version_history(env, root=ROOT):
     print("Refreshed full Git history and Android release tag inventory in GitHub Actions.")
 
 
-def check_local_version_history(root=ROOT):
+def public_legacy_release_history(path):
+    """Offline versions from public manifests, pinned to immutable public Git objects."""
+    data = json.loads(Path(path).read_text())
+    repository = "nixolas1/kvekk-audiobook-library-releases"
+    if data.get("schemaVersion") != 1 or data.get("repository") != repository or not isinstance(data.get("releases"), list):
+        raise ValueError("Invalid public legacy release history.")
+    result = {}
+    for release in data["releases"]:
+        tag = release.get("tag", "")
+        name, code = release.get("versionName"), release.get("versionCode")
+        if (not STABLE_TAG.fullmatch(tag) or tag != "v" + str(name) or type(code) is not int or code <= 0 or
+                not all(re.fullmatch(r"[0-9a-f]{40}", release.get(key, "")) for key in ("tagObject", "commit")) or
+                release.get("manifestUrl") != f"https://github.com/{repository}/releases/download/{tag}/update.json" or tag in result):
+            raise ValueError("Invalid or duplicate public legacy release record.")
+        android_version(f'versionName = "{name}"\nversionCode = {code}\n', tag)
+        result[tag] = release
+    return result
+
+
+def check_local_version_history(root=ROOT, legacy_history_file=None):
     """Offline only: callers fetch remote Android tags before publication."""
     def git(*args):
         try:
@@ -117,11 +136,28 @@ def check_local_version_history(root=ROOT):
     except OSError as error:
         raise ValueError("Cannot read app/build.gradle.kts for Android version safety.") from error
     head = git("rev-parse", "HEAD")
+    legacy = public_legacy_release_history(legacy_history_file or ROOT / "scripts/public-legacy-release-history.json")
     releases = []
     for tag in git("tag", "--list", "v*").splitlines():
         if STABLE_TAG.fullmatch(tag):
             commit = git("rev-parse", f"refs/tags/{tag}^{{commit}}")
-            version = android_version(git("show", f"refs/tags/{tag}:app/build.gradle.kts"), tag)
+            source_error = None
+            try:
+                version = android_version(git("show", f"refs/tags/{tag}:app/build.gradle.kts"), tag)
+            except ValueError as error:
+                source_error = error
+                version = None
+            # Early public releases were asset-only, and migration tags can point
+            # at an older Android tree. Only the pinned public manifest record may
+            # supply their version; unknown missing or malformed history still fails.
+            if version is None or tag != "v" + version[0]:
+                record = legacy.get(tag)
+                if record is None:
+                    if source_error is not None: raise source_error
+                    raise ValueError(f"Android tag {tag} disagrees with its source version {version[0]}.")
+                if record["commit"] != commit or record["tagObject"] != git("rev-parse", f"refs/tags/{tag}"):
+                    raise ValueError(f"Legacy public Android tag {tag} differs from its pinned Git objects.")
+                version = record["versionName"], record["versionCode"]
             releases.append((tag, commit, version))
     validate_version_history(candidate, head, releases)
     print(f"Android version safety passed against {len(releases)} locally available stable tags only (no remote fetch).")

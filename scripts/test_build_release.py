@@ -201,6 +201,59 @@ class VersionSafetyTest(unittest.TestCase):
             self.assertEqual(("0.12.16", 47), check_local_version_history(root))
 
 
+class PublicLegacyHistoryTest(unittest.TestCase):
+    def check_fixture(self, missing, transform=lambda row: row, code=116):
+        import json
+        import subprocess
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=root, text=True, stderr=subprocess.PIPE).strip()
+            git("init"); git("config", "user.name", "Fixture"); git("config", "user.email", "fixture@example.invalid")
+            (root / "README.md").write_text("Public release repository")
+            if not missing:
+                (root / "app").mkdir()
+                (root / "app/build.gradle.kts").write_text('versionCode = 114\nversionName = "2026.12.06.2"\n')
+            git("add", "."); git("commit", "-m", "legacy public tree"); git("tag", "-a", "v2026.12.08", "-m", "legacy release")
+            row = {"tag": "v2026.12.08", "tagObject": git("rev-parse", "v2026.12.08"),
+                   "commit": git("rev-parse", "v2026.12.08^{commit}"), "versionName": "2026.12.08", "versionCode": 115,
+                   "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.12.08/update.json"}
+            history = root / "history.json"
+            row = transform(row)
+            history.write_text(json.dumps({"schemaVersion": 1, "repository": "nixolas1/kvekk-audiobook-library-releases", "releases": [row] if row else []}))
+            (root / "app").mkdir(exist_ok=True)
+            (root / "app/build.gradle.kts").write_text(f'versionCode = {code}\nversionName = "2026.12.08.1"\n')
+            git("add", "app"); git("commit", "-m", "current source")
+            return check_local_version_history(root, history)
+
+    def test_asset_only_public_tag_uses_pinned_version(self):
+        self.assertEqual(("2026.12.08.1", 116), self.check_fixture(True))
+
+    def test_public_tag_with_older_android_source_uses_published_version(self):
+        self.assertEqual(("2026.12.08.1", 116), self.check_fixture(False))
+
+    def test_published_code_is_still_a_floor(self):
+        with self.assertRaisesRegex(ValueError, "must exceed"):
+            self.check_fixture(False, code=115)
+
+    def test_unknown_missing_android_source_still_fails(self):
+        with self.assertRaisesRegex(ValueError, "Cannot inspect local"):
+            self.check_fixture(True, lambda row: None)
+
+    def test_changed_public_tag_object_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "pinned Git objects"):
+            self.check_fixture(True, lambda row: dict(row, tagObject="0" * 40))
+
+    def test_changed_public_tag_commit_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "pinned Git objects"):
+            self.check_fixture(False, lambda row: dict(row, commit="0" * 40))
+
+    def test_noncanonical_manifest_or_invalid_code_is_rejected(self):
+        for fields in ({"manifestUrl": "https://example.invalid/update.json"}, {"versionCode": True}, {"versionName": "2026.12.06.2"}):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                self.check_fixture(True, lambda row: dict(row, **fields))
+
+
 class CertificateValidationTest(unittest.TestCase):
     fingerprint = "ab" * 32
 
