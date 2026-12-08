@@ -211,7 +211,7 @@ class BookDetailSourceJourneyTest {
         val loan = LibbyLoan("42", "card-a", libby.title, libby.author, null, libraryKey = "deichman")
         compose.setContent {
             DesignComponent(ThemeMode.LIGHT) {
-                BookDetailSourceCard(libby, libby, "Libby", false, false, null, "Borrow or download",
+                BookDetailSourceCard(libby, libby, "Libby", false, false, null, "Borrow or download", trustedLibby = true,
                     onMoreResults = {}, onNarrator = {}, onCheckLibrary = {}, onSignIn = {},
                     onAcquire = { downloads++ }, onOpenSource = {}, libbyLoans = listOf(loan), libbyConnected = true,
                     suppressAcquisition = suppressed.value,

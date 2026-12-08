@@ -18,7 +18,7 @@ export function createInterestHandler(storeFactory=createStore) {
     try {
       const store=storeFactory();
       if(!await store.rateLimit(clientIp(req),req.method==='POST'?(anonymous?'anonymous':'signup'):'withdraw'))return json(res,429,{ok:false,error:'try_later'});
-      if(req.method==='DELETE') {const removed=await store.withdraw(body.receipt);return json(res,200,{ok:true,removed});}
+      if(req.method==='DELETE') {await store.withdraw(body.receipt);return json(res,200,{ok:true});}
       if(anonymous) {await store.registerAnonymous(body.nonce);return json(res,200,{ok:true,kind:'anonymous'});}
       const receipt=await store.subscribe(email,body.receipt,new Date(),body.nonce);
       return json(res,200,{ok:true,receipt,kind:'email'});

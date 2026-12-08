@@ -59,7 +59,8 @@ private struct CatalogSessionTransport: HTMLSourceSessionTransport {
         let modified = try SourcePackage(data: changed(original, login: "https://audiobookbay.lu/member/different-login.php"))
         let forged = SourceInstallPreview(data: original, package: modified, sha256: SourceMarketplace.hash(original), previousHosts: [], previousCapabilities: [])
         let before = try secrets.read(account: "html.audiobookbay.session.v1")
-        try catalog.install(forged)
+        // The preview metadata and checked bytes must describe the same package.
+        XCTAssertThrowsError(try catalog.install(forged))
         XCTAssertEqual(try HTMLSourceAccountConfiguration(package: XCTUnwrap(catalog.package(package.id))).fingerprint,
             try HTMLSourceAccountConfiguration(package: package).fingerprint)
         XCTAssertEqual(service.status(sourceID: package.id), .signedIn)
@@ -67,6 +68,45 @@ private struct CatalogSessionTransport: HTMLSourceSessionTransport {
         let invalid = SourceInstallPreview(data: original, package: modified, sha256: String(repeating: "0", count: 64), previousHosts: [], previousCapabilities: [])
         XCTAssertThrowsError(try catalog.install(invalid))
         XCTAssertEqual(service.status(sourceID: package.id), .signedIn); XCTAssertEqual(secrets.removalCount, 0)
+    }
+    func testColdLaunchReplacementWaitsForPersistedPermissionsAndRevokesChangedAccount() async throws {
+        var root = try XCTUnwrap(JSONSerialization.jsonObject(with: data()) as? [String: Any])
+        root["domains"] = try XCTUnwrap(root["domains"] as? [String]) + ["prior.example.org"]
+        let original = try JSONSerialization.data(withJSONObject: root)
+        let oldPackage = try SourceRegistry.parse(original)
+        let secrets = CatalogSessionSecrets()
+        let service = try await verify(oldPackage, secrets: secrets)
+        let suite = "html-startup-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set([oldPackage.id: original], forKey: "sources.installed.v1")
+        let registry = SourceRegistry(defaults: defaults)
+        let catalog = SourceCatalog(defaults: defaults, registry: registry, accountService: service)
+        XCTAssertTrue(registry.isLoading)
+        let replacement = try changed(original, login: "https://audiobookbay.lu/member/different-login.php")
+        let parsed = try SourceRegistry.parse(replacement)
+        let premature = SourceInstallPreview(data: replacement, package: parsed, sha256: SourceMarketplace.hash(replacement), previousHosts: [], previousCapabilities: [])
+        XCTAssertThrowsError(try registry.preview(replacement, parsedPackage: parsed))
+        XCTAssertThrowsError(try catalog.install(premature))
+        XCTAssertEqual(service.status(sourceID: oldPackage.id), .signedIn)
+        XCTAssertEqual(secrets.removalCount, 0)
+
+        await registry.ready()
+        XCTAssertEqual(catalog.package(oldPackage.id)?.declarationHash, SourceMarketplace.hash(original))
+        let preview = try registry.preview(replacement, parsedPackage: parsed)
+        XCTAssertTrue(preview.previousHosts.contains("prior.example.org"))
+        XCTAssertEqual(preview.previousCapabilities, Set(oldPackage.raw["capabilities"].strings))
+        try catalog.install(preview)
+        XCTAssertEqual(service.status(sourceID: oldPackage.id), .signedOut)
+        XCTAssertEqual(secrets.removalCount, 1)
+        let reopened = SourceRegistry(defaults: defaults)
+        await reopened.ready()
+        let persisted = try XCTUnwrap(reopened.packages.first { $0.id == oldPackage.id })
+        XCTAssertEqual(persisted.declarationHash, SourceMarketplace.hash(replacement))
+        XCTAssertEqual(try HTMLSourceAccountConfiguration(package: persisted).fingerprint,
+            try HTMLSourceAccountConfiguration(package: parsed).fingerprint)
+        XCTAssertNotEqual(try HTMLSourceAccountConfiguration(package: persisted).fingerprint,
+            try HTMLSourceAccountConfiguration(package: oldPackage).fingerprint)
     }
     func testInstalledLimitFailureDoesNotRevokeBundledSourceSession() async throws {
         let original = try data(), package = try SourcePackage(data: original), secrets = CatalogSessionSecrets()

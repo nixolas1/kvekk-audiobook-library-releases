@@ -25,6 +25,34 @@ class DeclarativeSourceTest {
     ]}
     """
 
+    @Test fun savedRecordingUsesFreshExactDetailsWhenSearchIsUnavailable() = runBlocking {
+        val declaration = packageJson()
+            .replace("[\"catalog.search\"]", "[\"catalog.search\", \"catalog.details\"]")
+            .replace("\"search\":", "\"details\":{\"url\":\"https://api.example.org/books/{id}\",\"fields\":{\"title\":\"title\",\"audioUrl\":\"audio\"}},\"search\":")
+        val fetcher = FakeFetcher { url ->
+            if (url == "https://api.example.org/books/7") ok("""{"title":"Provider title","audio":"https://cdn.example.org/current.mp3"}""")
+            else FetchResult(429, "Search rate limited")
+        }
+        val saved = CatalogBook("org.example.books", "7", "Old saved title", "Author",
+            audioUrl = "https://cdn.example.org/expired.mp3", audioKind = AudioKinds.HTTP)
+        val fresh = freshAcquisitionBook(source(fetcher, declaration), saved)
+        assertEquals("Provider title", fresh.title)
+        assertEquals("https://cdn.example.org/current.mp3", fresh.audioUrl)
+        assertEquals(listOf("https://api.example.org/books/7"), fetcher.requests)
+        assertTrue(AcquisitionPlanner.planFor(fresh, setOf("api.example.org", "cdn.example.org")) is AcquisitionPlan.Ready)
+    }
+
+    @Test fun savedLocatorRequiresFreshProviderResponse() = runBlocking {
+        val saved = CatalogBook("org.example.books", "7", "Saved title", "Author",
+            audioUrl = "https://cdn.example.org/planted.mp3", audioKind = AudioKinds.HTTP)
+        val fresh = freshAcquisitionBook(source(FakeFetcher { ok(response) }), saved)
+        assertEquals("https://cdn.example.org/a/book.m3u8", fresh.audioUrl)
+        val absent = freshAcquisitionBook(source(FakeFetcher { ok("{\"items\":[]}") }), saved)
+        assertNull(absent.audioUrl)
+        assertNull(absent.audioKind)
+        assertTrue(AcquisitionPlanner.planFor(absent, setOf("cdn.example.org")) is AcquisitionPlan.Unavailable)
+    }
+
     @Test fun mapsFieldsAndSanitizes() {
         val b = source().map(response)
         assertEquals(listOf("7", "8", "9", "10"), b.map { it.id })

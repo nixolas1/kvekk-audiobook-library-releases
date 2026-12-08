@@ -85,7 +85,6 @@ internal class LibbyLending(
                     options.isEmpty() -> set(libraryKey, titleId, LibbyLendingStep.Blocked("No connected card for ${libraryName ?: "this library"}", connect = true))
                     eligible.isEmpty() -> set(libraryKey, titleId, LibbyLendingStep.Blocked(
                         options.firstNotNullOfOrNull { it.denial }?.let(::libbyLendingDenialReason) ?: "Libby needs to check this card in the app first.", connect = false))
-                    eligible.size == 1 -> performSubmit(eligible.single())
                     else -> set(libraryKey, titleId, LibbyLendingStep.ChooseCard(eligible))
                 }
             } catch (e: CancellationException) { throw e }
@@ -102,6 +101,7 @@ internal class LibbyLending(
     private suspend fun performSubmit(option: LibbyLendingOption) {
         set(option.libraryKey, option.titleId, LibbyLendingStep.Placing(option.action))
             try {
+                check(!option.confirmedTitle.isNullOrBlank() && !option.confirmedLibrary.isNullOrBlank()) { "Libby could not verify this title." }
                 client.submitLending(option)
                 val snapshot = client.sync()
                 onSynced(snapshot)

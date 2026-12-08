@@ -124,7 +124,7 @@ private val readBy = Regex("\\b(?:read|narrated|translated|performed) by\\b.*$",
 
 /** Words of the author credits without narrator/reader roles; "Sanderson, Brandon" equals "Brandon Sanderson". Unknown is empty. */
 internal fun creditWords(author: String): Set<String> {
-    val words = author.split(creditSplit).filterNot { roleCredit.containsMatchIn(it) }
+    val words = MetadataText.line(author, MetadataText.MAX_AUTHOR).split(creditSplit).filterNot { roleCredit.containsMatchIn(it) }
         .map { SearchRanking.normalize(withoutAuthorSuffix(readBy.replace(it, ""))) }
         .flatMap { it.split(' ') }.filter { it.isNotEmpty() }.toSet()
     return if (words.isEmpty() || words == setOf("unknown", "author") || words == setOf("unknown")) emptySet() else words

@@ -34,4 +34,9 @@ class TextSanitizerTest {
         assertTrue(out.length <= TextSanitizer.MAX_DESCRIPTION + 1)
         assertTrue(out.endsWith("word…"))
     }
+    @Test fun boundsMalformedMarkupBeforeProcessing() {
+        assertTrue(TextSanitizer.line("<".repeat(40_000), 300).length <= 300)
+        assertTrue(TextSanitizer.paragraphs("<p ".repeat(12_000)).length <= 32_000)
+        assertEquals("One\n\nTwo", TextSanitizer.paragraphs("One<br>Two"))
+    }
 }

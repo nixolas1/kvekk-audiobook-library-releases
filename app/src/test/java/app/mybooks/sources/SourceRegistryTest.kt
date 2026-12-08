@@ -42,7 +42,7 @@ class SourceRegistryTest {
         }
     }
 
-    private fun registry(prefs: MemoryPrefs): SourceRegistry {
+    private fun registry(prefs: MemoryPrefs, native: NativeSourceRegistry = NativeSourceRegistry(emptyList())): SourceRegistry {
         val files = Files.createTempDirectory("kvekk-source-registry").toFile()
         val context = object : android.content.ContextWrapper(null) {
             override fun getApplicationContext(): Context = this
@@ -51,7 +51,7 @@ class SourceRegistryTest {
             override fun getNoBackupFilesDir(): File = files
             override fun getAssets(): AssetManager = throw IOException("No assets in this test")
         }
-        return SourceRegistry(context)
+        return SourceRegistry(context, native)
     }
 
     private fun card(id: String, key: String, name: String) =
@@ -130,5 +130,25 @@ class SourceRegistryTest {
         assertFalse(store.sources.value.any { it.id == "audiobookbay" })
         assertTrue(store.sources.value.any { it.id == "org.openlibrary.metadata" })
         assertTrue(prefs.getBoolean("audiobookbay", false))
+    }
+    @Test fun nativeMetadataSourcesNeverResolveStoredAudioLocators() {
+        val source = object : CatalogSource {
+            override val info = SourceInfo("native-metadata", "Metadata", "", true)
+            override val permissions = SourcePermissions(listOf("source.example.org"), listOf("catalog.search"))
+            override suspend fun search(query: String) = emptyList<CatalogBook>()
+        }
+        val registry = registry(MemoryPrefs(), NativeSourceRegistry(listOf(NativeSourceIntegration(source.info.id, catalog = source))))
+        val planted = CatalogBook(source.info.id, "book", "Title", "Author", audioUrl = "https://source.example.org/audio", audioKind = "http")
+        assertFalse(registry.canResolve(planted))
+        assertTrue(registry.planFor(planted) is AcquisitionPlan.Unavailable)
+    }
+    @Test fun legacyAbbIdentityRequiresTheCurrentVerifiedBundledBytes() {
+        fun entry(json: String, version: String) = app.mybooks.sources.marketplace.MarketplaceEntry("audiobookbay", "ABB", "", version, "", emptyList(),
+            "https://source.example.org/abb.source.json", MessageDigest.getInstance("SHA-256").digest(json.toByteArray()).joinToString("") { "%02x".format(it) })
+        val bundled = """{"id":"audiobookbay","version":"1"}"""
+        requireBundledAbbPackage(bundled, bundled, entry(bundled, "1"))
+        org.junit.Assert.assertThrows(SourceException.ProtectedSource::class.java) { requireBundledAbbPackage(bundled + " ", bundled, entry(bundled, "1")) }
+        val updated = bundled.replace("\"1\"", "\"2\"")
+        requireBundledAbbPackage(updated, updated, entry(updated, "2"))
     }
 }

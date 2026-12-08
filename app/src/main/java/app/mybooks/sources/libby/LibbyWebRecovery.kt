@@ -53,7 +53,7 @@ internal class LibbyWebRecovery(private val view: WebView, private val trustedPa
         try {
             withTimeout(180_000) {
                 while (true) {
-                    if (!trustedPage()) { delay(500); continue }
+                    check(trustedPage()) { "The official Libby page changed." }
                     val result = evaluate("""
                         if(!window.APP?.patron?.loans||!APP.sentry||!APP.nav||!APP.router?.route)return {state:'loading'};
                         let l=$lookup;
@@ -108,6 +108,7 @@ internal class LibbyWebRecovery(private val view: WebView, private val trustedPa
                             val code = result.optString("code")
                             if (!code.matches(Regex("[0-9]{8}"))) throw IOException("Libby did not provide a setup code.")
                             try {
+                                check(trustedPage()) { "The official Libby page changed." }
                                 authorize(code)
                                 evaluate("""
                                     const code=window[$key].code;window[$key]={state:'polling',code};

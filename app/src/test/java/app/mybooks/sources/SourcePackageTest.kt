@@ -64,4 +64,9 @@ class SourcePackageTest {
     @Test fun oversizedPackageRejected() {
         invalid(packageJson(extra = "\"pad\": \"" + "x".repeat(70_000) + "\","), "larger than")
     }
+    @Test fun jsonPackageCannotTakeLegacyAudiobookBayIdentity() {
+        assertThrows(SourceException.ProtectedSource::class.java) {
+            SourcePackage.parse(packageJson().replace("org.example.books", "audiobookbay"))
+        }
+    }
 }

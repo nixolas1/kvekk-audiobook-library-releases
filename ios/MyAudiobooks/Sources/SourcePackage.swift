@@ -8,13 +8,16 @@ struct SourcePackage: Identifiable, Sendable {
     let hosts: Set<String>
     let raw: SourceJSON
     let metadataOnly: Bool
-    var isBuiltIn: Bool { id == AudibleCatalog.sourceID }
+    static let reservedNativeIDs: Set<String> = ["audible", "audible.catalog", "audible.owned", "audiobookdb", "org.librivox.official"]
+    let declarationHash: String
+    let isNativeDeclaration: Bool
+    var isBuiltIn: Bool { isNativeDeclaration && id == AudibleCatalog.sourceID }
     var isHTML: Bool { raw["execution"].text == "declarative-html" }
     var supportsPublicLibrary: Bool { raw["capabilities"].strings.contains("library.public") }
     var supportsDetails: Bool { isHTML ? !raw["detail"].object.isEmpty : !raw["details"].object.isEmpty }
     var canDownload: Bool { !metadataOnly && (isHTML ? raw["capabilities"].strings.contains("acquisition.resolve") : (raw["acquisition"]["type"].text == "files" || !raw["search"]["fields"]["audioUrl"].strings.isEmpty || raw["search"]["templates"]["audioUrl"].text != nil || !raw["details"]["fields"]["audioUrl"].strings.isEmpty || raw["details"]["templates"]["audioUrl"].text != nil)) }
 
-    init(data: Data, metadataOnly: Bool = false) throws {
+    init(data: Data, metadataOnly: Bool = false, nativeDeclaration: Bool = false) throws {
         guard data.count <= 64 * 1024 else { throw SourceError.invalid("Source packages must be smaller than 64 KB.") }
         let root = try JSONDecoder().decode(SourceJSON.self, from: data)
         guard root["protocolVersion"].text == "1", ["declarative-json", "declarative-html"].contains(root["execution"].text ?? ""),
@@ -24,6 +27,9 @@ struct SourcePackage: Identifiable, Sendable {
               Set(caps).isSubset(of: root["execution"].text == "declarative-html" ? ["catalog.search", "acquisition.resolve", "account.sign-in"] : ["catalog.search", "catalog.details", "acquisition.resolve", "library.public"]) else { throw SourceError.invalid("This source asks for unsupported capabilities.") }
         guard let id = root["id"].text, id.range(of: "^[a-z0-9][a-z0-9._-]{2,63}$", options: .regularExpression) != nil,
               let name = root["name"].text, !name.isEmpty, let version = root["version"].text else { throw SourceError.invalid("The source package is missing its identity.") }
+        guard nativeDeclaration || !Self.reservedNativeIDs.contains(id) else { throw SourceError.invalid("This catalog is built in and cannot be replaced by an add-on.") }
+        self.isNativeDeclaration = nativeDeclaration
+        self.declarationHash = SourceMarketplace.hash(data)
         let hosts = root["domains"].strings
         guard (1...8).contains(hosts.count), Set(hosts).count == hosts.count, hosts.allSatisfy(SourceURLPolicy.validateHost),
               let base = root["baseUrl"].text.flatMap(URL.init(string:)) else { throw SourceError.invalid("The source package has invalid domains.") }
@@ -32,7 +38,8 @@ struct SourcePackage: Identifiable, Sendable {
         self.hosts = Set(hosts); self.raw = root; self.metadataOnly = metadataOnly
         _ = try SourceURLPolicy.validate(base, hosts: self.hosts)
         if isHTML { try HTMLSourceRules.validate(root); return }
-        guard !root["search"]["fields"]["id"].strings.isEmpty, !root["search"]["fields"]["title"].strings.isEmpty else { throw SourceError.invalid("The source must map book IDs and titles.") }
+        guard (!root["search"]["fields"]["id"].strings.isEmpty || root["search"]["extract"]["id"]["from"].text != nil),
+              (!root["search"]["fields"]["title"].strings.isEmpty || root["search"]["extract"]["title"]["from"].text != nil) else { throw SourceError.invalid("The source must map book IDs and titles.") }
         guard let searchURL = root["search"]["url"].text, let question = searchURL.firstIndex(of: "?"),
               searchURL[question...].contains("{query}"), !searchURL[..<question].contains("{query}") else { throw SourceError.invalid("Search query variables must appear in the query string.") }
         _ = try template(root["search"]["url"], variables: ["query"])
@@ -44,6 +51,13 @@ struct SourcePackage: Identifiable, Sendable {
                 guard let from = extraction["from"].text, !from.isEmpty else { throw SourceError.invalid("Field extraction requires a JSON path.") }
                 _ = try SourceJSON.null.select(from)
                 if let path = extraction["value"].text { _ = try SourceJSON.null.select(path) }
+                if let path = extraction["append"].text {
+                    guard extraction["value"].text != nil else { throw SourceError.invalid("Appended extraction requires a value path.") }
+                    _ = try SourceJSON.null.select(path)
+                }
+                if let separator = extraction["afterLast"].text {
+                    guard !separator.isEmpty, separator.unicodeScalars.prefix(11).count <= 10 else { throw SourceError.invalid("Invalid extraction separator.") }
+                }
                 if !extraction["where"].object.isEmpty {
                     guard let path = extraction["where"]["path"].text, !extraction["where"]["equals"].strings.isEmpty else { throw SourceError.invalid("Invalid extraction filter.") }
                     _ = try SourceJSON.null.select(path)
@@ -100,17 +114,34 @@ struct SourcePackage: Identifiable, Sendable {
                 if !filter.object.isEmpty {
                     nodes = try nodes.filter { node in !(try node.select(filter["path"].text ?? "").flatMap(\.strings)).filter(filter["equals"].strings.contains).isEmpty }
                 }
-                output = try nodes.flatMap { node -> [String] in
-                    if let path = extract["value"].text { return try node.select(path).flatMap(\.strings) }
-                    return node.strings
+                var extracted: [SourceJSON] = []
+                for node in nodes.prefix(200) {
+                    try Task.checkCancellation()
+                    let found = try extract["value"].text.map { try node.select($0) } ?? [node]
+                    var text = try SourceJSON.fieldStrings(found)
+                    if let append = extract["append"].text, let main = text.first,
+                       let extra = try SourceJSON.fieldStrings(node.select(append)).first {
+                        text = [sourcePrefix(main + " " + extra, scalars: 20_000)]
+                    }
+                    extracted += text.map(SourceJSON.string)
+                    guard extracted.count <= 200 else { throw SourceError.tooLarge }
+                }
+                output = try SourceJSON.fieldStrings(extracted)
+                if let separator = extract["afterLast"].text {
+                    output = output.compactMap { value in
+                        guard let range = value.range(of: separator, options: .backwards) else { return nil }
+                        let suffix = String(value[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+                        return suffix.isEmpty ? nil : suffix
+                    }
                 }
                 if let prefix = extract["stripPrefix"].text { output = output.filter { $0.hasPrefix(prefix) }.map { String($0.dropFirst(prefix.count)) } }
                 if !extract["labels"].object.isEmpty { output = output.compactMap { extract["labels"][$0].text } }
                 if extract["numeric"].text == "true" { output = output.filter { Double($0)?.isFinite == true } }
-                if let prefix = extract["prefix"].text { output = output.map { prefix + $0 } }
+                if let prefix = extract["prefix"].text { output = output.map { sourcePrefix(prefix, scalars: 1000) + $0 } }
                 output = Array(output.prefix(min(20, max(1, Int(extract["max"].text ?? "10") ?? 10))))
             }
-            return output.map { sourceText($0) }.filter { !$0.isEmpty }
+            let limit = name == "description" ? 20_000 : name == "tags" ? 200 : 1000
+            return try SourceJSON.fieldStrings(output.map(SourceJSON.string)).map { sourceText($0, limit: limit) }.filter { !$0.isEmpty }
         }
         func value(_ name: String) throws -> String? { try values(name).first }
         let id = try value("id") ?? base?.bookID
@@ -128,10 +159,10 @@ struct SourcePackage: Identifiable, Sendable {
         let seconds = try value("durationSeconds").flatMap(Self.seconds) ?? value("durationMs").flatMap(Double.init).map { $0 / 1000 } ?? base?.durationSeconds ?? 0
         let bytes = try value("sizeBytes").flatMap(Double.init).flatMap { $0.isFinite && $0 > 0 && $0 < Double(Int64.max) ? Int64($0) : nil } ?? base?.sizeBytes ?? 0
         var book = SourceBook(sourceID: self.id, bookID: id, title: sourceText(title, limit: 1000),
-                          author: try values("author").joined(separator: ", ").nonEmpty ?? base?.author ?? "Unknown author",
-                          summary: try values("description").joined(separator: " ").nonEmpty ?? base?.summary ?? "",
+                          author: try sourceText(values("author").joined(separator: ", "), limit: 1000).nonEmpty ?? base?.author ?? "Unknown author",
+                          summary: try sourceText(values("description").joined(separator: " "), limit: 20_000).nonEmpty ?? base?.summary ?? "",
                           coverURL: cover, series: try value("series") ?? base?.series,
-                          narrator: try values("narrator").joined(separator: ", ").nonEmpty ?? base?.narrator,
+                          narrator: try sourceText(values("narrator").joined(separator: ", "), limit: 1000).nonEmpty ?? base?.narrator,
                           releaseDate: try value("releaseDate") ?? base?.releaseDate,
                           durationSeconds: seconds.isFinite && seconds > 0 ? seconds : 0, sizeBytes: bytes,
                           price: try value("priceLabel") ?? base?.price, availability: try value("availabilityLabel") ?? base?.availability,

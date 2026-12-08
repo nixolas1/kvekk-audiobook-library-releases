@@ -41,4 +41,14 @@ class FinishedRatingOriginTest {
         assertNull(ratingRestoredFlag(unfinished.copy(ownsCompletion = false), added))
         assertNull(ratingOrigin(feedback))
     }
+    @Test fun readingLegacyFeedbackDropsActionsWithoutChangingOwnershipOrigin() {
+        val legacy = candidate.copy(audioUrl = "https://audio.example.org/file", audioKind = "http",
+            sourceUrl = "https://source.example.org/book", preview = app.mybooks.sources.AudioPreview("audible", "a", "https://audio.example.org/sample"))
+        val origin = RatingOrigin(listOf(ratingRecordOrigin(null, added)))
+        val stored = withRatingOrigin(feedback.copy(bookJson = Json.encodeToString(legacy)), origin)
+        val read = ratingCatalog(stored)
+        assertNull(read.audioUrl); assertNull(read.audioKind); assertNull(read.sourceUrl); assertNull(read.preview)
+        assertEquals(origin, ratingOrigin(stored))
+        assertEquals(legacy.title, read.title)
+    }
 }

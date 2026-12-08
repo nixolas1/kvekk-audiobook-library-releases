@@ -16,7 +16,7 @@ enum HTMLSourceRules {
         guard root["protocolVersion"].text == "1", caps.contains("catalog.search"), Set(caps).count == caps.count,
               Set(caps).isSubset(of: ["catalog.search", "acquisition.resolve", "account.sign-in"]),
               let id = root["id"].text, id.range(of: "^[a-z0-9][a-z0-9._-]{2,63}$", options: .regularExpression) != nil,
-              !["audible", "audible.owned", "audiobookdb"].contains(id),
+              !SourcePackage.reservedNativeIDs.contains(id),
               let name = root["name"].text, !name.isEmpty, let version = root["version"].text,
               version.range(of: "^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$", options: .regularExpression) != nil else { throw SourceError.invalid("Invalid HTML source identity or capabilities.") }
         let domains = root["domains"].strings, hosts = Set(domains)
@@ -74,6 +74,7 @@ enum HTMLSourceRules {
             if type == "split", transform["separators"].strings.isEmpty || transform["separators"].strings.count > 4 || transform["separators"].strings.contains("") { throw SourceError.invalid("Invalid HTML separators.") }
             if type == "maxLength", !(1...4000).contains(Int(transform["max"].text ?? "0") ?? 0) { throw SourceError.invalid("Invalid HTML text length.") }
         }
+        guard (spec["join"].text ?? "").unicodeScalars.prefix(121).count <= 120 else { throw SourceError.tooLarge }
         for nested in spec["parts"].array + spec["fallbacks"].array { try validateField(nested, depth: depth + 1) }
     }
     private static func validateAccount(_ auth: SourceJSON, hosts: Set<String>) throws {
@@ -101,42 +102,139 @@ enum HTMLSourceRules {
         else if (1...4).contains(rule["all"].array.count) { for child in rule["all"].array { try validateRule(child, depth: depth + 1) } }
         else { throw SourceError.invalid("Unsupported account verification declaration.") }
     }
-    static func values(_ spec: SourceJSON, in scope: Element) throws -> [String] {
-        if let query = spec.text { return try Array(scope.select(query).array().prefix(1)).map { String(try $0.text().prefix(20000)) }.filter { !$0.isEmpty } }
+    /// One instance is shared by all fields/rows extracted from a page.
+    final class ExtractionBudget {
+        private var remainingNodes: Int
+        private var remainingScalars: Int
+        private var remainingSteps: Int
+        init(nodes: Int = 500_000, scalars: Int = 2_000_000, steps: Int = 1_000_000) {
+            remainingNodes = nodes; remainingScalars = scalars; remainingSteps = steps
+        }
+        private let deadline = ProcessInfo.processInfo.systemUptime + 5
+        func step(nodes: Int = 0, scalars: Int = 0) throws {
+            try Task.checkCancellation()
+            remainingNodes -= nodes; remainingScalars -= scalars; remainingSteps -= 1
+            guard remainingNodes >= 0, remainingScalars >= 0, remainingSteps >= 0,
+                  ProcessInfo.processInfo.systemUptime < deadline else { throw SourceError.tooLarge }
+        }
+    }
+    static let maximumFieldScalars = 20_000
+    private static func bounded(_ value: String, budget: ExtractionBudget) throws -> String {
+        let result = sourcePrefix(value, scalars: maximumFieldScalars)
+        try budget.step(scalars: result.unicodeScalars.count)
+        return result
+    }
+    private static func fieldText(_ node: Node, mode: String, budget: ExtractionBudget) throws -> String {
+        if mode == "own" {
+            try budget.step(nodes: 1)
+            // ownText examines direct text/br children, never nested element content.
+            for _ in node.getChildNodes() { try budget.step(nodes: 1) }
+            guard let element = node as? Element else { return "" }
+            return try bounded(element.ownText(), budget: budget)
+        }
+        var pending = [node], output = "", remaining = maximumFieldScalars
+        while let current = pending.popLast() {
+            try budget.step(nodes: 1)
+            if mode == "raw" {
+                let raw: String?
+                if let text = current as? TextNode { raw = text.getWholeText() }
+                else { raw = current.nodeName() == "br" ? "\n" : nil }
+                if let raw {
+                    let part = sourcePrefix(raw, scalars: remaining)
+                    let emitted = part.unicodeScalars.count
+                    try budget.step(scalars: emitted)
+                    remaining -= emitted; output += part
+                    if remaining == 0 { break }
+                }
+            }
+            pending.append(contentsOf: current.getChildNodes().reversed())
+        }
+        if mode == "raw" { return output }
+        guard let element = node as? Element else { return "" }
+        return try bounded(element.text(), budget: budget)
+    }
+    static func values(_ spec: SourceJSON, in scope: Element, budget: ExtractionBudget = ExtractionBudget(), depth: Int = 0) throws -> [String] {
+        try budget.step()
+        guard depth <= 4 else { throw SourceError.tooLarge }
+        if let query = spec.text {
+            guard let node = try scope.select(query).first() else { return [] }
+            let text = try fieldText(node, mode: "text", budget: budget)
+            return text.isEmpty ? [] : [text]
+        }
         var output: [String] = []
-        if !spec["parts"].array.isEmpty { for child in spec["parts"].array { output += try values(child, in: scope) } }
-        else {
+        if !spec["parts"].array.isEmpty {
+            for child in spec["parts"].array {
+                output += try values(child, in: scope, budget: budget, depth: depth + 1)
+                guard output.count <= 200 else { throw SourceError.tooLarge }
+            }
+        } else {
             let nodes = try spec["selector"].text.map { Array(try scope.select($0).array().prefix(200)) } ?? [scope]
             let picked = spec["pick"].text == "all" ? nodes : spec["pick"].text == "last" ? Array(nodes.suffix(1)) : Array(nodes.prefix(1))
-            output = try picked.map { node in
-                if let attribute = spec["attr"].text { return try node.attr(attribute) }
-                switch spec["text"].text { case "raw": return rawText(node); case "own": return node.ownText(); default: return try node.text() }
-            }.map { String($0.prefix(20000)) }
+            for node in picked {
+                try budget.step()
+                if let attribute = spec["attr"].text { output.append(try bounded(node.attr(attribute), budget: budget)) }
+                else { output.append(try fieldText(node, mode: spec["text"].text ?? "text", budget: budget)) }
+            }
         }
-        for transform in spec["transforms"].array { output = output.flatMap { apply(transform, to: $0) }.prefix(200).map { $0 } }
+        for transform in spec["transforms"].array {
+            try budget.step()
+            var next: [String] = []
+            for value in output {
+                next += try apply(transform, to: value, budget: budget)
+                guard next.count <= 200 else { throw SourceError.tooLarge }
+            }
+            output = next
+        }
         output = output.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        if output.isEmpty { for fallback in spec["fallbacks"].array { let found = try values(fallback, in: scope); if !found.isEmpty { return found } } }
-        if let separator = spec["join"].text, !output.isEmpty { return [output.joined(separator: separator)] }
+        if output.isEmpty {
+            for fallback in spec["fallbacks"].array {
+                let found = try values(fallback, in: scope, budget: budget, depth: depth + 1)
+                if !found.isEmpty { return found }
+            }
+        }
+        if let separator = spec["join"].text, !output.isEmpty {
+            var joined = ""
+            for value in output {
+                joined = try concatenate(joined, joined.isEmpty ? "" : separator, value, budget: budget)
+            }
+            return [joined]
+        }
         return output
     }
-    private static func rawText(_ node: Node) -> String {
-        var pending = [node], output = "", count = 0
-        while let current = pending.popLast(), count < 200_000, output.count < 20000 {
-            count += 1
-            if let text = current as? TextNode { output += text.getWholeText() }
-            else if current.nodeName() == "br" { output += "\n" }
-            else { pending.append(contentsOf: current.getChildNodes().reversed()) }
+    /// Check capacity before concatenation or replacement allocates an expanded value.
+    private static func concatenate(_ parts: String..., budget: ExtractionBudget) throws -> String {
+        var count = 0
+        for part in parts {
+            count += part.unicodeScalars.prefix(maximumFieldScalars + 1).count
+            guard count <= maximumFieldScalars else { throw SourceError.tooLarge }
         }
-        return String(output.prefix(20000))
+        try budget.step(scalars: count)
+        return parts.joined()
     }
-    private static func apply(_ rule: SourceJSON, to value: String) -> [String] {
+    private static func apply(_ rule: SourceJSON, to value: String, budget: ExtractionBudget) throws -> [String] {
+        try budget.step()
         let text = rule["text"].text ?? ""
         switch rule["type"].text {
         case "trim": return [value.trimmingCharacters(in: .whitespacesAndNewlines)]
-        case "lowercase": return [value.lowercased()]
-        case "prefix": return value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? [] : [text + value]
-        case "suffix": return value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? [] : [value + text]
-        case "replace": return [value.replacingOccurrences(of: rule["from"].text ?? "", with: rule["to"].text ?? "")]
+        case "lowercase": return [try bounded(value.lowercased(), budget: budget)]
+        case "prefix": return value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? [] : [try concatenate(text, value, budget: budget)]
+        case "suffix": return value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? [] : [try concatenate(value, text, budget: budget)]
+        case "replace":
+            let from = rule["from"].text ?? "", to = rule["to"].text ?? ""
+            guard !from.isEmpty else { throw SourceError.tooLarge }
+            var rest = value[...], output = "", count = 0
+            while let range = rest.range(of: from) {
+                try budget.step()
+                let prefix = String(rest[..<range.lowerBound])
+                count += prefix.unicodeScalars.count + to.unicodeScalars.prefix(maximumFieldScalars + 1).count
+                guard count <= maximumFieldScalars else { throw SourceError.tooLarge }
+                output += prefix; output += to; rest = rest[range.upperBound...]
+            }
+            count += rest.unicodeScalars.count
+            guard count <= maximumFieldScalars else { throw SourceError.tooLarge }
+            try budget.step(scalars: count)
+            output.append(contentsOf: rest)
+            return [output]
         case "stripPrefix": return [value.hasPrefix(text) ? String(value.dropFirst(text.count)) : value]
         case "stripSuffix": return [value.hasSuffix(text) ? String(value.dropLast(text.count)) : value]
         case "between":
@@ -149,7 +247,24 @@ enum HTMLSourceRules {
             let range = trimmed.range(of: separator, options: rule["type"].text == "splitLast" ? .backwards : [])
             guard let range, range.lowerBound > trimmed.startIndex, range.upperBound < trimmed.endIndex else { return rule["part"].text == "after" ? [] : [trimmed] }
             return [rule["part"].text == "after" ? String(trimmed[range.upperBound...]) : String(trimmed[..<range.lowerBound])]
-        case "split": return rule["separators"].strings.reduce([value]) { output, separator in output.flatMap { $0.components(separatedBy: separator) } }
+        case "split":
+            var values = [value]
+            for separator in rule["separators"].strings {
+                guard !separator.isEmpty else { throw SourceError.tooLarge }
+                var pieces: [String] = []
+                for value in values {
+                    var rest = value[...]
+                    while let range = rest.range(of: separator) {
+                        try budget.step()
+                        guard pieces.count < 199 else { throw SourceError.tooLarge }
+                        pieces.append(String(rest[..<range.lowerBound])); rest = rest[range.upperBound...]
+                    }
+                    guard pieces.count < 200 else { throw SourceError.tooLarge }
+                    pieces.append(String(rest))
+                }
+                values = pieces
+            }
+            return values
         case "maxLength": return [String(value.prefix(Int(rule["max"].text ?? "1000") ?? 1000))]
         case "sizeToBytes":
             let bounded = String(value.prefix(500))

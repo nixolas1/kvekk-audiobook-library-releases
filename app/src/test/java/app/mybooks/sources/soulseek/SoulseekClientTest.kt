@@ -24,12 +24,12 @@ import kotlin.concurrent.thread
 
 class SoulseekClientTest {
 
-    private fun testClient() = SoulseekClient(
+    private fun testClient(readTimeoutMs: Int = 4_000) = SoulseekClient(
         connectTimeoutMs = 4_000,
         searchCollectMs = 700L,
         searchSettleMs = 200L,
         transferReadyTimeoutMs = 5_000L,
-        socketReadTimeoutMs = 4_000,
+        socketReadTimeoutMs = readTimeoutMs,
         allowLoopbackPeers = true,
         pingIntervalMs = 60_000L,
     )
@@ -208,6 +208,16 @@ class SoulseekClientTest {
     }
 
     @Test
+    fun queuedDownloadSurvivesControlSocketIdleTimeouts() = runBlocking(Dispatchers.IO) {
+        val bytes = ByteArray(1024) { it.toByte() }
+        runMockDownloadScenario("Audiobooks/Book/Chapter.mp3", bytes, null, null, AtomicLong(-1L), CopyOnWriteArrayList(),
+            queuedMs = 450L, controlReadTimeoutMs = 100) { file, size ->
+            assertEquals(bytes.size.toLong(), size)
+            assertArrayEquals(bytes, file.readBytes())
+        }
+    }
+
+    @Test
     fun downloadFileResumesFromExistingPartOffset() = runBlocking(Dispatchers.IO) {
         val payload = ByteArray(12_288) { i -> ((i * 17 + 3) and 0xFF).toByte() }
         val resumeAt = 4_096
@@ -255,12 +265,17 @@ class SoulseekClientTest {
     @Test
     fun defaultPeerAddressPolicyRejectsLoopbackAndInvalidEndpoints() {
         val prodClient = SoulseekClient()
+        for (ip in listOf("10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "169.254.169.254", "100.64.0.1", "198.18.0.1", "192.0.2.1", "198.51.100.1", "203.0.113.1")) {
+            assertFalse(ip, prodClient.isPeerAddressAllowed(ip, 2234))
+        }
         assertFalse(prodClient.isPeerAddressAllowed("127.0.0.1", 2234))
         assertFalse(prodClient.isPeerAddressAllowed("0.0.0.0", 2234))
-        assertFalse(prodClient.isPeerAddressAllowed("203.0.113.5", 0))
-        assertFalse(prodClient.isPeerAddressAllowed("203.0.113.5", 70000))
-        assertTrue(prodClient.isPeerAddressAllowed("203.0.113.5", 2234))
+        assertFalse(prodClient.isPeerAddressAllowed("8.8.8.8", 0))
+        assertFalse(prodClient.isPeerAddressAllowed("8.8.8.8", 70000))
+        assertTrue(prodClient.isPeerAddressAllowed("8.8.8.8", 2234))
 
+        assertFalse(prodClient.isPeerAddressAllowed("008.008.008.008", 2234))
+        assertFalse(SoulseekClient(localAddresses = { setOf("8.8.8.8") }).isPeerAddressAllowed("8.8.8.8", 2234))
         val localClient = SoulseekClient(allowLoopbackPeers = true)
         assertTrue(localClient.isPeerAddressAllowed("127.0.0.1", 2234))
         assertFalse(localClient.isPeerAddressAllowed("0.0.0.0", 2234))
@@ -516,6 +531,8 @@ class SoulseekClientTest {
         denyReason: String?,
         observedOffset: AtomicLong,
         statuses: CopyOnWriteArrayList<String>,
+        queuedMs: Long = 50L,
+        controlReadTimeoutMs: Int = 4_000,
         verify: (File, Long) -> Unit,
     ) {
         val tempDir = Files.createTempDirectory("soulseek-client-test").toFile()
@@ -572,7 +589,7 @@ class SoulseekClientTest {
 
                             pOut.write(SoulseekProtocol.encodePlaceInQueueResponse(remotePath, 2))
                             pOut.flush()
-                            Thread.sleep(50)
+                            Thread.sleep(queuedMs)
                             pOut.write(
                                 SoulseekProtocol.encodeTransferRequest(
                                     direction = SoulseekProtocol.DIRECTION_UPLOAD,
@@ -626,7 +643,7 @@ class SoulseekClientTest {
                         }
                     }
 
-                    val client = testClient()
+                    val client = testClient(controlReadTimeoutMs)
                     val lastProgress = AtomicLong(0L)
                     try {
                         val creds = SoulseekCredentials("alice", "pass", "127.0.0.1", server.localPort)

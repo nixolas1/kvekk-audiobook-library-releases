@@ -83,6 +83,7 @@ class LibbyManagementScreenTest {
                     if (result == "error") throw java.io.IOException("Synthetic offline")
                     sync()
                 }
+                path.matches(Regex("/libraries/[a-z]+/media/42")) -> """{"id":"42","title":"The Lantern Library","mediaType":"audiobook"}"""
                 path.endsWith("/availability") -> if (result == "hold") """{"items":[{"id":"42","availableCopies":0,"isHoldable":true}]}""" else """{"items":[{"id":"42","availableCopies":2}]}"""
                 path.endsWith("/periods") -> """{"preference":[21,"days"]}"""
                 circulation != null -> { mutations.incrementAndGet(); mutationCard.set(if (circulation.groupValues[1] == "card-c") 1 else 0); "{}" }

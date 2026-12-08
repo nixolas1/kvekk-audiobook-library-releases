@@ -60,14 +60,14 @@ internal fun detailLoanStatusLabel(offer: CatalogBook): String =
     editions: List<CatalogBook> = emptyList(), onSelectEdition: (CatalogBook) -> Unit = {},
     matchingLoanCount: Int = 0, onManageLoan: () -> Unit = {},
     cardTagSuffix: String = "",
-    libbyConnected: Boolean = false, libbyLoans: List<LibbyLoan> = emptyList(), libbyHolds: List<LibbyHold> = emptyList(),
+    trustedLibby: Boolean = false, libbyConnected: Boolean = false, libbyLoans: List<LibbyLoan> = emptyList(), libbyHolds: List<LibbyHold> = emptyList(),
     lending: LibbyLending? = null, onAcquireOffer: ((CatalogBook) -> Unit)? = null,
     onOpenLibby: (CatalogBook) -> Unit = {}, onConnect: (CatalogBook) -> Unit = {},
 ) {
     val isAudible = offer.sourceId in setOf("audible", "audible.owned")
     val downloadable = isOwned && !releasePending
     val libraryEditions = editions.ifEmpty { listOf(offer) }
-    val isLibby = isLibbySourceId(offer.sourceId)
+    val isLibby = trustedLibby
     val facts = detailOfferFacts(offer, displayed).filterNot { it == offer.priceLabel || it == offer.availabilityLabel ||
         (isLibby && libraryEditions.map(::reportedQuality).distinct().size > 1 && it == reportedQuality(offer)) }
     val release = detailOfferRelease(offer, displayed).takeUnless { isLibby && libraryEditions.map { it.releaseDate }.distinct().size > 1 }
@@ -130,7 +130,7 @@ internal fun detailLoanStatusLabel(offer: CatalogBook): String =
                 Text(narrator, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
             } else if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodySmall)
             val providerFooter = downloadAction != null && !isAudible && !suppressAcquisition && matchingLoanCount <= 1
-            if (isLibbySourceId(offer.sourceId)) {
+            if (trustedLibby) {
                 // One card per edition: the shared recording facts stay above, each library gets its own row and action.
                 LibbyOfferRows(group = editions.ifEmpty { listOf(offer) }, sourceName = sourceName, connected = libbyConnected, loans = libbyLoans, holds = libbyHolds,
                     lending = lending, suppressAcquisition = suppressAcquisition, onAcquire = onAcquire, onAcquireOffer = onAcquireOffer,
@@ -205,7 +205,7 @@ internal fun detailLoanStatusLabel(offer: CatalogBook): String =
         ModalBottomSheet(onDismissRequest = { lending?.clear(scope.first, scope.second) }) {
             Text("Choose a library card", Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.titleMedium)
             state.options.forEach { option ->
-                TextButton(onClick = { lending?.submit(option) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp)) { Text(option.cardLabel) }
+                TextButton(onClick = { lending?.submit(option) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp)) { Text(listOfNotNull(option.confirmedTitle, option.confirmedLibrary, option.cardLabel, if (option.action == LibbyLendingAction.HOLD) "Place hold" else "Borrow and download").joinToString(" · ")) }
             }
             Spacer(Modifier.height(24.dp))
         }

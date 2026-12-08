@@ -27,6 +27,17 @@ internal class PublicLibrarySpec private constructor(
         if (xml.length > MAX_XML_CHARS) throw SourceException.SourceChanged("public shelf response is too large")
         if (DTD.containsMatchIn(xml)) throw SourceException.SourceChanged("public shelf XML declares a DTD or entity")
         val doc = try {
+            // SAX checks depth without creating a recursively traversed DOM first.
+            val sax = javax.xml.parsers.SAXParserFactory.newInstance()
+            runCatching { sax.setFeature("http://xml.org/sax/features/external-general-entities", false) }
+            runCatching { sax.setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+            sax.newSAXParser().parse(InputSource(StringReader(xml)), object : org.xml.sax.helpers.DefaultHandler() {
+                private var depth = 0
+                override fun startElement(uri: String?, localName: String?, qName: String?, attributes: org.xml.sax.Attributes?) {
+                    if (++depth > 64) throw SAXException("RSS is nested too deeply")
+                }
+                override fun endElement(uri: String?, localName: String?, qName: String?) { depth-- }
+            })
             val factory = DocumentBuilderFactory.newInstance()
             // Android's parser does not support every JAXP feature. The declaration check above
             // rejects entity-bearing XML even if one of these defense-in-depth flags is absent.

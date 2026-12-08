@@ -48,4 +48,10 @@ class AcquisitionPlannerTest {
         val none = AcquisitionPlanner.planFor(cb(null), hosts) as AcquisitionPlan.Unavailable
         assertEquals(false, none.retryable)
     }
+    @Test fun transferItemsOnlyRetainSupportedPublicMagnetFields() {
+        val item = AcquisitionPlanner.transferItem(cb("magnet:?xt=urn:btih:$hash&dn=Book&x.pe=127.0.0.1:80&ws=http://localhost/a&tr=udp%3A%2F%2Ft.example.org%3A80"), hosts) as TransferItem.Torrent
+        assertTrue(item.magnetUri!!.contains("dn=Book"))
+        assertTrue(item.magnetUri!!.contains("t.example.org"))
+        assertTrue(!item.magnetUri!!.contains("x.pe") && !item.magnetUri!!.contains("localhost"))
+    }
 }

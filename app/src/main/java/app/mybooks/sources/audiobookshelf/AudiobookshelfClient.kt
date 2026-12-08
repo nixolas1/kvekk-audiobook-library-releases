@@ -178,7 +178,7 @@ class AudiobookshelfClient(
                         if ((body?.contentLength() ?: 0) > limit) throw AudiobookshelfException(message = "Server response is too large")
                         source?.request(limit + 1)
                         if ((source?.buffer?.size ?: 0) > limit) throw AudiobookshelfException(message = "Server response is too large")
-                        val result = runCatching { Json.parseToJsonElement(source?.readUtf8().orEmpty()) as? JsonObject }.getOrNull()
+                        val result = runCatching { app.mybooks.sources.SourceJson.parse(source?.readUtf8().orEmpty()) as? JsonObject }.getOrNull()
                         // Only an explicit item reference proves indexing; never use an upload batch id.
                         (result?.text("libraryItemId") ?: result?.obj("libraryItem")?.text("id"))?.takeIf { id -> id.isNotBlank() }
                     }
@@ -257,7 +257,7 @@ class AudiobookshelfClient(
         if (source.buffer.size > 8L * 1024 * 1024) throw AudiobookshelfException(message = "Server response is too large")
         val text = source.readUtf8()
         if (acceptEmpty && (text.isBlank() || text == "OK")) return@use JsonObject(emptyMap())
-        try { Json.parseToJsonElement(text) as? JsonObject ?: throw IllegalArgumentException() } catch (_: Exception) { throw AudiobookshelfException(message = "Server returned invalid data") }
+        try { app.mybooks.sources.SourceJson.parse(text) as? JsonObject ?: throw IllegalArgumentException() } catch (_: Exception) { throw AudiobookshelfException(message = "Server returned invalid data") }
     }
     private fun checkStatus(r: Response) { if (!r.isSuccessful) throw AudiobookshelfException(r.code, when (r.code) { 401 -> "Reconnect Audiobookshelf"; 403 -> "This account does not have permission"; 404 -> "Server item was not found"; 429 -> "Too many requests; try again later"; else -> "Audiobookshelf request failed (${r.code})" }) }
     private fun parseCredentials(user: JsonObject): AudiobookshelfCredentials {

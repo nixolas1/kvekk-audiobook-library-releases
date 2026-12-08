@@ -46,14 +46,14 @@ internal data class BookRating(val rating: Double, val count: Int, val url: Stri
 internal fun preferredBookRating(book: CatalogBook): BookRating? {
     val audibleRating = book.audibleRating
     val audibleCount = book.audibleRatingCount
-    val audibleUrl = book.audibleUrl
+    val audibleUrl = app.mybooks.sources.ProviderLinks.rating(book.audibleUrl, "Audible")
     if (book.sourceId in setOf("audible", "audible.owned") && audibleRating != null &&
         audibleCount != null && audibleUrl != null) {
         return BookRating(audibleRating, audibleCount, audibleUrl, "Audible")
     }
     val goodreadsRating = book.goodreadsRating
     val goodreadsCount = book.goodreadsRatingCount
-    val goodreadsUrl = book.goodreadsUrl
+    val goodreadsUrl = app.mybooks.sources.ProviderLinks.rating(book.goodreadsUrl, "Goodreads")
     return if (goodreadsRating != null && goodreadsCount != null && goodreadsUrl != null)
         BookRating(goodreadsRating, goodreadsCount, goodreadsUrl, "Goodreads") else null
 }
@@ -65,9 +65,9 @@ internal data class InlineRating(val rating: Double, val count: Int?, val url: S
 
 internal fun inlineRating(book: CatalogBook): InlineRating? = when {
     book.audibleRating?.let { it in 0.0..5.0 } == true ->
-        InlineRating(book.audibleRating!!, book.audibleRatingCount, book.audibleUrl, "Audible")
+        InlineRating(book.audibleRating!!, book.audibleRatingCount, app.mybooks.sources.ProviderLinks.rating(book.audibleUrl, "Audible"), "Audible")
     book.goodreadsRating?.let { it in 0.0..5.0 } == true ->
-        InlineRating(book.goodreadsRating!!, book.goodreadsRatingCount, book.goodreadsUrl, "Goodreads")
+        InlineRating(book.goodreadsRating!!, book.goodreadsRatingCount, app.mybooks.sources.ProviderLinks.rating(book.goodreadsUrl, "Goodreads"), "Goodreads")
     else -> null
 }
 
@@ -96,7 +96,7 @@ internal fun inlineRatingDisplay(book: CatalogBook): InlineRatingDisplay? = inli
             Icon(Icons.Rounded.Star, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurface)
         }
         display.countLabel?.let { label ->
-            val link = rating.url
+            val link = app.mybooks.sources.ProviderLinks.rating(rating.url, rating.provider)
             Text(label, Modifier.padding(start = 4.dp).then(
                 if (link != null) Modifier.clickable(role = Role.Button, onClickLabel = "Open ${rating.provider} ratings") {
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))) }

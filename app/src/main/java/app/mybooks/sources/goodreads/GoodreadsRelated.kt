@@ -1,5 +1,6 @@
 package app.mybooks.sources.goodreads
 
+import app.mybooks.sources.normalizedMetadata
 import app.mybooks.sources.CatalogBook
 import app.mybooks.sources.catalogWorkKey
 import app.mybooks.sources.sameDetailWork
@@ -55,7 +56,10 @@ class GoodreadsRelated(
             // Concurrent refreshes share the response produced after they started waiting.
             if (lastKey == key && lastResult != null && generation.get() > requestedGeneration) return@withLock lastResult!!
             val file = File(cacheDir, MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).joinToString("") { "%02x".format(it) } + ".json")
-            val cached = runCatching { Json.decodeFromString<GoodreadsRelatedResult>(file.readText()) }.getOrNull()
+            val cached = runCatching {
+                val saved = Json.decodeFromString<GoodreadsRelatedResult>(file.readText())
+                saved.copy(books = saved.books.map { it.normalizedMetadata() })
+            }.getOrNull()
             if (!force && cached != null && clock() - cached.checkedAt in 0 until TTL) return@withLock cached
             try {
                 check(clock() >= retryAt) { "Goodreads is rate limited. Try again later." }
@@ -123,7 +127,7 @@ class GoodreadsRelated(
     private suspend fun configuration(): Pair<String, String> {
         config?.let { return it }
         val doc = Jsoup.parse(fetch("$origin/giveaway"))
-        val root = Json.parseToJsonElement(doc.selectFirst("script#__NEXT_DATA__")?.data() ?: error("Missing public configuration")).jsonObject
+        val root = app.mybooks.sources.SourceJson.parse(doc.selectFirst("script#__NEXT_DATA__")?.data() ?: error("Missing public configuration")).jsonObject
         val key = root["props"]?.jsonObject?.get("pageProps")?.jsonObject?.get("apiKey")?.jsonPrimitive?.contentOrNull ?: error("Missing public configuration")
         val path = doc.select("script[src]").map { it.attr("src") }.firstOrNull { Regex("/_next/static/chunks/pages/_app-[a-zA-Z0-9]+\\.js").matches(it) } ?: error("Missing application bundle")
         val bundle = fetch(origin + path)
@@ -137,7 +141,7 @@ class GoodreadsRelated(
         repeat(2) { attempt ->
             try {
                 val (endpoint, key) = configuration()
-                val root = Json.parseToJsonElement(fetch(endpoint, buildJsonObject { put("query", query); put("variables", variables) }.toString(), key)).jsonObject
+                val root = app.mybooks.sources.SourceJson.parse(fetch(endpoint, buildJsonObject { put("query", query); put("variables", variables) }.toString(), key)).jsonObject
                 check(root["errors"]?.jsonArray.isNullOrEmpty()) { "Goodreads could not return recommendations. Try again later." }
                 return root["data"]?.jsonObject ?: error("Missing GraphQL data")
             } catch (e: ConfigExpired) { config = null; if (attempt == 1) error("Goodreads access is temporarily unavailable. Try again later.") }
@@ -167,7 +171,7 @@ class GoodreadsRelated(
                 },
                     goodreadsUrl = "https://www.goodreads.com/book/show/$id",
                     goodreadsRating = (stats?.get("averageRating") as? JsonPrimitive)?.doubleOrNull?.takeIf { it in 0.0..5.0 },
-                    goodreadsRatingCount = (stats?.get("ratingsCount") as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 })
+                    goodreadsRatingCount = (stats?.get("ratingsCount") as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }).normalizedMetadata()
             }
         }
         private const val SIMILAR_QUERY = "query(\$id:ID!,\$pagination:PaginationInput){getSimilarBooks(id:\$id,pagination:\$pagination){edges{node{legacyId title imageUrl work{stats{averageRating ratingsCount}} primaryContributorEdge{node{name}}}}}}"

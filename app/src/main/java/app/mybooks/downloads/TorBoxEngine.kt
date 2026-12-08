@@ -185,7 +185,9 @@ internal open class TorBoxEngine(
         dir.mkdirs()
         val file = File(dir, ID_FILE)
         runCatching { file.readText().trim().toLong() }.getOrNull()?.takeIf { it > 0 }?.let { return it }
-        val id = call { remote.create(magnet) }
+        val safeMagnet = TorrentNetworkPolicy.sanitizedMagnet(magnet)
+            ?: throw TransferFailure("The magnet link is not valid.")
+        val id = call { remote.create(safeMagnet) }
         if (id <= 0) throw TransferFailure("TorBox did not accept the torrent.")
         TorrentEngine.writeAtomically(file, id.toString().toByteArray())
         return id

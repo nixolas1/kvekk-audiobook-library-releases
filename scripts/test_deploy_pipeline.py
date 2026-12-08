@@ -23,14 +23,23 @@ class PipelineTest(unittest.TestCase):
             self.assertIn('nested/.gitignore', p.tree_hash(root))
 
     def test_pr_head_reconciles_after_push_without_duplicate_creation(self):
-        stale = dict(number=22, state='OPEN', headRefOid='old')
+        stale = dict(number=22, state='OPEN', headRefOid='old', headRefName='branch', baseRefName='main', isCrossRepository=False)
         current = dict(stale, headRefOid='new')
         with patch.object(deploy, 'run', side_effect=[json.dumps([stale]), json.dumps([current])]) as run, patch.object(p.time, 'sleep'):
-            self.assertEqual(p.matching_prs('branch', 'new'), [current])
+            self.assertEqual(p.matching_prs('branch', 'new', 'owner/repo'), [current])
             self.assertEqual(run.call_count, 2)
-            self.assertTrue(all(call.args[0][1:3] == ['pr', 'list'] for call in run.call_args_list))
+            self.assertTrue(all(call.args[0][1:5] == ['pr', 'list', '--repo', 'owner/repo'] for call in run.call_args_list))
         with patch.object(deploy, 'run', return_value=json.dumps([stale])), patch.object(p.time, 'sleep'):
-            with self.assertRaisesRegex(ValueError, 'Existing branch PR'): p.matching_prs('branch', 'new')
+            with self.assertRaisesRegex(ValueError, 'Existing branch PR'): p.matching_prs('branch', 'new', 'owner/repo')
+
+    def test_pr_identity_rejects_same_commit_from_other_heads(self):
+        expected = dict(number=22, state='OPEN', headRefOid='new',
+                        headRefName='branch', baseRefName='main', isCrossRepository=False)
+        for changed in ({'headRefName': 'other'}, {'baseRefName': 'other'},
+                        {'isCrossRepository': True}, {'isCrossRepository': None}):
+            candidate = dict(expected, **changed)
+            with self.subTest(changed=changed), patch.object(deploy, 'run', return_value=json.dumps([candidate])), patch.object(p.time, 'sleep'):
+                self.assertEqual(p.matching_prs('branch', 'new', 'owner/repo'), [])
 
     def fixture(self, folder):
         output = Path(folder) / 'evidence'; output.mkdir()
@@ -138,6 +147,48 @@ class PipelineTest(unittest.TestCase):
                 run.assert_not_called()
             self.assertFalse(any('push' in a for a in calls))
 
+    def test_head_moved_after_selection_propagates_pin_failure_before_post_merge_steps(self):
+        with tempfile.TemporaryDirectory() as folder:
+            pipeline = self.fixture(folder)
+            pipeline.source_repository = 'owner/repo'
+            notes = pipeline.output / 'public-notes.md'; notes.write_text('Notes')
+            completed = ['prepare', 'signed-build', 'stage', 'source-tag', 'public-release', 'verify-public']
+            pipeline.state.update(root=str(deploy.ROOT), output=str(pipeline.output), config=pipeline.cfg,
+                                  notes=deploy.sha(notes), done=completed.copy())
+            selected = dict(number=22, state='OPEN', headRefOid=pipeline.state['source'],
+                            headRefName=pipeline.state['branch'], baseRefName='main', isCrossRepository=False)
+            remote_head = [pipeline.state['source']]
+            mismatch = deploy.CommandError('Head branch was modified. Review and try the merge again.')
+            git_calls = []
+            def git(*args):
+                git_calls.append(args)
+                if args == ('fetch', 'origin', 'main'): return ''
+                if args in [('rev-parse', 'origin/main^{tree}'), ('rev-parse', pipeline.state['source'] + '^{tree}')]: return 'released-tree'
+                if args == ('push', '-u', 'origin', pipeline.state['branch']): return ''
+                self.fail('Unexpected post-merge Git command: ' + str(args))
+            def github(argv, **kwargs):
+                self.assertEqual(argv[3:5], ['--repo', 'owner/repo'])
+                if argv[:3] == ['gh', 'pr', 'list']: return json.dumps([selected])
+                if argv[:3] == ['gh', 'pr', 'view']:
+                    # The branch changes after candidate selection but before the merge request.
+                    remote_head[0] = 'd' * 40
+                    return json.dumps({'isDraft': False})
+                if argv[:3] == ['gh', 'pr', 'merge']:
+                    self.assertEqual(argv[-2:], ['--match-head-commit', pipeline.state['source']])
+                    self.assertNotEqual(remote_head[0], argv[-1])
+                    raise mismatch
+                self.fail('Unexpected GitHub mutation: ' + str(argv))
+            with patch.object(pipeline, 'source'), patch.object(deploy, 'git', side_effect=git), \
+                 patch.object(deploy, 'run', side_effect=github), patch.object(pipeline, 'evidence') as evidence:
+                with self.assertRaises(deploy.CommandError) as raised:
+                    pipeline.execute()
+                self.assertIs(raised.exception, mismatch)
+                evidence.assert_not_called()
+            self.assertEqual(git_calls.count(('fetch', 'origin', 'main')), 1)
+            self.assertEqual(pipeline.state['done'], completed)
+            self.assertFalse(pipeline.state.get('finished', False))
+            self.assertEqual(json.loads(pipeline.journal.read_text())['intent'], 'merge-release-pr')
+
     def test_prepare_commit_crash_recovers_frozen_tree_without_rebuild(self):
         with tempfile.TemporaryDirectory() as folder:
             pipeline=self.fixture(folder); pipeline.state['preparedTree']='prepared-tree'; pipeline.state['website']={'index.html':'saved'}
@@ -181,6 +232,7 @@ class PipelineTest(unittest.TestCase):
             output=Path(folder)/'evidence';output.mkdir(); notes=output/'public-notes.md';notes.write_text('Notes')
             journal=Path(folder)/'journal.json'
             pipeline=p.Pipeline(output,None,deploy.defaults(),journal)
+            pipeline.source_repository='owner/repo'
             pipeline.state=dict(done=[],run='fixture',root=str(root),output=str(output),config=deploy.defaults(),notes=deploy.sha(notes),version='2026.11.15',code=999,branch='codex/release',base=base,mainBefore=base)
             failed=[False]
             def failing_git(*args,**kwargs):
@@ -190,18 +242,24 @@ class PipelineTest(unittest.TestCase):
             with patch.object(deploy,'ROOT',root),patch.object(deploy,'git',side_effect=failing_git):
                 pipeline.intent('prepare')
                 with self.assertRaisesRegex(deploy.CommandError,'network'):pipeline.prepare()
-                pipeline=p.Pipeline(output,None,deploy.defaults(),journal);pipeline.prepare();pipeline.complete('prepare')
+                pipeline=p.Pipeline(output,None,deploy.defaults(),journal);pipeline.source_repository='owner/repo';pipeline.prepare();pipeline.complete('prepare')
                 self.assertEqual(git('status','--porcelain'),'')
                 source=git('rev-parse','HEAD')
                 # Drive actual land() against a bare remote with a fixture PR service.
                 pr=[None]
                 def landing_service(argv,**kwargs):
-                    if argv[:3]==['gh','pr','list']: return json.dumps([pr[0]] if pr[0] else [])
+                    if argv[:3]==['gh','pr','list']:
+                        self.assertEqual(argv[3:5], ['--repo', 'owner/repo'])
+                        return json.dumps([pr[0]] if pr[0] else [dict(number=99,state='OPEN',headRefOid=source,headRefName='codex/release',baseRefName='main',isCrossRepository=True)])
                     if argv[:3]==['gh','pr','create']:
-                        pr[0]=dict(number=1,state='OPEN',headRefOid=source);return ''
+                        self.assertEqual(argv[3:5], ['--repo', 'owner/repo'])
+                        pr[0]=dict(number=1,state='OPEN',headRefOid=source,headRefName='codex/release',baseRefName='main',isCrossRepository=False);return ''
+                    if argv[:3] in (['gh','pr','view'], ['gh','pr','ready'], ['gh','pr','merge']):
+                        self.assertEqual(argv[3:5], ['--repo', 'owner/repo'])
                     if argv[:3]==['gh','pr','view']: return json.dumps({'isDraft':True})
                     if argv[:3]==['gh','pr','ready']:return ''
                     if argv[:3]==['gh','pr','merge']:
+                        self.assertEqual(argv[-2:], ['--match-head-commit', source])
                         merged=git('commit-tree',git('rev-parse',source+'^{tree}'),'-p',base,'-m','fixture rebase merge')
                         git('update-ref','refs/heads/main',merged);git('push','origin','main');pr[0]['state']='MERGED';return ''
                     self.fail('unexpected landing command '+str(argv))
@@ -209,10 +267,14 @@ class PipelineTest(unittest.TestCase):
                     pipeline.land();pipeline.land()
                 self.assertNotEqual(git('rev-parse','origin/main'),source)
                 self.assertEqual(git('rev-parse','origin/main^{tree}'),git('rev-parse',source+'^{tree}'))
-                crashed=[False]; commit_failed=[False]
+                crashed=[False]; commit_failed=[False]; evidence_merged=[False]
                 def gh(argv,**kwargs):
                     if argv[:3]==['gh','pr','list']:
-                        return json.dumps([dict(number=2,state='MERGED',headRefOid=git('rev-parse','HEAD'))])
+                        return json.dumps([dict(number=2,state='MERGED' if evidence_merged[0] else 'OPEN',headRefOid=git('rev-parse','HEAD'),headRefName=pipeline.state['evidenceBranch'],baseRefName='main',isCrossRepository=False)])
+                    if argv[:3]==['gh','pr','merge']:
+                        self.assertEqual(argv[3:5], ['--repo', 'owner/repo'])
+                        self.assertEqual(argv[-2:], ['--match-head-commit', pipeline.state['finalHead']])
+                        evidence_merged[0]=True; return ''
                     self.fail('unexpected service mutation '+str(argv))
                 real_git=git
                 def crash_git(*args):
@@ -225,9 +287,11 @@ class PipelineTest(unittest.TestCase):
                 with patch.object(pipeline,'source_origin'),patch.object(deploy,'git',side_effect=crash_git),patch.object(deploy,'run',side_effect=gh):
                     with self.assertRaisesRegex(ValueError,'commit hook'):pipeline.evidence()
                 pipeline=p.Pipeline(output,None,deploy.defaults(),journal)
+                pipeline.source_repository='owner/repo'
                 with patch.object(pipeline,'source_origin'),patch.object(deploy,'git',side_effect=crash_git),patch.object(deploy,'run',side_effect=gh):
                     with self.assertRaisesRegex(ValueError,'crash after'):pipeline.evidence()
                 pipeline=p.Pipeline(output,None,deploy.defaults(),journal)
+                pipeline.source_repository='owner/repo'
                 with patch.object(pipeline,'source_origin'),patch.object(deploy,'git',side_effect=real_git),patch.object(deploy,'run',side_effect=gh):pipeline.evidence()
                 changed=git('diff','--name-only',pipeline.state['evidenceBase']+'...HEAD').splitlines()
                 self.assertEqual(len(changed),1);self.assertTrue(changed[0].startswith('docs/development/verification-'))

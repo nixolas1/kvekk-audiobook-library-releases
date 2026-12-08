@@ -85,7 +85,7 @@ class SourcePackage private constructor(
         fun parse(json: String): SourcePackage {
             if (json.toByteArray(Charsets.UTF_8).size > MAX_PACKAGE_BYTES) bad("package is larger than ${MAX_PACKAGE_BYTES / 1024} KB")
             val parsed = try {
-                Json.parseToJsonElement(json)
+                app.mybooks.sources.SourceJson.parse(json)
             } catch (e: Exception) {
                 bad("not valid JSON")
             }
@@ -93,7 +93,7 @@ class SourcePackage private constructor(
 
             val id = root.req("id")
             if (!idRegex.matches(id)) bad("id must match ${idRegex.pattern}")
-            if (id == AudiobookDbSource.ID) throw SourceException.ProtectedSource(id)
+            if (id == AudiobookDbSource.ID || id == "audiobookbay" || id in setOf("audible", "audible.owned", "libby", "downpour", "kobo", "audiobookshelf", "soulseek")) throw SourceException.ProtectedSource(id)
             val name = TextSanitizer.line(root.req("name"), 60).ifEmpty { bad("name is empty") }
             val description = TextSanitizer.line(root.str("description"), 300)
             val version = root.req("version")
@@ -324,7 +324,7 @@ class DeclarativeSource(private val pkg: SourcePackage, private val fetcher: Htt
     }
 
     private fun parseJson(body: String): JsonElement = try {
-        Json.parseToJsonElement(body)
+        app.mybooks.sources.SourceJson.parse(body)
     } catch (e: Exception) {
         throw SourceException.SourceChanged("response is not JSON", e)
     }

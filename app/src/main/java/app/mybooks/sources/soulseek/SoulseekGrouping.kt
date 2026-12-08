@@ -93,7 +93,7 @@ object SoulseekGrouping {
     )
 
     fun sanitizeSearchQuery(raw: String): String {
-        val withoutJoiningApostrophes = JOINING_APOSTROPHE_REGEX.replace(raw, "")
+        val withoutJoiningApostrophes = JOINING_APOSTROPHE_REGEX.replace(raw.take(512), "")
         return NON_ALNUM_REGEX.replace(withoutJoiningApostrophes, " ").trim()
     }
 
@@ -128,7 +128,7 @@ object SoulseekGrouping {
     fun isAudioFile(path: String): Boolean = extensionOf(path) in AUDIO_EXTENSIONS
 
     fun normalizePath(rawPath: String): String =
-        rawPath.replace('\\', '/').replace(Regex("/+"), "/").trimEnd('/')
+        (if (SoulseekLimits.validPath(rawPath)) rawPath else "").replace('\\', '/').replace(Regex("/+"), "/").trimEnd('/')
 
     fun parentFolderOf(rawPath: String): String {
         val normalized = normalizePath(rawPath)
@@ -145,7 +145,7 @@ object SoulseekGrouping {
     internal fun groupingFolderOf(rawPath: String): String {
         val parent = parentFolderOf(rawPath)
         if (parent.isEmpty()) return parent
-        val immediateName = parent.substringAfterLast('/').trim()
+        val immediateName = parent.substringAfterLast('/').replace(Regex("\\s+"), " ").trim()
         if (!DISC_SEGMENT_REGEX.matches(immediateName)) return parent
         val grandparent = parentFolderOf(parent)
         if (grandparent.isEmpty()) return parent
@@ -185,11 +185,17 @@ object SoulseekGrouping {
         )
 
         val groups = LinkedHashMap<GroupKey, MutableGroup>()
-        for (response in responses) {
+        var processed = 0
+        var pathBytes = 0L
+        for (response in responses.take(SoulseekLimits.MAX_RESPONSES)) {
             val username = response.username.trim()
-            if (username.isEmpty()) continue
+            if (SoulseekProtocol.validateUsername(username) != null) continue
             val usernameKey = username.lowercase(Locale.ROOT)
-            for (file in response.files) {
+            for (file in response.files.take(SoulseekLimits.MAX_FILES)) {
+                if (++processed > SoulseekLimits.MAX_SEARCH_FILES) break
+                if (!SoulseekLimits.validPath(file.remotePath)) continue
+                pathBytes += file.remotePath.length * 2L
+                if (pathBytes > SoulseekLimits.MAX_PATH_BYTES) break
                 if (!isAudioFile(file.remotePath)) continue
                 val folderPath = groupingFolderOf(file.remotePath)
                 val key = GroupKey(usernameKey, folderPath)
@@ -209,8 +215,8 @@ object SoulseekGrouping {
             }
         }
 
-        val normalizedQuery = SearchRanking.normalize(query)
-        val allQueryTokens = normalizedTokens(query)
+        val normalizedQuery = SearchRanking.normalize(query.take(512))
+        val allQueryTokens = normalizedTokens(query.take(512))
         val meaningfulQueryTokens = allQueryTokens
             .filterNot { it in QUERY_STOPWORDS }
             .distinct()
@@ -420,9 +426,10 @@ object SoulseekGrouping {
         files: List<SoulseekRemoteFile>,
         query: String = "",
     ): Pair<String, String> {
-        val queryTokens = normalizedTokens(query)
+        if (!SoulseekLimits.validPath(folderPath) || files.any { !SoulseekLimits.validPath(it.remotePath) || it.fileName.length > SoulseekLimits.MAX_SEGMENT }) return "" to ""
+        val queryTokens = normalizedTokens(query.take(512))
         val rawSegments = folderPath.split('/')
-            .map { it.trim() }
+            .map { it.replace(Regex("\\s+"), " ").trim() }
             .filter { it.isNotEmpty() }
             .filterNot { it.startsWith("@@") || (it.length == 2 && it[1] == ':') }
 
@@ -603,7 +610,8 @@ object SoulseekGrouping {
         LEADING_INDEX_REGEX.replace(text, "").trim()
 
     internal fun cleanSegment(raw: String): String {
-        var s = normalizeUnderscores(raw).trim()
+        if (raw.length > SoulseekLimits.MAX_SEGMENT) return ""
+        var s = normalizeUnderscores(raw).replace(Regex("\\s+"), " ").trim()
         s = BRACKET_TAG_REGEX.replace(s) { match ->
             if (isTechnicalTag(match.groupValues[1])) "" else match.value
         }

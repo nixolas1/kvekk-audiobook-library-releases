@@ -103,7 +103,7 @@ class OkHttpHtmlClient(client: OkHttpClient = OkHttpClient(), private val maxByt
     }
 }
 
-internal class HtmlPage(val url: HttpUrl, val status: Int, val body: String)
+internal class HtmlPage(val url: HttpUrl, val status: Int, val body: String, val privileged: Boolean = true)
 
 /**
  * Policy layer between a plugin and its [HtmlHttpClient]: https-only fixed domains, manual redirects, and the cookie jar.
@@ -140,7 +140,7 @@ internal class HtmlSession(
         val key = secretKey ?: return
         val raw = try { store?.read(key) } catch (_: Exception) { null } ?: return
         try {
-            val o = Json.parseToJsonElement(raw) as JsonObject
+            val o = app.mybooks.sources.SourceJson.parse(raw) as JsonObject
             val originHosts = (o["h"] as? JsonArray)?.map { (it as JsonPrimitive).content }?.toSet()
             // One-time migration from the previous native ABB client, whose sole cookie origin was fixed.
             val legacyAbb = originHosts == null && key == "audiobookbay.session" && cookieHosts == setOf("audiobookbay.lu")
@@ -187,12 +187,14 @@ internal class HtmlSession(
         var url = start
         var body = form
         var bodyOrigin = start
+        var privileged = form != null
         for (hop in 0..MAX_REDIRECTS) {
             requireDeclared(url)
             val headers = LinkedHashMap<String, String>()
             headers["Accept"] = "text/html,application/xhtml+xml"
             headers["User-Agent"] = userAgent
             cookieHeader(url)?.let { headers["Cookie"] = it }
+            privileged = privileged || "Cookie" in headers
             val r = client.execute(HtmlRequest(url, headers, body))
             absorb(url, r.setCookies)
             if (r.status in OkHttpHtmlClient.REDIRECTS) {
@@ -208,7 +210,7 @@ internal class HtmlSession(
                 url = next
                 continue
             }
-            return HtmlPage(url, r.status, checkedBody(r))
+            return HtmlPage(url, r.status, checkedBody(r), privileged)
         }
         throw SourceException.SourceChanged("too many redirects")
     }

@@ -81,6 +81,7 @@ class SoulseekLibraryRepository(
     }
 
     suspend fun acquire(offer: CatalogBook, targetBook: Book? = null): String = acquireMutex.withLock {
+        offerStore.awaitLoaded()
         require(offer.sourceId == SoulseekSource.ID) { "Choose a Soulseek result." }
         check(account.isSignedIn()) { "Sign in to Soulseek in Sources first." }
         check(offerStore.get(offer.id) != null) { "This Soulseek result expired. Search again to download." }
@@ -124,6 +125,7 @@ class SoulseekLibraryRepository(
     }
 
     suspend fun enqueueBook(book: Book): String = acquireMutex.withLock {
+        offerStore.awaitLoaded()
         check(account.isSignedIn()) { "Sign in to Soulseek in Sources first." }
         val offerId = offerIdFrom(book)
             ?: throw IllegalArgumentException("This book does not reference a Soulseek offer.")

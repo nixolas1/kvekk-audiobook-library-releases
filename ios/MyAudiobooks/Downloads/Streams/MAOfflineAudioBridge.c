@@ -103,7 +103,32 @@ static int encodeFIFO(AVAudioFifo *fifo, AVCodecContext *encoder, AVPacket *pack
     }
     return 0;
 }
-static int resampleFrame(SwrContext *resampler, AVFrame *frame, AVAudioFifo *fifo, AVCodecContext *encoder) {
+// Own the configured input description: decoder contexts can change as packets arrive.
+typedef struct {
+    SwrContext *context;
+    AVChannelLayout layout;
+    enum AVSampleFormat format;
+    int rate;
+} MAOfflineResampler;
+static void freeResampler(MAOfflineResampler *resampler) {
+    swr_free(&resampler->context);
+    av_channel_layout_uninit(&resampler->layout);
+}
+static int resampleFrame(MAOfflineResampler *input, AVFrame *frame, AVAudioFifo *fifo, AVCodecContext *encoder) {
+    SwrContext *resampler = input->context;
+    if (!resampler) return -1;
+    if (frame) {
+        // Reject format changes before libswresample sees any plane. Comparing with the
+        // live decoder would be unsafe: it may already describe this changed frame.
+        if (frame->sample_rate != input->rate || frame->format != input->format ||
+            !av_channel_layout_check(&frame->ch_layout) ||
+            av_channel_layout_compare(&frame->ch_layout, &input->layout) != 0 ||
+            frame->nb_samples <= 0 || frame->nb_samples > 1024 * 1024 || !frame->extended_data) return -1;
+        int planes = av_sample_fmt_is_planar(input->format) ? input->layout.nb_channels : 1;
+        for (int plane = 0; plane < planes; ++plane) {
+            if (!frame->extended_data[plane]) return -1;
+        }
+    }
     int inputCount = frame ? frame->nb_samples : 0;
     int samples = swr_get_out_samples(resampler, inputCount);
     // A same-rate conversion can have no buffered samples at end of input.
@@ -121,7 +146,7 @@ static int resampleFrame(SwrContext *resampler, AVFrame *frame, AVAudioFifo *fif
     av_freep(&converted[0]); av_freep(&converted);
     return result;
 }
-static int receiveDecoded(AVCodecContext *decoder, AVFrame *frame, SwrContext *resampler, AVAudioFifo *fifo,
+static int receiveDecoded(AVCodecContext *decoder, AVFrame *frame, MAOfflineResampler *resampler, AVAudioFifo *fifo,
     AVCodecContext *encoder, AVPacket *encoded, AVFormatContext *output, AVStream *destination,
     int64_t *position, int64_t maximum, MAOfflineInterrupt *work) {
     int status;
@@ -144,7 +169,7 @@ int32_t MAPrepareOfflineAudioChapteredParts(const char *const *paths, int32_t co
     AVFormatContext *input = NULL, *output = NULL;
     AVCodecContext *encoder = NULL, *decoder = NULL;
     AVAudioFifo *fifo = NULL;
-    SwrContext *resampler = NULL;
+    MAOfflineResampler resampler = {0};
     AVFrame *frame = NULL;
     AVPacket *packet = NULL, *encoded = NULL;
     AVStream *destination = NULL;
@@ -223,8 +248,12 @@ int32_t MAPrepareOfflineAudioChapteredParts(const char *const *paths, int32_t co
             decoder = codec ? avcodec_alloc_context3(codec) : NULL;
             if (!decoder || avcodec_parameters_to_context(decoder, source->codecpar) < 0 || avcodec_open2(decoder, codec, NULL) < 0 ||
                 decoder->sample_rate <= 0 || decoder->sample_rate > 192000 || decoder->ch_layout.nb_channels <= 0 || decoder->ch_layout.nb_channels > 8 ||
-                swr_alloc_set_opts2(&resampler, &encoder->ch_layout, encoder->sample_fmt, encoder->sample_rate,
-                    &decoder->ch_layout, decoder->sample_fmt, decoder->sample_rate, 0, NULL) < 0 || swr_init(resampler) < 0) goto cleanup;
+                !av_channel_layout_check(&decoder->ch_layout) || av_get_bytes_per_sample(decoder->sample_fmt) <= 0 ||
+                av_channel_layout_copy(&resampler.layout, &decoder->ch_layout) < 0) goto cleanup;
+            resampler.rate = decoder->sample_rate;
+            resampler.format = decoder->sample_fmt;
+            if (swr_alloc_set_opts2(&resampler.context, &encoder->ch_layout, encoder->sample_fmt, encoder->sample_rate,
+                    &resampler.layout, resampler.format, resampler.rate, 0, NULL) < 0 || swr_init(resampler.context) < 0) goto cleanup;
         }
         int status;
         stage = 40;
@@ -241,7 +270,7 @@ int32_t MAPrepareOfflineAudioChapteredParts(const char *const *paths, int32_t co
                     if (av_interleaved_write_frame(output, packet) < 0 || avio_tell(output->pb) > maximum) goto cleanup;
                 } else {
                     if (avcodec_send_packet(decoder, packet) < 0 ||
-                        receiveDecoded(decoder, frame, resampler, fifo, encoder, encoded, output, destination, &position, maximum, &work) < 0) goto cleanup;
+                        receiveDecoded(decoder, frame, &resampler, fifo, encoder, encoded, output, destination, &position, maximum, &work) < 0) goto cleanup;
                 }
                 packetCount++;
             }
@@ -251,13 +280,13 @@ int32_t MAPrepareOfflineAudioChapteredParts(const char *const *paths, int32_t co
         if (!remux) {
             stage = 50;
             if (avcodec_send_packet(decoder, NULL) < 0 ||
-                receiveDecoded(decoder, frame, resampler, fifo, encoder, encoded, output, destination, &position, maximum, &work) < 0) goto cleanup;
+                receiveDecoded(decoder, frame, &resampler, fifo, encoder, encoded, output, destination, &position, maximum, &work) < 0) goto cleanup;
             int flushed;
             do {
-                flushed = resampleFrame(resampler, NULL, fifo, encoder);
+                flushed = resampleFrame(&resampler, NULL, fifo, encoder);
                 if (flushed < 0 || encodeFIFO(fifo, encoder, encoded, output, destination, 0, &position, maximum, &work) < 0) goto cleanup;
             } while (flushed > 0);
-            swr_free(&resampler); avcodec_free_context(&decoder);
+            freeResampler(&resampler); avcodec_free_context(&decoder);
         }
         avformat_close_input(&input);
     }
@@ -274,7 +303,7 @@ int32_t MAPrepareOfflineAudioChapteredParts(const char *const *paths, int32_t co
 cleanup:
     if (result == -1) result = -stage;
     if (stop(&work)) result = -2;
-    if (resampler) swr_free(&resampler);
+    freeResampler(&resampler);
     if (fifo) av_audio_fifo_free(fifo);
     if (decoder) avcodec_free_context(&decoder);
     if (encoder) avcodec_free_context(&encoder);

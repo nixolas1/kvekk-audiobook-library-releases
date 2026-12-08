@@ -6,7 +6,22 @@ object TextSanitizer {
     const val MAX_AUTHOR = 300
     const val MAX_DESCRIPTION = 4000
 
-    private val tagRegex = Regex("<[^>]*>")
+    private const val MAX_INPUT = 32_000
+    private fun stripTags(raw: String): String {
+        val text = raw.take(MAX_INPUT)
+        val out = StringBuilder(text.length)
+        var start = 0
+        while (start < text.length) {
+            val open = text.indexOf('<', start)
+            if (open < 0) { out.append(text, start, text.length); break }
+            out.append(text, start, open)
+            val close = text.indexOf('>', open + 1)
+            if (close < 0) { out.append(text, open, text.length); break }
+            out.append(' ')
+            start = close + 1
+        }
+        return out.toString()
+    }
     private val spaceRegex = Regex("\\s+")
     private val entities = mapOf("&amp;" to "&", "&lt;" to "<", "&gt;" to ">", "&quot;" to "\"", "&#39;" to "'", "&nbsp;" to " ")
 
@@ -42,9 +57,23 @@ object TextSanitizer {
 
     /** Preserve publisher paragraph boundaries while decoding and removing markup. */
     fun paragraphs(raw: String?): String {
-        if (raw.isNullOrBlank()) return ""
-        val blocks = raw.replace("\r\n", "\n").replace('\r', '\n')
-            .replace(Regex("(?i)<br\\s*/?>|</?(?:p|div|li|blockquote|h[1-6])(?:\\s[^>]*)?>"), "\n\n")
+        val text = raw?.take(MAX_INPUT) ?: return ""
+        if (text.isBlank()) return ""
+        val blocks = buildString {
+            var at = 0
+            while (at < text.length) {
+                val open = text.indexOf('<', at)
+                if (open < 0) { append(text, at, text.length); break }
+                append(text, at, open)
+                val close = text.indexOf('>', open + 1)
+                if (close < 0) { append(text, open, text.length); break }
+                val tag = text.substring(open + 1, close).trimStart().removePrefix("/")
+                    .takeWhile { it.isLetterOrDigit() }.lowercase()
+                if (tag in setOf("br", "p", "div", "li", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6")) append("\n\n")
+                else append(text, open, close + 1)
+                at = close + 1
+            }
+        }.replace("\r\n", "\n").replace('\r', '\n')
         return blocks.split(Regex("\\n[ \\t]*\\n+"))
             .map { org.jsoup.Jsoup.parseBodyFragment(it).text().trim() }
             .filter { it.isNotEmpty() }.joinToString("\n\n")
@@ -64,7 +93,7 @@ object TextSanitizer {
 
     private fun collapse(raw: String?): String {
         if (raw == null) return ""
-        var s = tagRegex.replace(raw, " ")
+        var s = stripTags(raw)
         for ((k, v) in entities) s = s.replace(k, v)
         return spaceRegex.replace(s.filter { !it.isISOControl() || it.isWhitespace() }, " ").trim()
     }

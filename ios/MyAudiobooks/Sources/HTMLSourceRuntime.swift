@@ -86,9 +86,10 @@ enum HTMLSourceRuntime {
         let doc = try document(data, package: package, detail: false, pageURL: pageURL), block = package.raw["search"], fields = block["fields"]
         let nodes = Array(try doc.select(block["item"].text ?? "").array().prefix(200))
         var books: [SourceBook] = [], seen = Set<String>()
+        let extraction = HTMLSourceRules.ExtractionBudget()
         for node in nodes {
             try Task.checkCancellation()
-            func values(_ key: String) throws -> [String] { if case .null = fields[key] { return [] }; return try HTMLSourceRules.values(fields[key], in: node) }
+            func values(_ key: String) throws -> [String] { if case .null = fields[key] { return [] }; return try HTMLSourceRules.values(fields[key], in: node, budget: extraction) }
             guard let rawID = try values("id").first, let id = try? bookID(rawID, package: package), seen.insert(id).inserted,
                   let title = try values("title").first else { continue }
             let rawCover = try values("cover").first

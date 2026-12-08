@@ -36,7 +36,7 @@ class LibbyLibraryDirectory(private val fetcher: HttpFetcher) {
     }
 
     suspend fun resolveLibrary(library: LibbyLibrary): LibbyLibrary {
-        val metadata = Json.parseToJsonElement(fetcher.get("https://thunder.api.overdrive.com/v2/libraries/${library.key}", setOf("thunder.api.overdrive.com")).requireOk()).jsonObject
+        val metadata = app.mybooks.sources.SourceJson.parse(fetcher.get("https://thunder.api.overdrive.com/v2/libraries/${library.key}", setOf("thunder.api.overdrive.com")).requireOk()).jsonObject
         val key = metadata["preferredKey"]?.jsonPrimitive?.contentOrNull ?: throw SourceException.SourceChanged("Missing library key")
         val name = metadata["name"]?.jsonPrimitive?.contentOrNull ?: library.name
         return library.copy(key = key, name = name)
@@ -44,7 +44,7 @@ class LibbyLibraryDirectory(private val fetcher: HttpFetcher) {
 
     companion object {
         internal fun parse(json: String): List<LibbyLibrary> {
-            val root = Json.parseToJsonElement(json).jsonObject
+            val root = app.mybooks.sources.SourceJson.parse(json).jsonObject
             if (root["branches"] !is JsonArray && root["systems"] !is JsonArray)
                 throw SourceException.SourceChanged("Library directory response changed")
             val found = mutableListOf<LibbyLibrary>()
@@ -152,7 +152,7 @@ class LibbyCatalogSource(
         return successes.flatten().distinctBy { it.id }.take(50)
     }
     private fun mapMedia(body: String, library: LibbyLibrary): List<CatalogBook> {
-        val items = Json.parseToJsonElement(body).jsonObject["items"] as? JsonArray
+        val items = app.mybooks.sources.SourceJson.parse(body).jsonObject["items"] as? JsonArray
             ?: throw SourceException.SourceChanged("Libby results changed")
         val mapped = DeclarativeSource(original, fetcher).map(body)
         val tags = items.mapNotNull { it as? JsonObject }.associate { item ->
@@ -171,7 +171,7 @@ class LibbyCatalogSource(
     companion object {
         internal fun mediaUrl(key: String, params: String) = "https://thunder.api.overdrive.com/v2/libraries/$key/media?mediaTypes=audiobook&$params"
         internal fun parseTopics(body: String, sourceId: String, libraryKey: String): List<BrowseTopic> {
-            val root = Json.parseToJsonElement(body).jsonObject
+            val root = app.mybooks.sources.SourceJson.parse(body).jsonObject
             val items = root["facets"]?.jsonObject?.get("subjects")?.jsonObject?.get("items") as? JsonArray
                 ?: throw SourceException.SourceChanged("Libby subjects changed")
             return items.mapNotNull { value ->

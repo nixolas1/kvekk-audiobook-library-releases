@@ -15,6 +15,18 @@ import org.jsoup.select.Evaluator
 import org.jsoup.select.QueryParser
 import org.jsoup.select.Selector
 
+private fun budgetExceeded(): Nothing = throw SourceException.SourceChanged("Source field exceeds its output budget.")
+private fun boundedValues(values: Sequence<String>): List<String> {
+    val out = ArrayList<String>()
+    var chars = 0
+    for (value in values) {
+        chars += value.length
+        if (out.size >= HtmlFieldSpec.MAX_MATCHES || value.length > HtmlFieldSpec.MAX_VALUE || chars > 256_000) budgetExceeded()
+        out.add(value)
+    }
+    return out
+}
+
 /** A CSS selector that was compiled and bounds-checked at install time. */
 internal class HtmlSelector private constructor(val source: String, private val evaluator: Evaluator) {
     fun select(root: Element): List<Element> = Selector.select(evaluator, root)
@@ -80,7 +92,18 @@ internal sealed interface HtmlTransform {
     }
 
     class Replace(private val from: String, private val to: String) : HtmlTransform {
-        override fun apply(value: String) = listOf(value.replace(from, to))
+        override fun apply(value: String) = listOf(buildString {
+            var at = 0
+            while (at < value.length) {
+                val next = value.indexOf(from, at)
+                val end = if (next < 0) value.length else next
+                if (length + end - at + (if (next < 0) 0 else to.length) > HtmlFieldSpec.MAX_VALUE) budgetExceeded()
+                append(value, at, end)
+                if (next < 0) break
+                append(to)
+                at = next + from.length
+            }
+        })
     }
 
     class StripPrefix(private val text: String) : HtmlTransform {
@@ -130,7 +153,7 @@ internal sealed interface HtmlTransform {
     class Split(private val separators: List<String>) : HtmlTransform {
         override fun apply(value: String): List<String> {
             var parts = listOf(value)
-            for (s in separators) parts = parts.flatMap { it.split(s) }
+            for (s in separators) parts = boundedValues(parts.asSequence().flatMap { it.splitToSequence(s) })
             return parts.map { it.trim() }.filter { it.isNotEmpty() }
         }
     }
@@ -244,9 +267,16 @@ internal class HtmlFieldSpec private constructor(
 
     fun first(scope: Element): String? = values(scope).firstOrNull()
 
+    /** External public covers may only be the original src of an actual image element. */
+    fun unmodifiedImageSource(scope: Element): String? {
+        if (attr != "src" || transforms.isNotEmpty() || fallbacks.isNotEmpty() || parts.isNotEmpty() || join != null || pick != "first") return null
+        val element = selector?.first(scope) ?: scope
+        return element.takeIf { it.normalName() == "img" }?.attr("src")?.trim()?.takeIf { it.length <= MAX_VALUE }
+    }
+
     private fun own(scope: Element): List<String> {
         var values: List<String> = if (parts.isNotEmpty()) {
-            parts.flatMap { it.values(scope) }
+            boundedValues(parts.asSequence().flatMap { it.values(scope).asSequence() })
         } else {
             val matched = when {
                 selector == null -> listOf(scope)
@@ -254,11 +284,15 @@ internal class HtmlFieldSpec private constructor(
                 pick == "last" -> listOfNotNull(selector.select(scope).lastOrNull())
                 else -> listOfNotNull(selector.first(scope))
             }
-            matched.mapNotNull { read(it) }
+            boundedValues(matched.asSequence().mapNotNull { read(it) })
         }
-        for (t in transforms) values = values.flatMap(t::apply)
+        for (t in transforms) values = boundedValues(values.asSequence().flatMap { t.apply(it).asSequence() })
         values = values.map { it.trim() }.filter { it.isNotEmpty() }
-        if (join != null && values.isNotEmpty()) values = listOf(values.joinToString(join))
+        if (join != null && values.isNotEmpty()) {
+            val joinedSize = values.sumOf { it.length.toLong() } + join.length.toLong() * (values.size - 1)
+            if (joinedSize > MAX_VALUE) budgetExceeded()
+            values = listOf(values.joinToString(join))
+        }
         return values
     }
 
@@ -273,15 +307,18 @@ internal class HtmlFieldSpec private constructor(
 
     private fun rawText(e: Element): String {
         val sb = StringBuilder()
-        fun walk(n: Node) {
-            if (sb.length > MAX_VALUE) return
+        val pending = java.util.ArrayDeque<Node>()
+        pending.add(e)
+        var visited = 0
+        while (pending.isNotEmpty() && sb.length < MAX_VALUE) {
+            if (++visited > 100_000) budgetExceeded()
+            val node = pending.removeLast()
             when {
-                n is TextNode -> sb.append(n.wholeText)
-                n is Element && n.tagName() == "br" -> sb.append('\n')
-                else -> n.childNodes().forEach(::walk)
+                node is TextNode -> sb.append(node.wholeText.take(MAX_VALUE - sb.length))
+                node is Element && node.tagName() == "br" -> sb.append('\n')
+                else -> for (i in node.childNodeSize() - 1 downTo 0) pending.add(node.childNode(i))
             }
         }
-        walk(e)
         return sb.toString()
     }
 

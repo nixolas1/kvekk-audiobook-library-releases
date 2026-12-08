@@ -53,7 +53,7 @@ class Marketplace(private val fetcher: HttpFetcher = OkHttpFetcher()) {
 
         fun parse(body: String, baseUrl: String): MarketplaceCatalog {
             require(body.toByteArray().size <= 256 * 1024) { "Catalog is too large." }
-            val root = Json.parseToJsonElement(body).jsonObject
+            val root = app.mybooks.sources.SourceJson.parse(body).jsonObject
             require(root["catalogVersion"]?.jsonPrimitive?.intOrNull == 1) { "Unsupported marketplace catalog version." }
             val raw = root["plugins"] as? JsonArray ?: error("Catalog has no plugins.")
             require(raw.size <= 200) { "Catalog contains too many plugins." }
@@ -84,7 +84,7 @@ class Marketplace(private val fetcher: HttpFetcher = OkHttpFetcher()) {
             require(json.toByteArray().size <= SourcePackage.MAX_PACKAGE_BYTES) { "Plugin package is too large." }
             val actual = MessageDigest.getInstance("SHA-256").digest(json.toByteArray()).joinToString("") { "%02x".format(it) }
             require(actual == entry.sha256) { "Package checksum changed. Refresh the catalog before installing." }
-            val root = Json.parseToJsonElement(json).jsonObject
+            val root = app.mybooks.sources.SourceJson.parse(json).jsonObject
             require(root["id"]?.jsonPrimitive?.content == entry.id && root["version"]?.jsonPrimitive?.content == entry.version) { "Package does not match its marketplace listing." }
         }
     }

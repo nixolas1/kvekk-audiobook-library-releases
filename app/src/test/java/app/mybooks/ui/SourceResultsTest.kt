@@ -73,6 +73,7 @@ class SourceResultsTest {
         @Test fun detailEligibilityMatchesOnlyRegisteredSourceAndKnownRecordingAliases() {
         assertTrue(detailSourceContains("audible", "audible.owned"))
         assertTrue(detailSourceContains("no.deichman.libby", "libby"))
+        assertFalse(detailSourceContains("no.deichman.libby", "libby.community"))
         assertFalse(detailSourceContains("soulseek", "audible.owned"))
         assertFalse(detailSourceContains("audible", "soulseek"))
         assertFalse(detailSourceContains("no.deichman.libby", "other.library"))

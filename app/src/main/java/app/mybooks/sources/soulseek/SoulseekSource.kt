@@ -31,6 +31,7 @@ class SoulseekSource(
     )
 
     override suspend fun search(query: String): List<CatalogBook> {
+        offerStore.awaitLoaded()
         val normalized = normalizeQuery(query)
         val credentials = credentialsProvider() ?: throw SourceException.AuthRequired(401)
         val sanitized = SoulseekGrouping.sanitizeSearchQuery(normalized).ifBlank { normalized }
@@ -55,7 +56,7 @@ class SoulseekSource(
             }
         }
         offerStore.putAll(offers)
-        return offers.map { it.toCatalogBook() }
+        return offers.filter { offerStore.get(it.id) != null }.map { it.toCatalogBook() }
     }
 
     companion object {

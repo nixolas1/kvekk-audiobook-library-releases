@@ -60,7 +60,7 @@ import SharedCore
         // Build the initial snapshot in locals: reading/mutating an observable property
         // during SwiftUI child construction can register a dependency on a discarded session.
         let storedIDs = defaults.stringArray(forKey: "sources.enabled.v1")
-        var initialIDs = Set(storedIDs ?? selectedRegistry.packages.map(\.id)).subtracting(SourceRegistry.retiredSourceIDs)
+        var initialIDs = Set(storedIDs ?? selectedRegistry.initialSourceIDs.sorted()).subtracting(SourceRegistry.retiredSourceIDs)
         let introduceAudible = self.includesNative && !defaults.bool(forKey: "sources.audible-introduced.v1")
         let introduceDatabase = self.includesNative && !defaults.bool(forKey: "sources.audiobookdb.seeded")
         if storedIDs == nil && introduceAudible && !defaults.bool(forKey: "sources.audible-catalog.seeded") { initialIDs.insert(AudibleCatalog.sourceID) }
@@ -110,7 +110,7 @@ import SharedCore
     }
     func remove(_ id: String) throws { guard !isBuiltIn(id) else { throw SourceError.invalid("This catalog is built in. Disable it instead.") }; try accountService?.logout(sourceID: id); setEnabled(id, false); registry.remove(id) }
     var enabledPackages: [SourcePackage] { packages.filter { enabledIDs.contains($0.id) } }
-    func isBuiltIn(_ id: String) -> Bool { id == LibriVoxCatalog.sourceID || id == AudibleCatalog.sourceID || id == "audible.catalog" || (includesNative && id == "audiobookdb") }
+    func isBuiltIn(_ id: String) -> Bool { package(id)?.isNativeDeclaration == true }
     func package(_ id: String) -> SourcePackage? { packages.first { $0.id == (id == "audible.catalog" ? AudibleCatalog.sourceID : id) } }
     func setEnabled(_ id: String, _ enabled: Bool) { guard !SourceRegistry.retiredSourceIDs.contains(id) else { return }; if enabled { enabledIDs.insert(id) } else { enabledIDs.remove(id) } }
     func cancel() { terminalSearch = nil; generation = UUID(); searchTask?.cancel(); searchTask = nil; projectionGeneration = UUID(); projectionTask?.cancel(); projectionTask = nil; isLoading = false }
@@ -121,13 +121,15 @@ import SharedCore
         cancel(); let query = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { clear(); return }
         lastSourceID = sourceID; browsing = browse
-        let selected = enabledPackages.filter { sourceID == nil || $0.id == sourceID }
         let token = generation
-        books = []; groups = []; errors = [:]; completedSourceIDs = []; isLoading = !selected.isEmpty; searchedQuery = query
+        books = []; groups = []; errors = [:]; completedSourceIDs = []; isLoading = registry.isLoading || !enabledPackages.isEmpty; searchedQuery = query
         let client = self.client
         let library = selectedLibby
         let deadline = ProcessInfo.processInfo.systemUptime + max(0.001, lookupTimeout)
         searchTask = Task {
+            await registry.ready()
+            guard token == generation, !Task.isCancelled else { return }
+            let selected = enabledPackages.filter { sourceID == nil || $0.id == sourceID }
             var results: [String: [SourceBook]] = [:]
             await withTaskGroup(of: Outcome.self) { group in
                 var next = 0
@@ -186,6 +188,8 @@ import SharedCore
     var topicMarketID: String { selectedAudibleMarket ?? AudibleMarket.all[0].id }
     var topicLibrary: LibbyLibrary { selectedLibby }
     func topicReferences(sourceID: String, market: AudibleMarket, force: Bool = false) async throws -> [SourceTopicReference] {
+        await registry.ready()
+        try Task.checkCancellation()
         guard enabledIDs.contains(sourceID), let source = package(sourceID) else { throw SourceError.unknownSource }
         let library = selectedLibby, marketSnapshot = selectedAudibleMarket
         let result = try await SourceOperationDeadline.run(seconds: lookupTimeout) { try await SourceTopicDirectory.shared.topics(package: source, market: market, library: library, force: force) }
@@ -194,6 +198,8 @@ import SharedCore
         return result
     }
     func topicBooks(_ topic: SourceTopicReference, market: AudibleMarket) async throws -> [SourceBook] {
+        await registry.ready()
+        try Task.checkCancellation()
         guard enabledIDs.contains(topic.sourceID), let source = package(topic.sourceID) else { throw SourceError.unknownSource }
         let library = selectedLibby, marketSnapshot = selectedAudibleMarket
         let result = try await SourceOperationDeadline.run(seconds: lookupTimeout) { try await SourceTopicDirectory.shared.books(topic: topic, package: source, market: market, library: library) }
@@ -202,6 +208,8 @@ import SharedCore
         return result
     }
     func browseBooks(_ topic: String, sourceID: String) async throws -> [SourceBook] {
+        await registry.ready()
+        try Task.checkCancellation()
         guard enabledIDs.contains(sourceID), let source = package(sourceID) else { throw SourceError.unknownSource }
         let books = try await client.browse(topic, package: source)
         try Task.checkCancellation()
@@ -209,6 +217,8 @@ import SharedCore
         return books
     }
     func searchBooks(_ query: String, sourceID: String) async throws -> [SourceBook] {
+        await registry.ready()
+        try Task.checkCancellation()
         guard enabledIDs.contains(sourceID), let source = package(sourceID) else { throw SourceError.unknownSource }
         let client = self.client, library = selectedLibby
         let books = try await SourceOperationDeadline.run(seconds: lookupTimeout) {
@@ -227,6 +237,8 @@ import SharedCore
         return books
     }
     func details(_ book: SourceBook) async throws -> SourceBook {
+        await registry.ready()
+        try Task.checkCancellation()
         guard let package = package(book.sourceID) else { throw SourceError.unknownSource }
         if LibbyCatalogAdapter.applies(package) { return book }
         if !package.supportsDetails, package.canDownload, package.raw["acquisition"].object.isEmpty, book.audioURL == nil {
@@ -244,6 +256,8 @@ import SharedCore
         return result
     }
     func resolve(_ book: SourceBook) async throws -> SourceAcquisition {
+        await registry.ready()
+        try Task.checkCancellation()
         guard let package = package(book.sourceID) else { throw SourceError.unknownSource }
         if LibbyCatalogAdapter.applies(package) { return try LibbyCatalogAdapter.resolve(book) }
         let client = self.client

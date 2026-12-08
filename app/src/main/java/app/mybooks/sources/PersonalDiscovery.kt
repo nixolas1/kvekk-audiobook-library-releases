@@ -14,7 +14,7 @@ data class DiscoveryTarget(val kind: String, val name: String, val author: Strin
 }
 
 fun discoveryName(value: String) = SearchRanking.withoutLeadingArticle(SearchRanking.normalize(value))
-fun discoverySeries(value: String?): String? = value?.replace(seriesSuffix, "")?.trim()?.takeIf(String::isNotBlank)
+fun discoverySeries(value: String?): String? = value?.let { MetadataText.line(it, MetadataText.MAX_SERIES) }?.replace(seriesSuffix, "")?.trim()?.takeIf(String::isNotBlank)
 private val seriesSuffix = Regex("\\s*(?:#|,?\\s+(?:book|vol\\.?|volume)\\s+)\\d+(?:[.\\d–, -]*\\d)?[a-z]?$", RegexOption.IGNORE_CASE)
 private val extraWords = Regex("\\b(omnibus|collection|anthology|boxed|box set|stories|novella|short story)\\b", RegexOption.IGNORE_CASE)
 private val words = Regex("[\\p{L}]{3,}")

@@ -40,11 +40,13 @@ def tree_hash(folder):
             and not (p.relative_to(folder).as_posix() == '.gitignore' and p.read_bytes() == b'.vercel\n.env*\n')}
 
 
-def matching_prs(branch, head):
+def matching_prs(branch, head, repository):
     # GitHub can briefly return the previous PR head immediately after a push.
     for attempt in range(3):
-        prs = json.loads(d.run(['gh', 'pr', 'list', '--head', branch, '--state', 'all', '--json', 'number,state,headRefOid']))
-        matches = [pr for pr in prs if pr['headRefOid'] == head]
+        prs = json.loads(d.run(['gh', 'pr', 'list', '--repo', repository, '--head', branch, '--state', 'all', '--json', 'number,state,headRefOid,headRefName,baseRefName,isCrossRepository']))
+        prs = [pr for pr in prs if pr.get('headRefName') == branch
+               and pr.get('baseRefName') == 'main' and pr.get('isCrossRepository') is False]
+        matches = [pr for pr in prs if pr.get('headRefOid') == head]
         if matches: return matches
         if attempt < 2: time.sleep(1)
     if any(pr['state'] == 'OPEN' for pr in prs):
@@ -83,12 +85,18 @@ class Pipeline:
     def source_origin(self):
         allowed = {'nixolas1/myaudiobooks', 'nixolas1/kvekk-audiobook-library', 'nixolas1/kvekk-audiobook-library-releases', 'nixolas1/kvekk-audiobook-library-app'}
         urls = d.git('remote', 'get-url', '--all', '--push', 'origin').splitlines() + d.git('remote', 'get-url', '--all', 'origin').splitlines()
+        repository = None
         for url in urls:
             match = re.fullmatch(r'(?:https://github.com/|git@github.com:)([^/]+/[^/]+?)(?:\.git)?', url)
             if not match or match[1] not in allowed: raise ValueError('Origin is not the approved source repository.')
             info = d.api('repos/' + match[1])
             if info.get('full_name') not in allowed:
                 raise ValueError('Source repository must resolve to the approved repository.')
+            if repository is not None and repository != info['full_name']:
+                raise ValueError('Origin URLs resolve to different source repositories.')
+            repository = info['full_name']
+        if repository is None: raise ValueError('Origin does not identify a source repository.')
+        self.source_repository = repository
 
     def clean(self):
         if d.git('status', '--porcelain'): raise ValueError('Unexpected checkout changes; preserve them and resolve before resuming.')
@@ -267,18 +275,17 @@ class Pipeline:
         if d.git('rev-parse', 'origin/main^{tree}') != d.git('rev-parse', self.state['source'] + '^{tree}') and d.git('rev-parse', 'origin/main') != self.state['mainBefore']:
             raise ValueError('main advanced since release preparation; published assets retained. Review recovery before proceeding.')
         self.intent('push-release-branch'); d.git('push', '-u', 'origin', branch)
-        prs = matching_prs(branch, self.state['source'])
+        prs = matching_prs(branch, self.state['source'], self.source_repository)
         if not prs:
             self.intent('create-release-pr')
-            d.run(['gh', 'pr', 'create', '--base', 'main', '--head', branch, '--title', 'Release Kvekk ' + self.state['version'],
+            d.run(['gh', 'pr', 'create', '--repo', self.source_repository, '--base', 'main', '--head', branch, '--title', 'Release Kvekk ' + self.state['version'],
                    '--body', 'Publish the signed Android release.', '--draft'])
-            prs = json.loads(d.run(['gh', 'pr', 'list', '--head', branch, '--state', 'all', '--json', 'number,state,headRefOid']))
-        prs = [p for p in prs if p['headRefOid'] == self.state['source']]
+            prs = matching_prs(branch, self.state['source'], self.source_repository)
         if len(prs) != 1: raise ValueError('Ambiguous release PR; inspect before resuming.')
         if prs[0]['state'] != 'MERGED':
-            details = json.loads(d.run(['gh', 'pr', 'view', str(prs[0]['number']), '--json', 'isDraft']))
-            if details['isDraft']: d.run(['gh', 'pr', 'ready', str(prs[0]['number'])])
-            self.intent('merge-release-pr'); d.run(['gh', 'pr', 'merge', str(prs[0]['number']), '--rebase'])
+            details = json.loads(d.run(['gh', 'pr', 'view', '--repo', self.source_repository, str(prs[0]['number']), '--json', 'isDraft']))
+            if details['isDraft']: d.run(['gh', 'pr', 'ready', '--repo', self.source_repository, str(prs[0]['number'])])
+            self.intent('merge-release-pr'); d.run(['gh', 'pr', 'merge', '--repo', self.source_repository, str(prs[0]['number']), '--rebase', '--match-head-commit', self.state['source']])
         d.git('fetch', 'origin', 'main')
         if d.git('rev-parse', 'origin/main^{tree}') != d.git('rev-parse', self.state['source'] + '^{tree}'):
             raise ValueError('Merged main differs from the released tree; stopping before evidence.')
@@ -316,15 +323,15 @@ class Pipeline:
             raise ValueError('Unexpected source change during evidence recovery.')
         self.state['finalHead'] = d.git('rev-parse', 'HEAD'); self.save()
         d.git('push', 'origin', branch)
-        prs = matching_prs(branch, self.state['finalHead'])
+        prs = matching_prs(branch, self.state['finalHead'], self.source_repository)
         if not prs:
             self.intent('create-evidence-pr')
-            d.run(['gh', 'pr', 'create', '--base', 'main', '--head', branch, '--title', 'Record Kvekk deployment evidence',
+            d.run(['gh', 'pr', 'create', '--repo', self.source_repository, '--base', 'main', '--head', branch, '--title', 'Record Kvekk deployment evidence',
                    '--body', 'Record completed Android release verification.'])
-            prs = json.loads(d.run(['gh', 'pr', 'list', '--head', branch, '--state', 'open', '--json', 'number,state,headRefOid']))
+            prs = matching_prs(branch, self.state['finalHead'], self.source_repository)
         if len(prs) != 1: raise ValueError('Ambiguous evidence PR.')
         if prs[0]['state'] != 'MERGED':
-            self.intent('merge-evidence-pr'); d.run(['gh', 'pr', 'merge', str(prs[0]['number']), '--rebase'])
+            self.intent('merge-evidence-pr'); d.run(['gh', 'pr', 'merge', '--repo', self.source_repository, str(prs[0]['number']), '--rebase', '--match-head-commit', self.state['finalHead']])
         # Synchronize main using the same guarded checkout procedure, without
         # modifying the immutable source tag or rebuilding either artifact.
         for item in d.git('worktree', 'list', '--porcelain').split('\n\n'):

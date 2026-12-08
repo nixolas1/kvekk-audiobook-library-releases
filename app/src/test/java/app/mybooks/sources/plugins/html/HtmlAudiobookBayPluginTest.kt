@@ -37,7 +37,7 @@ class HtmlAudiobookBayPluginTest {
         assertEquals("/abss/harry-pyotter-complete-series-chapterized-full-cast-edition-jk-rowling/", b.id)
         assertEquals("Harry Potter, Complete Series, Chapterized (Full-Cast Edition)", b.title)
         assertEquals("J.K. Rowling", b.author)
-        assertEquals("https://files.catbox.moe/lm3wtn.jpg", b.coverUrl)
+        assertEquals("https://files.catbox.moe/lm3wtn.jpg", b.coverUrl) // Public, unmodified img[src].
         assertEquals(listOf("Adventure", "Fantasy", "Full Cast", "Teen & Young Adult", "Harry Potter", "Magic", "Witchcraft", "Wizardry"), b.tags)
         assertTrue(b.description.startsWith("Language: English · Posted: 17 May 2026"))
         assertTrue(b.description.contains("Opus") && b.description.contains("File Size: 4.63 GBs"))
@@ -466,5 +466,10 @@ class HtmlAudiobookBayPluginTest {
         source().login("bob", "hunter2")
         val text = site.site.requests.joinToString { it.toString() }
         assertFalse(text.contains("hunter2") || text.contains("abbsess") || text.contains("PHPSESSID"))
+    }
+    @Test fun privilegedPagesNeverExportExternalCoverUrls() {
+        val doc = HtmlContentParser.parseDocument(AbbFixtures.SEARCH, base)
+        assertTrue(HtmlContentParser.parseSearch(pkg, doc, base, privileged = true).all { it.coverUrl == null })
+        assertEquals("https://files.catbox.moe/lm3wtn.jpg", HtmlContentParser.parseSearch(pkg, doc, base, privileged = false)[2].coverUrl)
     }
 }

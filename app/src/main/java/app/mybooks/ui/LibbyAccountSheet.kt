@@ -297,7 +297,7 @@ internal fun libbyFilterLoans(
     choosingCard?.let { options -> ModalBottomSheet(onDismissRequest = { choosingCard = null; titleLibrary?.let { key -> titleId?.let { id -> lendingRequests.clear(key, id) } } }) {
         Text("Choose a library card", Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.titleMedium)
         options.forEach { option -> TextButton(onClick = { choosingCard = null; busy = true; lendingRequests.submit(option) },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp)) { Text(option.cardLabel) } }
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp)) { Text(listOfNotNull(option.confirmedTitle, option.confirmedLibrary, option.cardLabel, if (option.action == LibbyLendingAction.HOLD) "Place hold" else "Borrow and download").joinToString(" · ")) } }
         Spacer(Modifier.height(24.dp))
     } }
     fun openSetupWebsite(url: String) {
@@ -413,7 +413,7 @@ internal fun libbyFilterLoans(
                         if (option.held || option.cardId in heldCards) {
                             Text("On hold · ${option.cardLabel}", style = MaterialTheme.typography.titleMedium)
                         } else {
-                            Text(option.cardLabel, style = MaterialTheme.typography.labelLarge)
+                            Text(listOfNotNull(option.confirmedTitle, option.confirmedLibrary, option.cardLabel).joinToString(" · "), style = MaterialTheme.typography.labelLarge)
                             option.period?.let { Text("Loan period: $it ${option.units.orEmpty()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             when (option.action) {
                                 LibbyLendingAction.BORROW -> {

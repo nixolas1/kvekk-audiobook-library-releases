@@ -151,7 +151,7 @@ class AudioService : MediaLibraryService() {
         return false
     }
     private fun publishAudioReadiness() {
-        session?.broadcastCustomCommand(AudioReadinessCommands.command, audioReadinessBundle())
+        sendAppCustomCommand(AudioReadinessCommands.command, audioReadinessBundle())
     }
     private val app get() = application as AudiobookApp
     override fun onCreate() {
@@ -166,7 +166,7 @@ class AudioService : MediaLibraryService() {
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(), true)
             .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_LOCAL).setSeekBackIncrementMs(seekPreference.current.backSeconds * 1000L).setSeekForwardIncrementMs(seekPreference.current.forwardSeconds * 1000L).build()
         localOutputs = LocalAudioOutputs(this, localPlayer::setPreferredAudioDevice) { snapshot ->
-            session?.broadcastCustomCommand(LocalAudioOutputCommands.command, snapshot)
+            sendAppCustomCommand(LocalAudioOutputCommands.command, snapshot)
         }
         player = localPlayer
         app.sleep.attach(ResumeBeforePlayPlayer(player) { prepareResume(player) }, sleepTimerStarted)
@@ -333,23 +333,17 @@ class AudioService : MediaLibraryService() {
         session = MediaLibrarySession.Builder(this, sessionPlayerFor(player), object : MediaLibrarySession.Callback {
             override fun onAddMediaItems(session: MediaSession, controller: MediaSession.ControllerInfo,
                 mediaItems: List<MediaItem>): ListenableFuture<List<MediaItem>> {
+                if (!controllerAccess(controller).canSetMediaItems)
+                    return Futures.immediateFailedFuture(SecurityException("Controller cannot select library items"))
                 if (controller.uid == applicationInfo.uid && !isDrivingBridge(controller)) return resolveMediaItems(mediaItems)
-                if (isCarController(controller)) return Futures.immediateFailedFuture(SecurityException("Select a driving library book"))
-                return serviceFuture {
-                    val rebuilt = mediaItems.mapNotNull { libraryMediaItem(it.mediaId) }
-                    require(rebuilt.isNotEmpty()) { "No library items" }
-                    resolveMediaItems(rebuilt).get()
-                }
+                return Futures.immediateFailedFuture(SecurityException("Select a driving library book"))
             }
             override fun onSetMediaItems(session: MediaSession, controller: MediaSession.ControllerInfo,
                 mediaItems: List<MediaItem>, startIndex: Int, startPositionMs: Long): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+                if (!controllerAccess(controller).canSetMediaItems)
+                    return Futures.immediateFailedFuture(SecurityException("Controller cannot select library items"))
                 if (controller.uid == applicationInfo.uid && !isDrivingBridge(controller)) return serviceFuture {
                     MediaSession.MediaItemsWithStartPosition(resolveMediaItems(mediaItems).get(), startIndex, startPositionMs)
-                }
-                if (!isCarController(controller)) return serviceFuture {
-                    val rebuilt = mediaItems.mapNotNull { libraryMediaItem(it.mediaId) }
-                    require(rebuilt.isNotEmpty()) { "No library items" }
-                    MediaSession.MediaItemsWithStartPosition(resolveMediaItems(rebuilt).get(), startIndex, startPositionMs)
                 }
                 return serviceFuture {
                     check(isCarController(controller)) { "Driving host is not authorized" }
@@ -368,7 +362,7 @@ class AudioService : MediaLibraryService() {
             }
             override fun onPlaybackResumption(session: MediaSession, controller: MediaSession.ControllerInfo)
                 : ListenableFuture<MediaSession.MediaItemsWithStartPosition> = serviceFuture {
-                check(controller.uid == applicationInfo.uid || isDrivingHost(controller)) { "Driving host is not authorized" }
+                check(controllerAccess(controller).canResumeSavedPlayback) { "Controller is not authorized" }
                 val book = drivingCatalog().resumeBook() ?: throw IllegalStateException("No saved local listen")
                 validateDrivingBook(book)
                 drivingQueue(book)
@@ -412,6 +406,8 @@ class AudioService : MediaLibraryService() {
                 LibraryResult.ofItemList(it.search(query, page, pageSize), params)
             }
             override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+                val access = controllerAccess(controller)
+                if (!access.accepted) return MediaSession.ConnectionResult.reject()
                 if (isDrivingHost(controller)) grantUriPermission(controller.packageName, DrivingArtworkProvider.rootUri(),
                     Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
                 val commands = (if (isCarController(controller)) MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
@@ -425,7 +421,10 @@ class AudioService : MediaLibraryService() {
                     isAppController = controller.uid == applicationInfo.uid,
                     isNotificationController = session.isMediaNotificationController(controller),
                 ).buildUpon().apply {
-                    if (isDrivingHost(controller)) remove(Player.COMMAND_CHANGE_MEDIA_ITEMS)
+                    if (!access.isAppController || session.isMediaNotificationController(controller)) {
+                        remove(Player.COMMAND_CHANGE_MEDIA_ITEMS)
+                        if (!access.isDrivingController) remove(Player.COMMAND_SET_MEDIA_ITEM)
+                    }
                 }.build()
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                     .setAvailableSessionCommands(commands.build())
@@ -433,6 +432,8 @@ class AudioService : MediaLibraryService() {
             }
             override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo,
                 customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
+                if (!controllerAccess(controller).accepted)
+                    return Futures.immediateFuture(SessionResult(SessionError.ERROR_PERMISSION_DENIED))
                 if (customCommand.customAction == DrivingBridgeCommands.STATE || customCommand.customAction == DrivingBridgeCommands.SEEK) {
                     if (!isDrivingBridge(controller)) return Futures.immediateFuture(SessionResult(SessionError.ERROR_PERMISSION_DENIED))
                     if (customCommand.customAction == DrivingBridgeCommands.SEEK) {
@@ -521,6 +522,26 @@ class AudioService : MediaLibraryService() {
             }
         }
     }
+    private fun controllerAccess(controller: MediaSession.ControllerInfo) = AudioControllerAccess(
+        callerUid = controller.uid,
+        appUid = applicationInfo.uid,
+        platformTrusted = controller.isTrusted,
+        verifiedDrivingHost = isDrivingHost(controller),
+        callerPackage = controller.packageName,
+        appPackage = packageName,
+        controllerVersion = controller.controllerVersion,
+        interfaceVersion = controller.interfaceVersion,
+        currentMedia3Version = MediaLibraryInfo.VERSION_INT,
+    )
+
+    /** These events contain private book, position and device details, beyond platform metadata. */
+    private fun sendAppCustomCommand(command: SessionCommand, args: Bundle) {
+        val currentSession = session ?: return
+        currentSession.connectedControllers.filter { controllerAccess(it).receivesPrivateEvents }.forEach {
+            currentSession.sendCustomCommand(it, command, args)
+        }
+    }
+
     private val drivingHostTrust by lazy { DrivingHostTrust(this) }
     private fun isDrivingHost(controller: MediaSession.ControllerInfo): Boolean =
         drivingHostTrust.allows(controller.packageName, controller.uid, controller.isTrusted)
@@ -596,12 +617,6 @@ class AudioService : MediaLibraryService() {
         else block(drivingCatalog())
     }
 
-    /** The library's own playable item for "bookId/trackIndex", or null when it is not a library book/track. */
-    private suspend fun libraryMediaItem(mediaId: String): MediaItem? {
-        val index = mediaId.substringAfter('/', "").toIntOrNull() ?: return null
-        val book = app.library.dao.book(mediaId.substringBefore('/')) ?: return null
-        return if (index in book.tracks.indices) libraryMediaItem(book, index) else null
-    }
     private fun resolveMediaItems(mediaItems: List<MediaItem>): ListenableFuture<List<MediaItem>> {
         if (player !== localPlayer && mediaItems.any {
                 !ProtectedOfflinePlayback.canCast(it) ||
@@ -804,7 +819,7 @@ class AudioService : MediaLibraryService() {
             .setMediaMetadata(item.mediaMetadata.buildUpon().setArtworkUri(artwork).build()).build()
     }
     private fun notifyPlaybackNotice(message: String, item: MediaItem? = null) {
-        session?.broadcastCustomCommand(ProtectedOfflinePlayback.notice, Bundle().apply {
+        sendAppCustomCommand(ProtectedOfflinePlayback.notice, Bundle().apply {
             putString(ProtectedOfflinePlayback.MESSAGE, message)
             item?.let {
                 putString(ProtectedOfflinePlayback.BOOK_ID, it.mediaId.substringBefore('/'))
@@ -1009,7 +1024,8 @@ class AudioService : MediaLibraryService() {
             }
         }
     }
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
+        session.takeIf { controllerAccess(controllerInfo).canRouteToSession }
     override fun onTaskRemoved(rootIntent: Intent?) { if (!player.playWhenReady) { saveProgress(checkpoint = true, durable = true); stopSelf() } }
     override fun onDestroy() {
         saveProgress(checkpoint = true, durable = true)

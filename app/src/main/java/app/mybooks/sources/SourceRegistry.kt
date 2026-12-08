@@ -43,7 +43,7 @@ class SourceRegistry(context: Context, private val nativeSources: NativeSourceRe
         val raw = libbyPrefs.getString("libraries", null)
         if (!raw.isNullOrBlank()) {
             val parsed = runCatching {
-                Json.parseToJsonElement(raw).jsonArray.mapNotNull { element ->
+                app.mybooks.sources.SourceJson.parse(raw).jsonArray.mapNotNull { element ->
                     val obj = element as? JsonObject ?: return@mapNotNull null
                     val key = obj["key"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
                     val name = obj["name"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
@@ -181,15 +181,24 @@ class SourceRegistry(context: Context, private val nativeSources: NativeSourceRe
     }
     private fun createPackage(json: String): CatalogSource {
         require(json.toByteArray().size <= SourcePackage.MAX_PACKAGE_BYTES) { "Source package is too large." }
-        return when (Json.parseToJsonElement(json).jsonObject["execution"]?.jsonPrimitive?.content) {
+        return when (app.mybooks.sources.SourceJson.parse(json).jsonObject["execution"]?.jsonPrimitive?.content) {
             SourcePackage.EXECUTION -> {
                 val pkg = SourcePackage.parse(json)
                 val bundled = if (pkg.id == LIBBY_SOURCE_ID) runCatching { context.assets.open("plugins/deichman-libby.source.json").bufferedReader().use { it.readText() } }.getOrNull() else null
-                if (bundled != null && Json.parseToJsonElement(json) == Json.parseToJsonElement(bundled))
+                if (bundled != null && app.mybooks.sources.SourceJson.parse(json) == app.mybooks.sources.SourceJson.parse(bundled))
                     LibbyCatalogSource(json, fetcher) { _libbyLibraries.value }
                 else DeclarativeSource(pkg, fetcher)
             }
-            HtmlSourcePackage.EXECUTION -> HtmlCatalogSource(HtmlSourcePackage.parse(json), secrets)
+            HtmlSourcePackage.EXECUTION -> {
+                val pkg = HtmlSourcePackage.parse(json)
+                if (pkg.id == "audiobookbay") {
+                    val catalog = Marketplace.parse(context.assets.open("marketplace.json").bufferedReader().use { it.readText() }, OFFICIAL_CATALOG_BASE)
+                    val entry = catalog.entries.singleOrNull { it.id == pkg.id } ?: throw SourceException.ProtectedSource(pkg.id)
+                    val bundled = context.assets.open(bundledPackageAssetPath(entry.packageUrl)).bufferedReader().use { it.readText() }
+                    requireBundledAbbPackage(json, bundled, entry)
+                }
+                HtmlCatalogSource(pkg, secrets)
+            }
             else -> throw SourceException.InvalidPackage("Unsupported plugin runtime. This app supports declarative JSON and HTML sources.")
         }
     }
@@ -247,7 +256,7 @@ class SourceRegistry(context: Context, private val nativeSources: NativeSourceRe
         } finally { refreshAccounts() }
     }
     suspend fun audibleLibrary(): List<CatalogBook> = withContext(Dispatchers.IO) {
-        try { audible.library() } finally { refreshAccounts() }
+        try { audible.library().map { it.normalizedMetadata() } } finally { refreshAccounts() }
     }
     fun supportsPublicLibrary(sourceId: String): Boolean =
         (runCatching { store.source(sourceId) }.getOrNull() as? PublicShelfSource)?.supportsPublicLibrary == true
@@ -264,7 +273,10 @@ class SourceRegistry(context: Context, private val nativeSources: NativeSourceRe
     suspend fun detail(book: CatalogBook): CatalogBook = withContext(Dispatchers.IO) {
         val source = runCatching { store.source(book.sourceId) }.getOrNull() as? CatalogDetailSource
             ?: return@withContext book
-        source.detail(book)
+        try { source.detail(book).normalizedMetadata() }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: SourceException) { throw e }
+        catch (e: Throwable) { throw SourceException.SourceChanged("Source unavailable", e) }
     }
 
     suspend fun search(query: String, sourceId: String): List<CatalogBook> = withContext(Dispatchers.IO) {
@@ -283,7 +295,7 @@ class SourceRegistry(context: Context, private val nativeSources: NativeSourceRe
                     if (topics == null) BrowseTopicsBatch(emptyList(), mapOf(provider.info.id to "Topics timed out"))
                     else BrowseTopicsBatch(topics, emptyMap())
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                catch (_: Exception) { BrowseTopicsBatch(emptyList(), mapOf(provider.info.id to "Topics unavailable")) }
+                catch (_: Throwable) { BrowseTopicsBatch(emptyList(), mapOf(provider.info.id to "Topics unavailable")) }
             } }
             val finished = batches.map { it.await() }
             BrowseTopicsBatch(finished.flatMap { it.topics }, finished.flatMap { it.failures.entries }.associate { it.toPair() })
@@ -317,10 +329,17 @@ class SourceRegistry(context: Context, private val nativeSources: NativeSourceRe
             else when (val source = store.source(book.sourceId)) {
                 is LibbyCatalogSource -> source.resolve(book)
                 is HtmlCatalogSource -> source.resolve(book)
-                is DeclarativeSource -> if (source.supportsResolution) source.resolve(book) else planFor(book)
+                is DeclarativeSource -> if (source.supportsResolution) source.resolve(book) else {
+                    // Persisted catalog fields are display data. Fetch this recording again before acquisition.
+                    val fresh = freshAcquisitionBook(source, book)
+                    planFor(fresh)
+                }
                 else -> planFor(book)
             }
-        } finally { refreshAccounts() }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: SourceException) { throw e }
+        catch (e: Throwable) { throw SourceException.SourceChanged("Source unavailable", e) }
+        finally { refreshAccounts() }
     }
     suspend fun resolveReference(locator: String): AcquisitionPlan {
         require(locator.length <= 300 && ':' in locator) { "Invalid source reference." }
@@ -330,8 +349,13 @@ class SourceRegistry(context: Context, private val nativeSources: NativeSourceRe
         return source.resolve(CatalogBook(id, bookId, "", ""))
     }
     fun canRefreshDownloads(sourceId: String) = (runCatching { store.source(sourceId) }.getOrNull() as? DeclarativeSource)?.supportsResolution == true
-    fun canResolve(book: CatalogBook): Boolean = nativeSources[book.sourceId]?.downloads != null || book.audioUrl != null || book.sourceId in setOf("audible", AudibleSource.LIBRARY_SOURCE_ID) ||
-        runCatching { store.source(book.sourceId).permissions.capabilities.any { it in setOf("acquisition.resolve", "acquisition.external") } }.getOrDefault(false)
+    fun canResolve(book: CatalogBook): Boolean {
+        nativeSources[book.sourceId]?.let { return it.downloads != null || it.offlineDownloads != null }
+        if (book.sourceId in setOf("audible", AudibleSource.LIBRARY_SOURCE_ID)) return true
+        val source = runCatching { store.source(book.sourceId) }.getOrNull() ?: return false
+        return source.permissions.capabilities.any { it in setOf("acquisition.resolve", "acquisition.external") } ||
+            (source is DeclarativeSource && book.audioUrl != null)
+    }
     fun actionLabel(book: CatalogBook, owned: Boolean = false): String {
         if (book.sourceId == "audible" || book.sourceId == AudibleSource.LIBRARY_SOURCE_ID) {
             return audibleActionLabel(owned || book.sourceId == AudibleSource.LIBRARY_SOURCE_ID, _accounts.value.any { it.sourceId == "audible" && it.signedIn })
@@ -356,10 +380,10 @@ class SourceRegistry(context: Context, private val nativeSources: NativeSourceRe
         store.install(json, origin).also { refreshAccounts() }
     }
     /** The installed package that installing [json] would replace, if any. */
-    fun replacementOf(json: String): InstalledSummary? = store.replacementOf(json)
-    fun preview(json: String): SourcePermissions {
+    suspend fun replacementOf(json: String): InstalledSummary? = withContext(Dispatchers.IO) { store.replacementOf(json) }
+    suspend fun preview(json: String): SourcePermissions = withContext(Dispatchers.IO) {
         require(json.toByteArray().size <= SourcePackage.MAX_PACKAGE_BYTES) { "Source package is too large." }
-        return store.preview(json)
+        store.preview(json)
     }
     suspend fun remove(id: String) {
         val source = store.source(id)
@@ -368,8 +392,14 @@ class SourceRegistry(context: Context, private val nativeSources: NativeSourceRe
         store.remove(id); refreshAccounts()
     }
     fun allowedHosts(sourceId: String): Set<String> = store.source(sourceId).permissions.domains.toSet()
+    fun sourcePageUrl(sourceId: String, raw: String?): String? =
+        UrlPolicy.allowedHttpsOrNull(raw, runCatching { allowedHosts(sourceId) }.getOrDefault(emptySet()))
+    fun isTrustedLibby(sourceId: String): Boolean =
+        runCatching { store.source(sourceId) is LibbyCatalogSource }.getOrDefault(false)
     fun planFor(book: CatalogBook): AcquisitionPlan {
         val source = store.source(book.sourceId)
+        if (nativeSources[book.sourceId] != null || (source !is DeclarativeSource && source !is HtmlCatalogSource))
+            return AcquisitionPlan.Unavailable("This source does not provide downloadable audio references.", false)
         if ("acquisition.external" in source.permissions.capabilities) {
             val url = UrlPolicy.allowedHttpsOrNull(book.sourceUrl, source.permissions.domains.toSet())
                 ?: return AcquisitionPlan.Unavailable("This source has no verified product page for this edition.", false)
@@ -453,10 +483,27 @@ internal fun audibleActionLabel(owned: Boolean, signedIn: Boolean): String = whe
 }
 
 internal fun accountBoundaryChanged(before: String, after: String): Boolean = runCatching {
-    val a = Json.parseToJsonElement(before).jsonObject; val b = Json.parseToJsonElement(after).jsonObject
-    listOf("domains", "authentication", "execution").any { a[it] != b[it] }
+    val a = app.mybooks.sources.SourceJson.parse(before).jsonObject; val b = app.mybooks.sources.SourceJson.parse(after).jsonObject
+    listOf("domains", "authentication", "execution", "coverPolicy").any { a[it] != b[it] }
 }.getOrDefault(true)
 
 /** A different origin for the same id keeps nothing signed in: the new package may be unrelated to the old one. */
 internal fun sessionBoundaryChanged(before: String, after: String, oldOrigin: String?, newOrigin: String): Boolean =
     accountBoundaryChanged(before, after) || (oldOrigin ?: SourceStore.ORIGIN_UNKNOWN) != newOrigin
+
+/** Never treat a saved audio locator as a current source response. */
+internal suspend fun freshAcquisitionBook(source: DeclarativeSource, book: CatalogBook): CatalogBook {
+    val seed = book.copy(audioUrl = null, audioKind = null, sourceUrl = null)
+    val details = source.details(seed)
+    if (AcquisitionPlanner.validateReference(details.audioUrl, details.audioKind, source.permissions.domains.toSet()) != null) return details
+    return source.search(book.title).firstOrNull { it.id == book.id && it.sourceId == book.sourceId }
+        ?.let { source.details(it) } ?: details
+}
+
+internal fun requireBundledAbbPackage(json: String, bundled: String, entry: app.mybooks.sources.marketplace.MarketplaceEntry) {
+    require(entry.id == "audiobookbay")
+    try {
+        Marketplace.verify(bundled, entry)
+        Marketplace.verify(json, entry)
+    } catch (_: Exception) { throw SourceException.ProtectedSource("audiobookbay") }
+}

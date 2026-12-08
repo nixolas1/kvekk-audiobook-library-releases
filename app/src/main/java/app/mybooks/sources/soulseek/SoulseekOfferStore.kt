@@ -1,8 +1,13 @@
 package app.mybooks.sources.soulseek
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
@@ -10,22 +15,33 @@ import java.nio.file.StandardCopyOption
 class SoulseekOfferStore(
     private val dir: File,
     private val maxRecent: Int = 200,
+    private val loadAsync: Boolean = true,
 ) {
     private val lock = Any()
     private val file = File(dir, "offers.json")
     private val offers = LinkedHashMap<String, SoulseekOffer>()
     private val pinned = LinkedHashSet<String>()
 
+    private val loaded = CompletableDeferred<Unit>()
     init {
-        require(maxRecent >= 1) { "maxRecent must be positive" }
-        load()
+        require(maxRecent in 1..SoulseekLimits.MAX_OFFERS) { "Invalid recent offer limit" }
+        if (loadAsync) CoroutineScope(Dispatchers.IO).launch { try { load() } finally { loaded.complete(Unit) } }
+        else { load(); loaded.complete(Unit) }
     }
+    suspend fun awaitLoaded() { loaded.await() }
+
 
     fun putAll(items: List<SoulseekOffer>) = synchronized(lock) {
         if (items.isEmpty()) return@synchronized
-        for (item in items) {
-            offers.remove(item.id)
+        for (item in items.take(SoulseekLimits.MAX_OFFERS)) {
+            if (!SoulseekLimits.validOffer(item)) continue
+            val previous = offers.remove(item.id)
             offers[item.id] = item
+            pruneLocked()
+            if (storeBytes() > SoulseekLimits.MAX_STORE_BYTES - 64 * 1024) {
+                offers.remove(item.id)
+                if (previous != null) offers[item.id] = previous
+            }
         }
         pruneLocked()
         persistLocked()
@@ -36,7 +52,7 @@ class SoulseekOfferStore(
     }
 
     fun pin(offerId: String) = synchronized(lock) {
-        if (pinned.add(offerId)) {
+        if (offerId in offers && pinned.size < SoulseekLimits.MAX_OFFERS && pinned.add(offerId)) {
             persistLocked()
         }
     }
@@ -58,9 +74,9 @@ class SoulseekOfferStore(
 
     private fun pruneLocked() {
         var unpinnedCount = offers.keys.count { it !in pinned }
-        if (unpinnedCount <= maxRecent) return
+        if (unpinnedCount <= maxRecent && offers.size <= SoulseekLimits.MAX_OFFERS) return
         val iterator = offers.entries.iterator()
-        while (iterator.hasNext() && unpinnedCount > maxRecent) {
+        while (iterator.hasNext() && (unpinnedCount > maxRecent || offers.size > SoulseekLimits.MAX_OFFERS)) {
             val entry = iterator.next()
             if (entry.key !in pinned) {
                 iterator.remove()
@@ -69,27 +85,47 @@ class SoulseekOfferStore(
         }
     }
 
-    private fun load() = synchronized(lock) {
-        if (!file.isFile) return@synchronized
+    private fun load() {
+        if (!file.isFile || file.length() > SoulseekLimits.MAX_STORE_BYTES) return
         runCatching {
-            val root = JSONObject(file.readText(Charsets.UTF_8))
-            val pinnedArray = root.optJSONArray("pinned")
-            if (pinnedArray != null) {
-                for (i in 0 until pinnedArray.length()) {
-                    val id = pinnedArray.optString(i)
-                    if (id.isNotBlank()) pinned += id
+            // Reading is bounded independently of a concurrent replacement of the cache file.
+            val bytes = file.inputStream().use { input ->
+                val out = ByteArrayOutputStream()
+                val chunk = ByteArray(8192)
+                while (out.size() <= SoulseekLimits.MAX_STORE_BYTES) {
+                    val count = input.read(chunk, 0, minOf(chunk.size, SoulseekLimits.MAX_STORE_BYTES + 1 - out.size()))
+                    if (count <= 0) break
+                    out.write(chunk, 0, count)
+                }
+                out.toByteArray()
+            }
+            if (bytes.size > SoulseekLimits.MAX_STORE_BYTES) return
+            val root = JSONObject(bytes.toString(Charsets.UTF_8))
+            val restored = LinkedHashMap<String, SoulseekOffer>()
+            var restoredBytes = 0
+            val arr = root.optJSONArray("offers")
+            for (i in 0 until minOf(arr?.length() ?: 0, SoulseekLimits.MAX_OFFERS)) {
+                val offer = arr?.optJSONObject(i)?.let(::decodeOffer) ?: continue
+                if (SoulseekLimits.validOffer(offer)) {
+                    val size = encodeOffer(offer).toString().toByteArray(Charsets.UTF_8).size
+                    if (restoredBytes + size <= SoulseekLimits.MAX_STORE_BYTES - 64 * 1024) {
+                        restored[offer.id] = offer
+                        restoredBytes += size
+                    }
                 }
             }
-            val offersArray = root.optJSONArray("offers")
-            if (offersArray != null) {
-                for (i in 0 until offersArray.length()) {
-                    val obj = offersArray.optJSONObject(i) ?: continue
-                    val decoded = decodeOffer(obj) ?: continue
-                    offers[decoded.id] = decoded
+            val restoredPins = root.optJSONArray("pinned")
+            synchronized(lock) {
+                for ((id, offer) in restored) if (id !in offers) offers[id] = offer
+                for (i in 0 until minOf(restoredPins?.length() ?: 0, SoulseekLimits.MAX_OFFERS)) {
+                    restoredPins?.optString(i)?.takeIf { it in offers }?.let { pinned.add(it) }
                 }
+                pruneLocked()
             }
         }
     }
+
+    private fun storeBytes(): Int = offers.values.sumOf { encodeOffer(it).toString().toByteArray(Charsets.UTF_8).size }
 
     private fun persistLocked() {
         if (!dir.exists()) dir.mkdirs()
@@ -97,8 +133,10 @@ class SoulseekOfferStore(
             .put("version", 1)
             .put("pinned", JSONArray().apply { pinned.forEach { put(it) } })
             .put("offers", JSONArray().apply { offers.values.forEach { put(encodeOffer(it)) } })
+        val bytes = root.toString().toByteArray(Charsets.UTF_8)
+        check(bytes.size <= SoulseekLimits.MAX_STORE_BYTES) { "Soulseek cache budget exceeded" }
         val tmp = File(dir, "offers.json.tmp")
-        tmp.writeText(root.toString(), Charsets.UTF_8)
+        tmp.writeBytes(bytes)
         try {
             Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         } catch (_: Exception) {
@@ -143,6 +181,7 @@ class SoulseekOfferStore(
         val id = obj.optString("id").takeIf { it.isNotBlank() } ?: return null
         val username = obj.optString("username").takeIf { it.isNotBlank() } ?: return null
         val filesArr = obj.optJSONArray("files") ?: return null
+        if (filesArr.length() !in 1..SoulseekLimits.MAX_FILES) return null
         val files = ArrayList<SoulseekRemoteFile>(filesArr.length())
         for (i in 0 until filesArr.length()) {
             val f = filesArr.optJSONObject(i) ?: continue

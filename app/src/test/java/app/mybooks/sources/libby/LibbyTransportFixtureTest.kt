@@ -42,9 +42,18 @@ class LibbyTransportFixtureTest {
         val http = OkHttpClient.Builder().addInterceptor { throw AssertionError("Invalid code must not reach network") }.build()
         val client = LibbyClient(Secrets(), http, "https://sentry.libbyapp.com/".toHttpUrl(), "https://sentry.libbyapp.com/".toHttpUrl(), "https://libbyapp.com/".toHttpUrl())
         try {
-            client.authorizeBrowserSession(LibbyLoan("42", "card", "Fixture", "", null, libraryKey = "deichman"), "1234")
+            client.authorizeBrowserSession(LibbyLoan("42", "card", "Fixture", "", null, libraryKey = "deichman"), "1234") { true }
             fail("Invalid browser code must fail")
         } catch (_: IllegalArgumentException) { }
+    }
+
+    @Test fun browserSessionDelegationRejectsUncommittedDocumentBeforeNetwork() = runBlocking {
+        val http = OkHttpClient.Builder().addInterceptor { throw AssertionError("Untrusted document must not reach network") }.build()
+        val client = LibbyClient(Secrets(), http, "https://sentry.libbyapp.com/".toHttpUrl(), "https://sentry.libbyapp.com/".toHttpUrl(), "https://libbyapp.com/".toHttpUrl())
+        try {
+            client.authorizeBrowserSession(LibbyLoan("42", "card", "Fixture", "", null, libraryKey = "deichman"), "12345678") { false }
+            fail("A setup code requires the current committed official document")
+        } catch (_: IllegalStateException) { }
     }
 
     @Test fun browserSessionDelegationRejectsMismatchedFreshLoan() = runBlocking {
@@ -81,7 +90,7 @@ class LibbyTransportFixtureTest {
         }.build()
         val client = LibbyClient(secrets, http, "https://sentry.libbyapp.com/".toHttpUrl(), "https://sentry.libbyapp.com/".toHttpUrl(), "https://libbyapp.com/".toHttpUrl())
         try {
-            client.authorizeBrowserSession(LibbyLoan("42", "card", "Fixture", "", null, libraryKey = "deichman"), "12345678")
+            client.authorizeBrowserSession(LibbyLoan("42", "card", "Fixture", "", null, libraryKey = "deichman"), "12345678") { true }
             assertTrue("Rejected delegation must fail", mismatch == null && status == 200)
         } catch (error: IOException) {
             assertTrue("Successful delegation must not fail", mismatch != null || status != 200)
@@ -145,6 +154,7 @@ class LibbyTransportFixtureTest {
         val secrets = Secrets().apply { write("libby.identity", "fixture-connected") }
         val requests = CopyOnWriteArrayList<RecordedRequest>()
         var availableCopies = 0
+        var providerTitle = "Provider confirmed title"
         val server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -153,6 +163,7 @@ class LibbyTransportFixtureTest {
                 val body = when (path) {
                     "/" -> "version: '1.2.3'"
                     "/chip/sync" -> liveShape
+                    "/libraries/fixturelibrary/media/9000001" -> org.json.JSONObject().put("id", "9000001").put("title", providerTitle).toString()
                     "/libraries/fixturelibrary/media/availability" -> """{"items":[{"id":"9000001","availableCopies":$availableCopies,"ownedCopies":3,"isHoldable":true,"isAvailable":${availableCopies > 0}}]}"""
                     "/card/1234567/loan/9000001/periods" -> """{"options":[[14,"days"],[21,"days"]],"preference":[21,"days"]}"""
                     "/card/1234567/hold/9000001" -> {
@@ -197,9 +208,16 @@ class LibbyTransportFixtureTest {
 
             // A normal card carries contentMask -1 and isVisitingCard false; neither is a lending block.
             val hold = client.lendingOptions("fixturelibrary", "9000001").single()
+            assertEquals("Provider confirmed title", hold.confirmedTitle)
+            assertNotNull(hold.confirmedLibrary)
             assertEquals(LibbyLendingAction.HOLD, hold.action)
             assertNull(hold.denial)
             assertEquals("Fixture Library Card", hold.cardLabel)
+            providerTitle = "Different provider title"
+            try { client.submitLending(hold); fail("A changed provider title must require new consent") }
+            catch (_: IllegalStateException) { }
+            assertEquals(0, requests.count { it.path == "/card/1234567/hold/9000001" })
+            providerTitle = "Provider confirmed title"
             client.submitLending(hold)
             assertEquals(1, requests.count { it.path == "/card/1234567/hold/9000001" })
 
@@ -210,6 +228,9 @@ class LibbyTransportFixtureTest {
             client.submitLending(borrow)
             assertEquals(1, requests.count { it.path == "/card/1234567/loan/9000001" })
             assertNull(client.lendingDiagnostic.value)
+            providerTitle = ""
+            try { client.lendingOptions("fixturelibrary", "9000001"); fail("Unverified title must not offer lending") }
+            catch (_: IllegalArgumentException) { }
         } finally { server.shutdown() }
     }
 
@@ -222,6 +243,7 @@ class LibbyTransportFixtureTest {
                 requests += request
                 return when (request.path.orEmpty().substringBefore('?')) {
                     "/chip/sync" -> MockResponse().setBody("""{"cards":[{"cardId":"1234567","cardName":"Card","advantageKey":"fixturelibrary","canPlaceHolds":true,"limits":{"hold":10},"counts":{"hold":9}}],"loans":[],"holds":[]}""")
+                    "/libraries/fixturelibrary/media/9000001" -> MockResponse().setBody("""{"id":"9000001","title":"Provider confirmed title"}""")
                     "/libraries/fixturelibrary/media/availability" -> MockResponse().setBody("""{"items":[{"id":"9000001","availableCopies":0,"isHoldable":true}]}""")
                     "/card/1234567/hold/9000001" -> MockResponse().setResponseCode(400).setBody("""{"result":"PatronHasHoldOnTitle","message":"secret title"}""")
                     else -> MockResponse().setResponseCode(404)
@@ -236,6 +258,8 @@ class LibbyTransportFixtureTest {
             }.build()
             val client = LibbyClient(secrets, http, "https://api.libbyapp.com/".toHttpUrl(), "https://api.libbyapp.com/".toHttpUrl(), "https://libbyapp.com/".toHttpUrl(), catalogApi = "https://thunder.api.overdrive.com/".toHttpUrl())
             val hold = client.lendingOptions("fixturelibrary", "9000001").single()
+            assertEquals("Provider confirmed title", hold.confirmedTitle)
+            assertNotNull(hold.confirmedLibrary)
             assertEquals(LibbyLendingAction.HOLD, hold.action)
             try { client.submitLending(hold); fail("A refused hold must fail") }
             catch (error: LibbyLendingRejection) {
@@ -298,6 +322,7 @@ class LibbyTransportFixtureTest {
                         "{}"
                     }
                     "/chip/sync" -> if (lending) org.json.JSONObject(sync).put("loans", org.json.JSONArray()).toString() else sync
+                    "/libraries/fixture/media/42" -> """{"id":"42","title":"Provider confirmed title"}"""
                     "/libraries/fixture/media/availability" -> """{"items":[{"id":"42","availableCopies":${if (hold) 0 else 2},"isHoldable":true}]}"""
                     "/card/card/loan/42/periods" -> """{"preference":[14,"days"]}"""
                     "/card/card/hold/42" -> {
@@ -537,6 +562,7 @@ class LibbyTransportFixtureTest {
                         "Bearer tok-2" -> """{"cards":[{"cardId":"c2","cardName":"BaseKey Card","library":{"baseKey":"deichman","websiteId":"44"},"canPlaceHolds":true}],"loans":[{"id":"77","cardId":"c2","title":"Owned","type":"audiobook"}]}"""
                         else -> return MockResponse().setResponseCode(401)
                     }
+                    "/libraries/deichman/media/55" -> """{"id":"55","title":"Provider confirmed title"}"""
                     "/libraries/deichman/media/availability" -> """{"items":[{"id":"55","availableCopies":2,"isHoldable":true}]}"""
                     "/card/c2/loan/55/periods" -> {
                         assertEquals("Bearer tok-2", auth)
@@ -583,7 +609,7 @@ class LibbyTransportFixtureTest {
 
             val ownedLoan = client.loans().single()
             assertEquals("acct-2", ownedLoan.accountId)
-            client.authorizeBrowserSession(ownedLoan, "87654321")
+            client.authorizeBrowserSession(ownedLoan, "87654321") { true }
             assertEquals(1, requests.count { it.path == "/chip/clone/code" && it.getHeader("Authorization") == "Bearer tok-2" })
 
             val audio = client.download(ownedLoan, dir) {}

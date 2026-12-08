@@ -424,11 +424,8 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
             val id = app.library.add(imported ?: candidate.libraryBook(), candidate.relatedSourceIds())
             savedMessage(id)
         }
-        fun prepareDownload(candidate: CatalogBook, audibleEnhanced: Boolean? = null, cachedFallback: (() -> Unit)? = null) {
-            fun unavailable(reason: String) {
-                if (cachedFallback == null) sourceNotice = reason
-                else runCatching(cachedFallback).onFailure { sourceNotice = it.message ?: reason }
-            }
+        fun prepareDownload(candidate: CatalogBook, audibleEnhanced: Boolean? = null) {
+            fun unavailable(reason: String) { sourceNotice = reason }
             val requestKey = detailDownloadKey(candidate)
             if (requestKey in preparingDownloads) return
             preparingDownloads = preparingDownloads + requestKey
@@ -692,7 +689,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
         if (launchHandled) CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides
             if (playerCovering) backgroundBackOwner else backOwner, LocalDetailSnackbar provides snackbar,
             LocalDetailLibbyLoanDownload provides { loan, candidate -> downloadLibbyLoan(loan, candidate) },
-            LocalDetailLoanManagement provides { candidate -> libbyRequested = candidate; libbyLoansOpen = true }) {
+            LocalDetailLoanManagement provides { candidate -> if (app.sources.isTrustedLibby(candidate.sourceId)) { libbyRequested = candidate; libbyLoansOpen = true } }) {
           Box(Modifier.fillMaxSize().then(if (playerCovering) Modifier.clearAndSetSemantics {} else Modifier)
               .focusProperties { canFocus = !playerCovering }.onPreviewKeyEvent { playerCovering }
               .pointerInput(Unit) {
@@ -804,7 +801,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                             onLibrary = { libbyLibraryOpen = true },
                             onDownload = { loan -> downloadLibbyLoan(loan, libbyRequested?.takeIf { libbyLoanMatches(it, loan) }) },
                             onOpenLibbyApp = { openLibbyApp(libbyOfficialUrl(libbyRequested, libbyLibrary.key), context::startActivity, ::browseLibby) },
-                            onBack = ::closeLibby, selectedTitle = libbyRequested, books = books, transfers = transfers,
+                            onBack = ::closeLibby, selectedTitle = libbyRequested?.takeIf { app.sources.isTrustedLibby(it.sourceId) }, books = books, transfers = transfers,
                             onPlay = { playback.play(it); playerOpen = true }, onDownloads = ::showDownloads,
                             libraries = libbyLibraries, onSyncCards = { app.sources.syncConnectedLibbyLibraries(it) }) }
                         "Sources" -> SourcesScreen(sources, accounts, preferredOrder = sourceOrder, onUpdateSourceOrder = app.sourceOrder::update, onResetSourceOrder = app.sourceOrder::reset, onImportFolder = { folderRootImportOpen = true }, enabledSources = discoverySources.map { it.id }.toSet(), onEnabled = { id, enabled -> if (enabled && app.sources.needsSourceTerms(id)) termsSource = id else app.sources.selectDiscoverySources(if (enabled) discoverySources.map { it.id }.toSet() + id else discoverySources.map { it.id }.toSet() - id) }, nativeUi = app.nativeSourceUi, sourceKinds = app.sources.sourceKindLabels(), onManage = { profilePage = "source:$it" }, canChooseLibbyLibrary = app.sources.supportsLibbyLibrarySelection(), onChooseLibbyLibrary = { libbyLibraryOpen = true }, onLibbyLoans = { libbyRequested = null; libbyLoansOpen = true }, libbyConnected = libbyConnected, onSignIn = { id -> if (id == "audible") { audibleMarketOpen = true } else passwordSource = sources.firstOrNull { it.id == id } },
@@ -888,7 +885,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
             app.sources.acceptSourceTerms(id); app.sources.selectDiscoverySources(discoverySources.map { it.id }.toSet() + id); termsSource = null }) }
         passwordSource?.let { source -> SourcePasswordSignIn(source.name, app.sources.allowedHosts(source.id).joinToString(), onDismiss = { passwordSource = null }, onSignIn = { username, password -> app.sources.signIn(source.id, username, password); message("Signed in to ${source.name}") }) }
         if (marketplaceOpen) MarketplaceScreen(sources, onInstall = { json, origin ->
-            runCatching { SourceInstallRequest(json, app.sources.preview(json), origin, app.sources.replacementOf(json)) }.onSuccess { sourceInstall = it }.onFailure { message(it.message ?: "Invalid source package") }
+            task { sourceInstall = SourceInstallRequest(json, app.sources.preview(json), origin, app.sources.replacementOf(json)) }
         }, onDismiss = { marketplaceOpen = false }, initialUrl = installUrl, onInitialUrlConsumed = onInstallUrlConsumed,
             onImport = { sourcePicker.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) })
         WelcomeSessionHost(visible = (replayWelcome || (welcome.pending && player.bookId == null)) && startupReady &&
@@ -966,18 +963,12 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                             showDownloads()
                         }
                         else {
-                            val kind = runCatching { TransferKind.valueOf(book.acquisitionKind.orEmpty().uppercase()) }.getOrDefault(TransferKind.HTTP)
-                            val cachedDownload: () -> Unit = {
-                                startDownload(book.title, book.acquisitionUri.orEmpty(), kind,
-                                    app.transfers.jobs.value.firstOrNull { it.id == book.acquisitionId && it.source == book.acquisitionUri }?.originSourceId)
-                            }
-                            val resolveAbbOrigin = book.sourceId == "audiobookbay" && book.acquisitionSourceId == null &&
-                                kind in setOf(TransferKind.TORRENT, TransferKind.TORBOX)
-                            if (book.sourceId != null && book.sourceBookId != null && (book.acquisitionUri.isNullOrBlank() || resolveAbbOrigin)) {
-                                prepareDownload(CatalogBook(book.sourceId, book.sourceBookId, book.title, book.author, book.description, book.coverUrl, book.series,
-                                    durationMs = book.durationMs, sizeBytes = book.sizeBytes, releaseDate = book.releaseDate, narrator = book.narrator),
-                                    cachedFallback = cachedDownload.takeIf { !book.acquisitionUri.isNullOrBlank() })
-                            } else task { cachedDownload() }
+                            if (book.sourceId != null && book.sourceBookId != null) {
+                                // Re-resolve through the current provider. Never fall back to a saved locator.
+                                prepareDownload(CatalogBook(book.sourceId, book.sourceBookId, book.title, book.author,
+                                    book.description, book.coverUrl, book.series, durationMs = book.durationMs))
+                            } else sourceNotice = "This saved download needs a verified source. Find this edition in Sources and try again."
+
                         }
                     })
             }
@@ -1268,8 +1259,8 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
 private fun size(bytes: Long): String = when { bytes >= 1024L * 1024 * 1024 -> "%.1f GB".format(bytes / (1024.0 * 1024 * 1024)); bytes >= 1024 * 1024 -> "%.1f MB".format(bytes / (1024.0 * 1024)); bytes >= 1024 -> "%.1f KB".format(bytes / 1024.0); else -> "$bytes bytes" }
 
 
-private fun CatalogBook.libraryBook() = Book(title = title, author = author, description = description, coverUrl = coverUrl,
-    sourceId = sourceId, sourceBookId = id, series = series, acquisitionUri = audioUrl, acquisitionKind = audioKind?.uppercase(),
+private fun CatalogBook.libraryBook() = Book(title = title, author = author, description = description, coverUrl = app.mybooks.sources.ProviderLinks.cover(coverUrl),
+    sourceId = sourceId, sourceBookId = id, series = series,
     durationMs = durationMs, sizeBytes = sizeBytes, releaseDate = releaseDate, narrator = narrator)
 
 

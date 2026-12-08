@@ -18,11 +18,11 @@ class UserCoverMetadataTest {
         assertEquals("https://new", mergeBookMetadata(Book(title = "Local", coverUrl = "https://old"), Book(title = "Remote", coverUrl = "https://new")).coverUrl)
     }
     @Test fun portableBackupOmitsDeviceCoversButKeepsPublicArtwork() {
-        for (url in listOf("file:///private/covers/user-cover-123.image", "content://picker/image")) {
+        for (url in listOf("file:///private/covers/user-cover-123.image", "content://picker/image", "https://public/cover")) {
             val book = Book(title = "Private", coverUrl = url, positionMs = 4200)
             assertNull(BackupCodec.portableBook(book).coverUrl)
             assertEquals(4200L, BackupCodec.portableBook(book).positionMs)
         }
-        assertEquals("https://public/cover", BackupCodec.portableBook(Book(title = "Public", coverUrl = "https://public/cover")).coverUrl)
+        assertEquals("https://covers.example.org/cover.jpg", BackupCodec.portableBook(Book(title = "Public", coverUrl = "https://covers.example.org/cover.jpg")).coverUrl)
     }
 }

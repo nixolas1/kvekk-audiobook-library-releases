@@ -7,7 +7,7 @@ object SearchRanking {
 
     fun normalize(text: String): String =
         replaceUnicodePattern(
-            replaceUnicodePattern(decomposeUnicode(text, compatibility = false), "\\p{Mn}+", "").lowercase(),
+            replaceUnicodePattern(decomposeUnicode(MetadataText.line(text), compatibility = false), "\\p{Mn}+", "").lowercase(),
             "[^\\p{L}\\p{N}]+", " ",
         ).trim()
 
@@ -35,7 +35,7 @@ object SearchRanking {
 
     /** Removes known audiobook bracket annotations ("(Unabridged)", "[MP3 128 kbps]"); other brackets such as "(Book 1)" stay. */
     fun stripAnnotations(title: String): String =
-        title.replace(bracketGroup) { if (isAnnotation(it.groupValues[1])) "" else it.value }.trim()
+        MetadataText.line(title).replace(bracketGroup) { if (isAnnotation(it.groupValues[1])) "" else it.value }.trim()
 
     /** Drops one leading "the/a/an" from already-normalized text, unless that would leave nothing. */
     fun withoutLeadingArticle(normalized: String): String {
@@ -45,11 +45,11 @@ object SearchRanking {
     }
 
     /** Series display text is "Name" or "Name #label". */
-    fun seriesName(series: String?): String = series?.replace(seriesLabel, "")?.trim().orEmpty()
+    fun seriesName(series: String?): String = series?.let { MetadataText.line(it, MetadataText.MAX_SERIES) }?.replace(seriesLabel, "")?.trim().orEmpty()
 
     /** Numeric position of "Name #1" / "Name #2.5"; null when absent or non-numeric such as "#Omnibus". */
     fun seriesPosition(series: String?): Double? =
-        series?.let { seriesLabel.find(it) }?.groupValues?.get(1)?.let { number.find(it)?.value?.toDoubleOrNull() }
+        series?.let { seriesLabel.find(MetadataText.line(it, MetadataText.MAX_SERIES)) }?.groupValues?.get(1)?.let { number.find(it)?.value?.toDoubleOrNull() }
 
     /**
      * Ordered, distinct queries to try: the original, then without bracketed text, then before a
@@ -57,7 +57,7 @@ object SearchRanking {
      * nothing but "We Are Legion" does; "The Culture" is also tried as "Culture".
      */
     fun queryVariants(query: String): List<String> {
-        val q = query.trim()
+        val q = MetadataText.line(query)
         val noParens = q.replace(parens, "").trim()
         val noSubtitle = noParens.substringBefore(':').trim()
         val base = listOf(q, noParens, noSubtitle)

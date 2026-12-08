@@ -126,13 +126,25 @@ class BookDetailOfferFactsTest {
     @Test fun externalActionUsesExactLandingPageAndNeverAcquisitionLocator() {
         val landing = "https://audiobookbay.example/audio/title/"
         val abb = displayed.copy(sourceId = "audiobookbay", id = landing, sourceUrl = landing, audioUrl = "magnet:?xt=fixture")
-        assertEquals(landing, detailSourceLandingPage(abb, "www.audible.co.uk"))
+        assertEquals(landing, detailSourceLandingPage(abb, "www.audible.co.uk", setOf("audiobookbay.example")))
         assertNull(detailSourceLandingPage(abb.copy(id = "unknown", sourceUrl = "magnet:?xt=fixture"), "www.audible.com"))
         assertNull(detailSourceLandingPage(abb.copy(id = "unknown", sourceUrl = "https://example.com/book.torrent"), "www.audible.com"))
         assertNull(detailSourceLandingPage(abb.copy(id = "unknown", sourceUrl = "https://example.com/book.mp3"), "www.audible.com"))
-        assertEquals(landing, detailSourceLandingPage(abb.copy(id = "unknown", sourceUrl = landing, audioUrl = landing), "www.audible.com"))
+        assertEquals(landing, detailSourceLandingPage(abb.copy(id = "unknown", sourceUrl = landing, audioUrl = landing), "www.audible.com", setOf("audiobookbay.example")))
         assertEquals("https://www.audible.co.uk/pd/B000000001", detailSourceLandingPage(displayed, "www.audible.co.uk"))
         assertEquals("https://www.audible.de/pd/B000000001", detailSourceLandingPage(displayed.copy(audibleUrl = "https://www.audible.de/pd/B000000001"), "www.audible.co.uk"))
+    }
+
+    @Test fun sourceLandingPagesRejectForeignAndLegacyUnsafeUrls() {
+        val hosts = setOf("source.example")
+        for (url in listOf("https://evil.example/book", "http://source.example/book", "https://127.0.0.1/book", "https://user@source.example/book")) {
+            val offer = displayed.copy(sourceId = "audiobookbay", id = url, sourceUrl = url)
+            assertNull(url, detailSourceLandingPage(offer, "www.audible.com", hosts))
+        }
+        val legacy = displayed.copy(sourceId = "audiobookbay", id = "https://source.example/book", sourceUrl = null)
+        assertEquals(legacy.id, detailSourceLandingPage(legacy, "www.audible.com", hosts))
+        assertNull(detailSourceLandingPage(legacy, "www.audible.com"))
+        assertNull(detailSourceLandingPage(displayed.copy(sourceId = "other", sourceUrl = "https://www.audible.com/book"), "www.audible.com", hosts))
     }
 
     @Test fun futureReleaseDefaultIsConservativeAtTodayBoundary() {

@@ -27,7 +27,6 @@ import org.libtorrent4j.alerts.FileErrorAlert
 import org.libtorrent4j.alerts.SaveResumeDataAlert
 import org.libtorrent4j.alerts.SaveResumeDataFailedAlert
 import org.libtorrent4j.alerts.TorrentErrorAlert
-import org.libtorrent4j.swig.torrent_flags_t
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
@@ -112,6 +111,9 @@ internal open class TorrentEngine {
             // Old source releases often put dead trackers ahead of working ones. Try each
             // supplied tier during the metadata window, without adding any external trackers.
             settings.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.announce_to_all_tiers.swigValue(), true)
+            settings.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.ssrf_mitigation.swigValue(), true)
+            settings.setBoolean(org.libtorrent4j.swig.settings_pack.bool_types.apply_ip_filter_to_trackers.swigValue(), true)
+            params.swig().ip_filter = configuredTorrentIpFilter()
             params.setSettings(settings)
             SessionManager(false).also {
                 it.addListener(listener)
@@ -130,9 +132,11 @@ internal open class TorrentEngine {
 
     /** Returns the .torrent bytes, or null if no metadata arrived within [timeoutSec]. */
     open suspend fun fetchMetadata(magnet: String, timeoutSec: Int, tempDir: File): ByteArray? {
+        val safeMagnet = TorrentNetworkPolicy.sanitizedMagnet(magnet)
+            ?: throw TransferFailure("The magnet link is not valid.")
         val s = session()
         tempDir.mkdirs()
-        val hash = try { AddTorrentParams.parseMagnetUri(magnet).infoHashes.best.toHex() }
+        val hash = try { AddTorrentParams.parseMagnetUri(safeMagnet).infoHashes.best.toHex() }
             catch (e: IllegalArgumentException) { throw TransferFailure("The magnet link is not valid.", cause = e) }
         val peers = ConcurrentHashMap.newKeySet<TorrentPeerHint>()
         metadataPeers[hash] = peers
@@ -145,7 +149,7 @@ internal open class TorrentEngine {
                 }
             } else null
             try {
-                runInterruptible { s.fetchMagnet(magnet, timeoutSec, tempDir) }
+                runInterruptible { s.fetchMagnet(safeMagnet, timeoutSec, tempDir) }
             } catch (e: IllegalArgumentException) {
                 throw TransferFailure("The magnet link is not valid.", cause = e)
             } catch (e: LinkageError) {
@@ -192,7 +196,7 @@ internal open class TorrentEngine {
             val peers = TorrentPeerHints.read(File(resumeFile.parentFile, "fetch/peers"), key).mapNotNull {
                 runCatching { TcpEndpoint(it.address, it.port) }.getOrNull()
             }
-            s.download(ti, saveDir, resumeFile.takeIf { it.isFile && it.length() > 0 }, priorities, peers, torrent_flags_t())
+            s.download(ti, saveDir, resumeFile.takeIf { it.isFile && it.length() > 0 }, priorities, peers, org.libtorrent4j.TorrentFlags.APPLY_IP_FILTER)
             for (i in 0 until 100) {
                 handle = s.find(hash)?.takeIf { it.isValid }
                 if (handle != null) break

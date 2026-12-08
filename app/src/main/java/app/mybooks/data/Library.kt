@@ -22,6 +22,7 @@ import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import app.mybooks.sources.MetadataText
 import app.mybooks.sources.CatalogBook
 import app.mybooks.sources.PublicShelfBook
 import app.mybooks.sources.catalogWorkKey
@@ -120,17 +121,19 @@ interface LibraryDao {
     @Query("INSERT OR REPLACE INTO playback_progress (bookId, track, position, playedAt) SELECT :id, :track, :position, :now WHERE EXISTS (SELECT 1 FROM books WHERE id = :id)")
     suspend fun persistPlayback(id: String, track: Int, position: Long, now: Long)
     @Query("DELETE FROM playback_progress WHERE bookId = :id") suspend fun clearProgress(id: String)
-    @Transaction suspend fun book(id: String): Book? = storedBook(id)?.withProgress(savedProgress(id))
+    @Transaction suspend fun book(id: String): Book? = storedBook(id)?.normalizedMetadata()?.withProgress(savedProgress(id))
     @Query("SELECT * FROM books") suspend fun storedBooks(): List<Book>
     @Transaction suspend fun allBooks(): List<Book> {
         val progress = allProgress().associateBy { it.bookId }
-        return storedBooks().map { it.withProgress(progress[it.id]) }
+        return storedBooks().map { it.normalizedMetadata().withProgress(progress[it.id]) }
     }
     @Query("UPDATE books SET series = :series WHERE id = :id")
-    suspend fun updateSeries(id: String, series: String)
+    suspend fun persistSeries(id: String, series: String)
+    suspend fun updateSeries(id: String, series: String) = persistSeries(id, MetadataText.line(series, MetadataText.MAX_SERIES))
     @Query("UPDATE books SET coverUrl = :url WHERE id = :id")
     suspend fun updateCover(id: String, url: String): Int
-    @Upsert suspend fun save(book: Book)
+    @Upsert suspend fun persistBook(book: Book)
+    suspend fun save(book: Book) = persistBook(book.normalizedMetadata())
     @Query("UPDATE books SET trackIndex = :track, positionMs = :position, lastPlayedAt = :now WHERE id = :id")
     suspend fun checkpoint(id: String, track: Int, position: Long, now: Long)
     @Transaction suspend fun progress(id: String, track: Int, position: Long, now: Long) {
@@ -404,22 +407,41 @@ class LibraryRepository(private val context: Context) {
                     override fun onCorruption(db: SupportSQLiteDatabase) { /* Preserve files for recovery. */ }
                 }).build()) }.build()
     val dao = database.library()
+    internal val readRecovery = LibraryReadRecovery()
+    val readFailure = readRecovery.failure
+    private var startupChecked = false
+
+    /** SQL returns only a scalar, never an oversized field or a second materialized library.
+     * A 1.75 MiB payload ceiling leaves ample space below Android's CursorWindow row limit.
+     * Check once per repository lifetime; live readers handle subsequent query/converter failures.
+     */
+    suspend fun checkReadable(force: Boolean = false) = withContext(Dispatchers.IO) {
+        if (!startupChecked || force) {
+            database.withTransaction {
+                checkLibraryRowSizes(database.openHelper.writableDatabase)
+            }
+            startupChecked = true
+        }
+        readRecovery.checked()
+    }
     private val sharingScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     /**
      * One shared query for every collector (App, sheets, Explore, PickBooks). The upstream runs only while someone
      * collects (plus a 5s grace for config changes); the replay cache is dropped when it stops so a later
      * `first()` never returns a stale snapshot.
      */
-    val books = dao.observeBooks().map { books ->
-        val progress = dao.allProgress().associateBy { it.bookId }
-        libraryIdentityPresentation(resolveLibrarySeries(books).map { it.withProgress(progress[it.id]) })
-    }.flowOn(Dispatchers.Default)
+    private val storedBooks = readRecovery.protect(dao.observeBooks())
         .shareIn(sharingScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), replay = 1)
-    val follows = dao.observeFollows()
-    val lists = dao.observeLists()
-    val listMemberships = combine(dao.observeBooks(), dao.observeListMemberships()) { stored, memberships ->
+    val books = readRecovery.protect(storedBooks.map { books ->
+        val progress = dao.allProgress().associateBy { it.bookId }
+        libraryIdentityPresentation(resolveLibrarySeries(books.map { it.normalizedMetadata() }).map { it.withProgress(progress[it.id]) })
+    }.flowOn(Dispatchers.Default))
+        .shareIn(sharingScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), replay = 1)
+    val follows = readRecovery.protect(dao.observeFollows())
+    val lists = readRecovery.protect(dao.observeLists())
+    val listMemberships = readRecovery.protect(combine(storedBooks, dao.observeListMemberships()) { stored, memberships ->
         expandLibraryListMemberships(stored, memberships)
-    }.flowOn(Dispatchers.Default)
+    }.flowOn(Dispatchers.Default))
 
     suspend fun createList(name: String): LibraryList {
         val list = LibraryList(name = normalizedLibraryListName(name))
@@ -534,10 +556,10 @@ class LibraryRepository(private val context: Context) {
         book.id
     }
 
-    fun identityBookmarks(id: String): Flow<List<Bookmark>> = combine(dao.observeBooks(), dao.observeAllBookmarks()) { stored, marks ->
+    fun identityBookmarks(id: String): Flow<List<Bookmark>> = readRecovery.protect(combine(storedBooks, dao.observeAllBookmarks()) { stored, marks ->
         val members = libraryIdentityMemberIds(stored, setOf(id))
         marks.filter { it.bookId in members }.sortedWith(compareBy<Bookmark> { it.trackIndex }.thenBy { it.positionMs }.thenBy { it.createdAt })
-    }
+    })
 
     suspend fun identityMemberIds(ids: Set<String>): Set<String> = libraryIdentityMemberIds(dao.allBooks(), ids)
 
@@ -573,7 +595,7 @@ class LibraryRepository(private val context: Context) {
         if (groupTitle != null) {
             val tracks = fresh.map { readTrack(it, managed) }.sortedWith(compareBy(naturalOrder) { it.name })
             val first = metadata(fresh.first())
-            dao.save(Book(title = groupTitle, author = first.second, tracks = tracks,
+            dao.save(Book(title = MetadataText.line(groupTitle), author = first.second, tracks = tracks,
                 durationMs = tracks.knownDurationMs(), sizeBytes = tracks.knownSizeBytes(),
                 acquisitionUri = acquisitionUri, acquisitionKind = acquisitionKind))
             1
@@ -581,7 +603,7 @@ class LibraryRepository(private val context: Context) {
             fresh.forEach { uri ->
                 val track = readTrack(uri, managed)
                 val (title, author) = metadata(uri)
-                dao.save(Book(title = title.ifBlank { track.name.substringBeforeLast('.') }, author = author,
+                dao.save(Book(title = title.ifBlank { MetadataText.line(track.name.substringBeforeLast('.')) }, author = author,
                     tracks = listOf(track), durationMs = track.durationMs, sizeBytes = track.sizeBytes, acquisitionUri = acquisitionUri, acquisitionKind = acquisitionKind))
             }
             fresh.size
@@ -666,7 +688,7 @@ class LibraryRepository(private val context: Context) {
             ?: parent ?: "Unknown author"
         val coverName = folderCoverName(children.mapNotNull { it.name }, folderName, tracks.map { it.name })
         val cover = children.firstOrNull { it.name == coverName }?.uri?.toString()
-        return FolderImportPreview(Book(title = title, author = author, coverUrl = cover, tracks = tracks,
+        return FolderImportPreview(Book(title = MetadataText.line(title), author = MetadataText.line(author, MetadataText.MAX_AUTHOR), coverUrl = cover, tracks = tracks,
             durationMs = tracks.knownDurationMs(), sizeBytes = tracks.knownSizeBytes()), folder.uri.toString())
     }
 
@@ -705,7 +727,7 @@ class LibraryRepository(private val context: Context) {
                     coroutineContext.ensureActive()
                     val track = readTrack(file.uri, false)
                     val tags = metadata(file.uri)
-                    val book = Book(title = tags.first.ifBlank { track.name.substringBeforeLast('.') }, author = tags.second,
+                    val book = Book(title = tags.first.ifBlank { MetadataText.line(track.name.substringBeforeLast('.')) }, author = tags.second,
                         tracks = listOf(track), durationMs = track.durationMs, sizeBytes = track.sizeBytes)
                     candidates += FolderRootCandidate(file.uri.toString(), book)
                 } else {
@@ -812,11 +834,12 @@ class LibraryRepository(private val context: Context) {
         val retriever = MediaMetadataRetriever()
         return try {
             retriever.setDataSource(context, uri)
-            (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+            val raw = (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
                 ?.takeIf { it.isNotBlank() }
                 ?: if (albumOnly) "" else retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE).orEmpty()) to
                 (retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_AUTHOR)?.takeIf { it.isNotBlank() }
                     ?: retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST) ?: "Unknown author")
+            MetadataText.line(raw.first) to MetadataText.line(raw.second, MetadataText.MAX_AUTHOR).ifEmpty { "Unknown author" }
         } catch (_: Exception) { "" to "Unknown author" } finally { retriever.release() }
     }
 }

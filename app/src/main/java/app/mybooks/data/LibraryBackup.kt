@@ -1,6 +1,7 @@
 package app.mybooks.data
 
 import app.mybooks.downloads.DownloadNetworkPolicy
+import app.mybooks.sources.normalizedMetadata
 import android.content.Context
 import android.net.Uri
 import app.mybooks.AudiobookApp
@@ -10,6 +11,11 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.encodeToJsonElement
 
 @Serializable
 data class LibraryBackup(
@@ -23,13 +29,31 @@ data class LibraryBackup(
 
 object BackupCodec {
     const val MAX_BYTES = 32 * 1024 * 1024
+    // UTF-8 JSON overestimates Room text payloads, leaving headroom below a 2 MiB CursorWindow.
+    internal const val MAX_RECORD_BYTES = 1024 * 1024
+    internal const val MAX_FIELD_CHARS = 512 * 1024
+    private fun validateRecord(record: JsonElement) {
+        fun validateFields(value: JsonElement) {
+            when (value) {
+                is JsonObject -> value.values.forEach(::validateFields)
+                is JsonArray -> value.forEach(::validateFields)
+                is JsonPrimitive -> require(!value.isString || value.content.length <= MAX_FIELD_CHARS) {
+                    "This backup contains a text field that is too large."
+                }
+            }
+        }
+        validateFields(record)
+        require(record.toString().toByteArray(Charsets.UTF_8).size <= MAX_RECORD_BYTES) {
+            "This backup contains a record that is too large."
+        }
+    }
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     fun encode(backup: LibraryBackup): String = json.encodeToString(backup).also {
         require(it.toByteArray().size <= MAX_BYTES) { "This backup is larger than 32 MB." }
     }
     fun decode(text: String): LibraryBackup {
         require(text.toByteArray().size <= MAX_BYTES) { "Choose a backup smaller than 32 MB." }
-        val b = try { json.decodeFromString<LibraryBackup>(text) } catch (_: Exception) {
+        val b = try { json.decodeFromString<LibraryBackup>(app.mybooks.sources.SourceJson.requireBounded(text)) } catch (_: Exception) {
             throw IllegalArgumentException("This file is not a readable Kvekk backup.")
         }
         require(b.format == "my-audiobooks-backup" && b.version == 1) { "This backup needs a newer app version." }
@@ -49,10 +73,17 @@ object BackupCodec {
         }
         b.bookmarks.forEach { require(it.bookId in ids && it.trackIndex >= 0 && it.positionMs >= 0 && it.title.length <= 10_000 && it.note.length <= 100_000) { "This backup has an invalid bookmark." } }
         require(b.follows.all { it.kind in setOf("author", "series") && it.name.isNotBlank() }) { "This backup has invalid follows." }
-        return b
+        // Validate every persisted row, including nested track strings and feedback JSON, before restore writes.
+        b.books.forEach { validateRecord(json.encodeToJsonElement(it)) }
+        b.follows.forEach { validateRecord(json.encodeToJsonElement(it)) }
+        b.feedback.forEach { validateRecord(json.encodeToJsonElement(it)) }
+        b.bookmarks.forEach { validateRecord(json.encodeToJsonElement(it)) }
+        b.lists.forEach { validateRecord(json.encodeToJsonElement(it)) }
+        b.listMemberships.forEach { validateRecord(json.encodeToJsonElement(it)) }
+        return b.copy(books = b.books.map { it.withValidNativeBinding().normalizedMetadata() })
     }
     /** No acquisition tokens, private app paths, or deletion authority in a portable backup. */
-    fun portableBook(book: Book) = book.copy(coverUrl = book.coverUrl?.takeUnless { it.startsWith("file:") || it.startsWith("content:") }, acquisitionId = null, acquisitionUri = null, acquisitionKind = null, acquisitionSourceId = null,
+    fun portableBook(book: Book) = book.copy(coverUrl = app.mybooks.sources.ProviderLinks.cover(book.coverUrl), acquisitionId = null, acquisitionUri = null, acquisitionKind = null, acquisitionSourceId = null,
         tracks = book.tracks.mapIndexed { i, t -> t.copy(uri = if (t.offlinePackage || t.uri.startsWith("audible-offline:") || t.uri.startsWith("missing://protected-audio/")) "missing://protected-audio/$i" else "missing://audio/$i", managed = false, offlinePackage = false) })
 }
 
@@ -64,7 +95,7 @@ class BackupRepository(private val app: AudiobookApp) {
         app.library.transaction {
             LibraryBackup(books = app.library.dao.allBooks().map(BackupCodec::portableBook),
                 lists = app.library.dao.allLists(), listMemberships = app.library.dao.allListMemberships(),
-                follows = app.library.dao.allFollows(), feedback = app.library.dao.allFeedback().map(::portableRatingFeedback), bookmarks = app.library.dao.allBookmarks(),
+                follows = app.library.dao.allFollows(), feedback = app.library.dao.allFeedback().mapNotNull(::portableBackupFeedback), bookmarks = app.library.dao.allBookmarks(),
                 settings = app.preferences.state.value.copy(folder = null, folderName = "No folder selected", useTorBox = false, torrentChoiceMade = false),
                 sound = app.sound.globalSettings(),
                 rewindSeconds = app.getSharedPreferences("resume_rewind", Context.MODE_PRIVATE).getInt("seconds", 0),
@@ -120,7 +151,7 @@ class BackupRepository(private val app: AudiobookApp) {
             app.library.dao.protectRatingRecords(idMap.values.toSet(), completion = true)
             b.follows.forEach { app.library.dao.follow(it) }
             val feedbackKeys = app.library.dao.allFeedback().map { it.workKey }.toSet()
-            b.feedback.filter { it.workKey !in feedbackKeys }.forEach { app.library.dao.feedback(portableRatingFeedback(it)) }
+            b.feedback.filter { it.workKey !in feedbackKeys }.mapNotNull(::portableBackupFeedback).forEach { app.library.dao.feedback(it) }
             val marks = app.library.dao.allBookmarks().map { it.id }.toSet()
             b.bookmarks.filter { it.id !in marks }.forEach { app.library.dao.saveBookmark(it.copy(bookId = idMap.getValue(it.bookId))) }
             RestoreResult(added, b.books.size - added)
@@ -163,4 +194,24 @@ class BackupRepository(private val app: AudiobookApp) {
         plan.forEach { (id, tracks) -> app.library.dao.updateTracks(id, tracks) }
         plan.size
     }
+}
+
+/** Portable taste data cannot carry URLs, acquisition locators, entitlement or availability claims. */
+internal fun portableBackupFeedback(value: DiscoveryFeedback): DiscoveryFeedback? = runCatching {
+    app.mybooks.sources.SourceJson.requireBounded(value.bookJson)
+    require(value.bookJson.length <= BackupCodec.MAX_FIELD_CHARS)
+    val book = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<app.mybooks.sources.CatalogBook>(value.bookJson)
+    val safe = book.withoutFeedbackActions().normalizedMetadata()
+    portableRatingFeedback(value.copy(bookJson = kotlinx.serialization.json.Json.encodeToString(safe)))
+}.getOrNull()
+
+/** Invalid restored provider bindings must not participate in source-based deduplication or actions. */
+internal fun Book.withValidNativeBinding(): Book {
+    val valid = when (sourceId) {
+        "downpour" -> app.mybooks.sources.downpour.DownpourSource.productUrlOrNull(sourceBookId) != null
+        "librofm" -> sourceBookId?.matches(Regex("[0-9]{13}")) == true
+        "audible", "audible.owned" -> sourceBookId?.matches(Regex("[A-Z0-9]{10}")) == true
+        else -> true
+    }
+    return if (valid) this else copy(sourceId = null, sourceBookId = null)
 }

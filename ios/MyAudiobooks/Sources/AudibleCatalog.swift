@@ -16,7 +16,7 @@ enum AudibleCatalog {
             "details": ["url": "https://api.audible.com/1.0/catalog/products/{id}", "fields": ["id": "product.asin", "title": "product.title"]],
             "acquisition": ["type": "external", "externalUrl": "https://www.audible.com/pd/{id}", "label": "View on Audible"]
         ]
-        return try SourcePackage(data: JSONSerialization.data(withJSONObject: raw))
+        return try SourcePackage(data: JSONSerialization.data(withJSONObject: raw), nativeDeclaration: true)
     }
     static func market(for book: SourceBook, fallback: AudibleMarket) -> AudibleMarket {
         if let known = AudibleMarket.all.first(where: { $0.id == book.sourceMarketplace }) { return known }
