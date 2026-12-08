@@ -55,6 +55,7 @@ targets:
         buildPhase: resources
         includes:
           - archive-librivox-search.json
+          - librivox-api-search-pride.json
           - archive-metadata-pride-and-prejudice.json
           - openlibrary-search.json
           - deichman-libby-search.json

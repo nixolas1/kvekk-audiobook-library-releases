@@ -14,7 +14,8 @@ struct SourcesSettingsView: View {
                 NavigationLink { SourceMarketplaceView(catalog: catalog) } label: { Label("Add sources", systemImage: "plus") }
             }
             Section {
-                ForEach(catalog.packages) { source in
+                if catalog.registry.isLoading { ProgressView("Loading sources…") }
+                ForEach(catalog.registry.isLoading ? [] : catalog.packages) { source in
                     HStack(spacing: 12) {
                         NavigationLink { sourceDetails(source) } label: {
                             VStack(alignment: .leading, spacing: 4) {

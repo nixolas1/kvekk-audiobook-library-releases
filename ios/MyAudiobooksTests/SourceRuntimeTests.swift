@@ -93,6 +93,17 @@ private struct DelayedTransport: SourceTransport {
         XCTAssertNil(selected)
         task.cancel()
     }
+    func testCurrentLibriVoxManifestExtractsArchiveIdentityAndAuthorCredits() async throws {
+        let source = try package("librivox-archive")
+        let client = SourceClient(transport: FixtureTransport(files: ["librivox.org": try resource("librivox-api-search-pride")]))
+        let books = try await client.search("Pride", package: source)
+        let first = try XCTUnwrap(books.first)
+        XCTAssertEqual(first.author, "Jane Austen")
+        XCTAssertEqual(first.bookID, "pride_and_prejudice_librivox")
+        XCTAssertEqual(first.coverURL, "https://archive.org/services/img/pride_and_prejudice_librivox")
+        XCTAssertFalse(first.title.isEmpty)
+        XCTAssertGreaterThan(first.durationSeconds, 0)
+    }
     func testLibriVoxMapsMetadataAndSelectsOneOrderedOriginalRendition() async throws {
         let source = try package("librivox-archive")
         let client = SourceClient(transport: FixtureTransport(files: ["archive.org": try resource("archive-metadata-pride-and-prejudice")]))

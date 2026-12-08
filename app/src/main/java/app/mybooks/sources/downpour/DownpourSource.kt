@@ -61,15 +61,13 @@ class DownpourSource(private val fetcher: HttpFetcher = OkHttpFetcher()) : Catal
     companion object {
         const val ID = "downpour"
         private val handlePattern = Regex("[a-zA-Z0-9][a-zA-Z0-9-]{0,150}")
-        fun productUrl(handle: String): String {
-            require(handlePattern.matches(handle)) { "Invalid Downpour book identifier." }
-            return "https://downpour.com/products/$handle"
-        }
+        fun productUrlOrNull(handle: String?): String? = handle?.takeIf(handlePattern::matches)?.let { "https://downpour.com/products/$it" }
+        fun productUrl(handle: String): String = requireNotNull(productUrlOrNull(handle)) { "Invalid Downpour book identifier." }
         internal fun storefrontSearchUrl(query: String) = "https://services.mybcapps.com/bc-sf-filter/search?shop=572864-5.myshopify.com&q=${URLEncoder.encode(query, "UTF-8")}&limit=10&page=1&build_filter_tree=false"
 
         /** Public search backend declared by Downpour's storefront. Only named metafields supply contributors. */
         internal fun parseStorefrontSearch(body: String): List<CatalogBook> {
-            val root = Json.parseToJsonElement(body) as? JsonObject
+            val root = app.mybooks.sources.SourceJson.parse(body) as? JsonObject
                 ?: throw SourceException.SourceChanged("Downpour returned an unsupported catalog response.")
             val products = root["products"] as? JsonArray
                 ?: throw SourceException.SourceChanged("Downpour returned an unsupported catalog response.")
@@ -90,7 +88,7 @@ class DownpourSource(private val fetcher: HttpFetcher = OkHttpFetcher()) : Catal
                     }
                     val names = fields.flatMap { field ->
                         val raw = (field["value"] as? JsonPrimitive)?.contentOrNull ?: return@flatMap emptyList()
-                        val values = runCatching { Json.parseToJsonElement(raw) as? JsonArray }.getOrNull() ?: return@flatMap emptyList()
+                        val values = runCatching { app.mybooks.sources.SourceJson.parse(raw) as? JsonArray }.getOrNull() ?: return@flatMap emptyList()
                         values.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content?.trim()?.takeIf { name -> name.isNotBlank() && name.length <= 500 } }
                     }.distinct()
                     return names.joinToString(", ").takeIf { it.isNotBlank() && it.length <= 1000 }
@@ -104,7 +102,7 @@ class DownpourSource(private val fetcher: HttpFetcher = OkHttpFetcher()) : Catal
         }
 
         fun parseSearch(body: String): List<CatalogBook> {
-            val products = Json.parseToJsonElement(body).jsonObject["resources"]?.jsonObject?.get("results")?.jsonObject?.get("products")?.jsonArray.orEmpty()
+            val products = app.mybooks.sources.SourceJson.parse(body).jsonObject["resources"]?.jsonObject?.get("results")?.jsonObject?.get("products")?.jsonArray.orEmpty()
             return products.take(10).mapNotNull { value ->
                 val item = value as? JsonObject ?: return@mapNotNull null
                 fun text(key: String) = (item[key] as? JsonPrimitive)?.contentOrNull

@@ -106,7 +106,7 @@ fun detailSearchTitle(book: CatalogBook): String {
 
 // Remove only a complete marketing suffix; meaningful subtitles remain part of the work.
 private val genreSubtitle = Regex("^(?:an?\\s+)?(?:(?:[\\p{L}-]+)\\s+){0,3}litrpg(?:\\s+(?:adventure|fantasy|novel|series|story))?$", RegexOption.IGNORE_CASE)
-internal fun isGenreOnlyTitle(title: String): Boolean = genreSubtitle.matches(title.trim())
+internal fun isGenreOnlyTitle(title: String): Boolean = genreSubtitle.matches(MetadataText.line(title))
 private val genreBrackets = Regex("[(\\[]([^()\\[\\]]+)[)\\]]")
 private val genreSeparator = Regex(":|\\s+[–—-]\\s+")
 private val genericBook = Regex("^(?:book|volume|vol\\.?)\\s+(\\d+(?:\\.\\d+)?)$", RegexOption.IGNORE_CASE)
@@ -189,7 +189,7 @@ private val repeatedNumberedTitle = Regex("^(.+?)[\\s,]+$LABEL$NUM\\s+(.+?)[\\s,
 /** Normalize explicit volume labels, never Roman-looking words elsewhere in a title. */
 private fun normalizedDetailTitle(raw: String): String {
     val wordNumbers = listOf("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
-    val numbered = wordBook.replace(raw.replace(finalBookNote, "")) { match ->
+    val numbered = wordBook.replace(MetadataText.line(raw).replace(finalBookNote, "")) { match ->
         match.groupValues[1] + (wordNumbers.indexOf(match.groupValues[2].lowercase()) + 1)
     }
     val title = romanBook.replace(SearchRanking.stripAnnotations(numbered)) { match ->
@@ -226,7 +226,7 @@ private val bundle = Regex(
     RegexOption.IGNORE_CASE,
 )
 
-internal fun looksLikeBundle(title: String) = bundle.containsMatchIn(title)
+internal fun looksLikeBundle(title: String) = bundle.containsMatchIn(MetadataText.line(title))
 
 private fun seriesIdentity(name: String) = SearchRanking.withoutLeadingArticle(SearchRanking.normalize(name))
 
@@ -280,5 +280,5 @@ private fun decode(rawTitle: String, knownSeries: Set<String>): Decoded {
 }
 
 private fun detailAuthors(author: String): Set<String> =
-    author.split(Regex("\\s*(?:,|&|\\band\\b|;)\\s*", RegexOption.IGNORE_CASE))
+    MetadataText.line(author, MetadataText.MAX_AUTHOR).split(Regex("\\s*(?:,|&|\\band\\b|;)\\s*", RegexOption.IGNORE_CASE))
         .map(SearchRanking::normalize).filter { it.isNotEmpty() }.toSet()

@@ -38,6 +38,7 @@ class SoulseekDownloadRunner(
         onStatus: (String, String?) -> Unit,
         onProgress: (Long, Long) -> Unit,
     ): List<SoulseekStagedResult> {
+        offerStore.awaitLoaded()
         val offer = offerStore.get(offerId)
             ?: throw SoulseekException("This Soulseek offer is no longer cached. Search again to download.")
         val credentials = account.credentials()

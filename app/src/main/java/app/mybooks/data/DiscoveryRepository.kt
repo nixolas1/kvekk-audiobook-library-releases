@@ -25,13 +25,14 @@ class DiscoveryRepository(
     private val cacheScope: () -> String = { "" },
     private val canRemoveRatingRecord: (Book) -> Boolean = { false },
     private val recordingDetail: suspend (CatalogBook) -> CatalogBook = { it },
+    internal val readRecovery: LibraryReadRecovery = LibraryReadRecovery(),
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
     internal val finishedRatings by lazy { FinishedRatingActions(::persistFinishedRating, ::undoFinishedRating) }
-    val feedback = dao.observeFeedback().map { entries -> entries.mapNotNull { e ->
+    val feedback = readRecovery.protect(dao.observeFeedback().map { entries -> entries.mapNotNull { e ->
         runCatching { Taste(ratingCatalog(e), e.verdict) }.getOrNull()
-    } }.flowOn(Dispatchers.Default)
+    } }.flowOn(Dispatchers.Default))
 
     suspend fun rate(book: CatalogBook, verdict: String?) {
         require(verdict == null || verdict in setOf("liked", "disliked", "hidden"))

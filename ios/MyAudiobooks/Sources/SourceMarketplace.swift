@@ -12,7 +12,7 @@ struct SourceListing: Identifiable, Sendable {
     let packageURL: URL
     let sha256: String
 }
-struct SourceInstallPreview: Identifiable {
+struct SourceInstallPreview: Identifiable, Sendable {
     let data: Data
     let package: SourcePackage
     let sha256: String
@@ -87,13 +87,17 @@ actor SourceMarketplace {
 @MainActor @Observable final class SourceRegistry {
     static let changed = Notification.Name("MyAudiobooks.SourceRegistry.changed")
     private let defaults: UserDefaults
-    static let retiredSourceIDs: Set<String> = ["com.audiobookguild.store"]
+    nonisolated static let retiredSourceIDs: Set<String> = ["com.audiobookguild.store"]
     private let includesBuiltIns: Bool
     private let bundled: [String: Data]
     private var installed: [String: Data]
     private var removed: Set<String>
     private(set) var packages: [SourcePackage] = []
     private(set) var errors: [String] = []
+    private(set) var isLoading = false
+    @ObservationIgnored private var startupTask: Task<Void, Never>?
+    var initialSourceIDs: Set<String> { Set(packages.map(\.id)).union(installed.keys.filter { !removed.contains($0) }) }
+    func ready() async { await startupTask?.value }
     init(bundle: Bundle = .main, defaults: UserDefaults = .standard, packages: [SourcePackage]? = nil) {
         self.defaults = defaults
         self.includesBuiltIns = packages == nil
@@ -104,42 +108,103 @@ actor SourceMarketplace {
         self.bundled = packages == nil ? bytes : [:]
         self.installed = defaults.dictionary(forKey: "sources.installed.v1") as? [String: Data] ?? [:]
         self.removed = Set(defaults.stringArray(forKey: "sources.removed.v1") ?? []).union(Self.retiredSourceIDs)
-        let obsolete = Self.retiredSourceIDs.intersection(installed.keys)
+        // Old releases accepted native IDs as community packages. Remove those
+        // declarations so genuine native catalogs are restored without touching books.
+        let obsolete = Self.retiredSourceIDs.union(SourcePackage.reservedNativeIDs).intersection(installed.keys)
+        self.removed.subtract(SourcePackage.reservedNativeIDs)
         if !obsolete.isEmpty {
             for id in obsolete { installed[id] = nil }
             defaults.set(installed, forKey: "sources.installed.v1")
             defaults.set(Array(removed), forKey: "sources.removed.v1")
         }
-        if let packages { self.packages = packages.filter { !Self.retiredSourceIDs.contains($0.id) } } else { rebuild() }
+        if let packages { self.packages = packages.filter { !Self.retiredSourceIDs.contains($0.id) } }
+        else { rebuild(); loadInstalled() }
     }
-    static func parse(_ data: Data) throws -> SourcePackage {
+    nonisolated static func parse(_ data: Data) throws -> SourcePackage {
+        guard data.count <= 64 * 1024 else { throw SourceError.tooLarge }
         guard let id = try JSONDecoder().decode(SourceJSON.self, from: data)["id"].text else { throw SourceError.invalid("This source has no identifier.") }
         guard !Self.retiredSourceIDs.contains(id) else { throw SourceError.invalid("This source is no longer available. Saved books and audio are kept.") }
-        guard id != AudibleCatalog.sourceID && id != LibriVoxCatalog.sourceID else { throw SourceError.invalid("This catalog is built in and cannot be replaced by an add-on.") }
+        guard !SourcePackage.reservedNativeIDs.contains(id) else { throw SourceError.invalid("This catalog is built in and cannot be replaced by an add-on.") }
         return try SourcePackage(data: data, metadataOnly: id == "org.openlibrary.metadata" || id == "goodreads")
     }
-    func preview(_ data: Data) throws -> SourceInstallPreview {
-        let package = try Self.parse(data)
+    func preview(_ data: Data, parsedPackage: SourcePackage? = nil) throws -> SourceInstallPreview {
+        guard !isLoading else { throw SourceError.invalid("Sources are still loading. Try again shortly.") }
+        let package = try parsedPackage ?? Self.parse(data)
+        guard package.declarationHash == SourceMarketplace.hash(data) else { throw SourceError.invalid("The source preview changed. Review it again.") }
+        guard !package.isNativeDeclaration, !SourcePackage.reservedNativeIDs.contains(package.id) else { throw SourceError.invalid("This catalog is built in and cannot be replaced by an add-on.") }
         let previous = packages.first { $0.id == package.id }
         return SourceInstallPreview(data: data, package: package, sha256: SourceMarketplace.hash(data), previousHosts: previous?.hosts ?? [], previousCapabilities: Set(previous?.raw["capabilities"].strings ?? []))
     }
     func validateInstall(_ preview: SourceInstallPreview) throws -> SourcePackage {
+        // Prior account/permission state must be known before accepting a replacement.
+        guard !isLoading else { throw SourceError.invalid("Sources are still loading. Review this source again shortly.") }
         guard SourceMarketplace.hash(preview.data) == preview.sha256, installed.count < 50 || installed[preview.package.id] != nil else { throw SourceError.invalid("Too many installed sources, or preview bytes changed.") }
-        let package = try Self.parse(preview.data)
-        guard package.id == preview.package.id, package.version == preview.package.version else { throw SourceError.invalid("The source preview changed. Review it again.") }
+        let package = preview.package
+        guard package.declarationHash == preview.sha256, !package.isNativeDeclaration,
+              !SourcePackage.reservedNativeIDs.contains(package.id), !Self.retiredSourceIDs.contains(package.id) else { throw SourceError.invalid("The source preview changed. Review it again.") }
         return package
     }
     func install(_ preview: SourceInstallPreview) throws {
         let package = try validateInstall(preview)
-        installed[package.id] = preview.data; removed.remove(package.id); persist(); rebuild(); NotificationCenter.default.post(name: Self.changed, object: self)
+        installed[package.id] = preview.data; removed.remove(package.id); persist()
+        packages.removeAll { $0.id == package.id }; packages.append(package); sortPackages()
+        NotificationCenter.default.post(name: Self.changed, object: self)
     }
-    func remove(_ id: String) { guard id != AudibleCatalog.sourceID && id != LibriVoxCatalog.sourceID else { return }; installed[id] = nil; removed.insert(id); persist(); rebuild(); NotificationCenter.default.post(name: Self.changed, object: self) }
+    func remove(_ id: String) { guard !SourcePackage.reservedNativeIDs.contains(id) else { return }; installed[id] = nil; removed.insert(id); persist(); packages.removeAll { $0.id == id }; NotificationCenter.default.post(name: Self.changed, object: self) }
     private func persist() {
         defaults.set(installed, forKey: "sources.installed.v1"); defaults.set(Array(removed), forKey: "sources.removed.v1")
         NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: defaults)
     }
+    private func sortPackages() {
+        packages.sort {
+            if $0.isNativeDeclaration != $1.isNativeDeclaration { return !$0.isNativeDeclaration }
+            return $0.id < $1.id
+        }
+    }
+    private func loadInstalled() {
+        guard !installed.isEmpty else { return }
+        let ids = installed.keys.sorted()
+        var startupBytes: [String: Data] = [:]
+        for id in ids.prefix(50) { startupBytes[id] = installed[id] }
+        let snapshot = startupBytes
+        isLoading = true
+        startupTask = Task { [weak self] in
+            do {
+                let parsed = try await SourceParsing.run { () throws -> ([SourcePackage], [String]) in
+                    var loaded: [SourcePackage] = [], errors: [String] = []
+                    for id in snapshot.keys.sorted() {
+                        try Task.checkCancellation()
+                        do {
+                            let package = try Self.parse(snapshot[id]!)
+                            guard package.id == id else { throw SourceError.invalid("Saved source identity changed.") }
+                            loaded.append(package)
+                        } catch is CancellationError { throw CancellationError() }
+                        catch { errors.append("\(id): \(error.localizedDescription)") }
+                    }
+                    return (loaded, errors)
+                }
+                guard let self, !Task.isCancelled else { return }
+                for package in parsed.0 where self.installed[package.id] == snapshot[package.id] && !self.removed.contains(package.id) {
+                    self.packages.removeAll { $0.id == package.id }
+                    self.packages.append(package)
+                }
+                self.errors += parsed.1
+                if self.installed.count > 50 { self.errors.append("Only the first 50 saved sources could be loaded.") }
+                self.sortPackages()
+                self.isLoading = false; self.startupTask = nil
+                NotificationCenter.default.post(name: Self.changed, object: self)
+            } catch {
+                guard let self else { return }
+                self.errors.append(error.localizedDescription)
+                self.isLoading = false; self.startupTask = nil
+                NotificationCenter.default.post(name: Self.changed, object: self)
+            }
+        }
+    }
     private func rebuild() {
-        var bytes = bundled; installed.forEach { bytes[$0.key] = $0.value }
+        // Bundled bytes are app-owned declarations. Cached community bytes are
+        // decoded separately by loadInstalled, never on the main actor.
+        let bytes = bundled
         var loaded: [SourcePackage] = []; var failures: [String] = []
         for id in bytes.keys.sorted() where !removed.contains(id) {
             do { loaded.append(try Self.parse(bytes[id]!)) } catch { failures.append("\(id): \(error.localizedDescription)") }

@@ -55,7 +55,7 @@ internal val LocalPurchaseOffersLoader = staticCompositionLocalOf<PurchaseOffers
     }
     val native = remember(book, exactOffers) { PurchaseOfferResolver.matchedNativeOffers(book, exactOffers) }
     val nativeNames = native.map { it.sourceId.lowercase() }.toSet()
-    val merchants = offers?.merchants.orEmpty().filterNot { merchant -> nativeNames.any { merchant.label.lowercase().contains(it) } }
+    val merchants = offers?.merchants.orEmpty().filter { PurchaseOfferResolver.safeMerchantUrl(it) != null }.filterNot { merchant -> nativeNames.any { merchant.label.lowercase().contains(it) } }
     val rowCount = native.size + merchants.size
     val visibleLimit = if (expanded) rowCount else 4
     Box(modifier.fillMaxWidth().testTag("book-support-insight")) {
@@ -73,7 +73,7 @@ internal val LocalPurchaseOffersLoader = staticCompositionLocalOf<PurchaseOffers
                 merchants.take((visibleLimit - native.size).coerceAtLeast(0)).forEach { merchant ->
                     InsightShopRow(merchant.label, stringResource(if (merchant.format == PurchaseFormat.AUDIOBOOK) R.string.book_support_audiobook_options else R.string.book_support_check_format),
                         audiobook = merchant.format == PurchaseFormat.AUDIOBOOK, native = false) {
-                        browserError = runCatching { uri.openUri(merchant.url) }.isFailure
+                        browserError = runCatching { PurchaseOfferResolver.safeMerchantUrl(merchant)?.let(uri::openUri) }.isFailure
                     }
                 }
                 if (rowCount > 4) TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(horizontal = 0.dp)) {

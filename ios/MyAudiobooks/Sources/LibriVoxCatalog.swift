@@ -5,7 +5,7 @@ enum LibriVoxCatalog {
     static let sourceID = "org.librivox.official"
     static let hosts: Set<String> = ["librivox.org", "www.librivox.org", "archive.org", "www.archive.org"]
     static func applies(_ package: SourcePackage) -> Bool {
-        package.id == sourceID && package.hosts == hosts && package.raw["nativeAdapter"].text == "librivox-v1"
+        package.isNativeDeclaration && package.id == sourceID && package.hosts == hosts && package.raw["nativeAdapter"].text == "librivox-v1"
     }
     static func package() throws -> SourcePackage {
         let raw: [String: Any] = [
@@ -17,7 +17,7 @@ enum LibriVoxCatalog {
             "details": ["url": "https://librivox.org/api/feed/audiobooks?id={id}&format=json&extended=1&coverart=1", "fields": ["id": "id", "title": "title"]],
             "acquisition": ["type": "files", "filesPath": "books[0].sections", "fileFields": ["name": "title"], "fileUrl": "https://archive.org/download/{id}/{name:path}", "sort": "document", "maxFiles": 500]
         ]
-        return try SourcePackage(data: JSONSerialization.data(withJSONObject: raw, options: [.sortedKeys]))
+        return try SourcePackage(data: JSONSerialization.data(withJSONObject: raw, options: [.sortedKeys]), nativeDeclaration: true)
     }
     static func search(_ query: String, transport: any SourceTransport) async throws -> [SourceBook] {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)

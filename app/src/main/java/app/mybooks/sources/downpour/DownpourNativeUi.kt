@@ -66,21 +66,23 @@ internal class DownpourNativeUi(private val app: AudiobookApp, private val repos
             message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }
-    override fun hasCatalogActions(book: CatalogBook) = book.sourceId == sourceId
+    override fun hasCatalogActions(book: CatalogBook) = book.sourceId == sourceId && DownpourSource.productUrlOrNull(book.id) != null
     @Composable override fun CatalogActions(book: CatalogBook) { DownpourBookActions(app, repository, book) }
     @Composable override fun CatalogAcquisition(book: CatalogBook, targetBook: Book?) { DownpourBookActions(app, repository, book, targetBook) }
-    override fun hasBookDownloadActions(book: Book) = book.sourceId == sourceId && book.sourceBookId != null
+    override fun hasBookDownloadActions(book: Book) = book.sourceId == sourceId && DownpourSource.productUrlOrNull(book.sourceBookId) != null
     @Composable override fun CompactBookActions(book: Book, onDownload: () -> Unit) {
+        val productUrl = DownpourSource.productUrlOrNull(book.sourceBookId) ?: return
         if (book.sourceId == sourceId && book.sourceBookId != null && !book.hasAudio) DownpourBookActions(app, repository,
-            CatalogBook(sourceId, book.sourceBookId, book.title, book.author, sourceUrl = DownpourSource.productUrl(book.sourceBookId)), book)
+            CatalogBook(sourceId, book.sourceBookId, book.title, book.author, sourceUrl = productUrl), book)
     }
     @Composable override fun BookMenuItems(book: Book, onDownload: () -> Unit, onDismiss: () -> Unit) {
         if (book.sourceId != sourceId || book.sourceBookId == null) return
+        val productUrl = DownpourSource.productUrlOrNull(book.sourceBookId) ?: return
         val uri = LocalUriHandler.current
         fun open(url: String) { onDismiss(); runCatching { uri.openUri(url) }.onFailure {
             android.widget.Toast.makeText(app, "No browser could open Downpour.", android.widget.Toast.LENGTH_SHORT).show()
         } }
-        DropdownMenuItem(text = { Text("Open edition on Downpour") }, onClick = { open(DownpourSource.productUrl(book.sourceBookId)) })
+        DropdownMenuItem(text = { Text("Open edition on Downpour") }, onClick = { open(productUrl) })
         DropdownMenuItem(text = { Text("Open my Downpour library") }, onClick = { open(DownpourAccessStore.LIBRARY_URL) })
     }
 
@@ -88,6 +90,7 @@ internal class DownpourNativeUi(private val app: AudiobookApp, private val repos
 
 /** Product checkout and verified ownership remain separate. A local book or a pasted URL is never an entitlement. */
 @Composable internal fun DownpourBookActions(app: AudiobookApp, repository: DownpourDownloads, book: CatalogBook, targetBook: Book? = null) {
+    val productUrl = DownpourSource.productUrlOrNull(book.id) ?: return
     if (targetBook?.hasAudio == true) {
         Text("Audio is already on this device.", style = MaterialTheme.typography.bodySmall)
         return
@@ -135,14 +138,14 @@ internal class DownpourNativeUi(private val app: AudiobookApp, private val repos
                     FilledTonalButton(onClick = { browserEntry = access.providerEntryUrl }) { Text("Download") }
                 } else if (access.status !in setOf(DownpourAccessStatus.OWNED, DownpourAccessStatus.APP_ONLY)) {
                     FilledTonalButton(onClick = {
-                        runCatching { uri.openUri(DownpourSource.productUrl(book.id)) }.onFailure { error = app.getString(R.string.book_support_browser_error) }
+                        runCatching { uri.openUri(productUrl) }.onFailure { error = app.getString(R.string.book_support_browser_error) }
                     }) { Text("Buy") }
                 }
             }
             if (access.status == DownpourAccessStatus.DOWNLOADABLE) Text(stringResource(R.string.downpour_provider_download), style = MaterialTheme.typography.bodySmall)
         } else {
         OutlinedButton(onClick = {
-            runCatching { uri.openUri(DownpourSource.productUrl(book.id)) }.onFailure { error = app.getString(R.string.book_support_browser_error) }
+            runCatching { uri.openUri(productUrl) }.onFailure { error = app.getString(R.string.book_support_browser_error) }
         }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.downpour_open_edition)) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(statusLabel), Modifier.weight(1f).padding(top = 12.dp), style = MaterialTheme.typography.bodySmall)
@@ -209,14 +212,15 @@ internal class DownpourNativeUi(private val app: AudiobookApp, private val repos
 /** A visible merchant page. Inspect only matching visible edition controls, never private account/shelf JSON or cookies. */
 @Composable internal fun DownpourVerificationBrowser(store: DownpourAccessStore, book: CatalogBook, initialUrl: String, onDismiss: () -> Unit, onFile: (String) -> Unit) {
     val uri = LocalUriHandler.current
+    val productUrl = DownpourSource.productUrlOrNull(book.id) ?: return
     val session = remember { store.beginSession() }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
     fun inspect(view: WebView, file: String? = null) {
         view.evaluateJavascript(DownpourVisiblePage.script(book)) { raw ->
             runCatching {
-                val text = Json.parseToJsonElement(raw).jsonPrimitive.content
-                val snapshot = Json.parseToJsonElement(text).jsonObject
+                val text = app.mybooks.sources.SourceJson.parse(raw).jsonPrimitive.content
+                val snapshot = app.mybooks.sources.SourceJson.parse(text).jsonObject
                 store.observe(session, book, snapshot.getValue("url").jsonPrimitive.content, snapshot.getValue("html").jsonPrimitive.content)
                 if (file != null) {
                     if (snapshot["activeExactDownload"]?.jsonPrimitive?.booleanOrNull == true && store.current(book).status == DownpourAccessStatus.DOWNLOADABLE) onFile(file)
@@ -236,7 +240,7 @@ internal class DownpourNativeUi(private val app: AudiobookApp, private val repos
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { webView?.loadUrl(DownpourAccessStore.LIBRARY_URL) }) { Text(stringResource(R.string.downpour_open_library)) }
-                    TextButton(onClick = { webView?.loadUrl(DownpourSource.productUrl(book.id)) }) { Text(stringResource(R.string.downpour_check_edition)) }
+                    TextButton(onClick = { webView?.loadUrl(productUrl) }) { Text(stringResource(R.string.downpour_check_edition)) }
                 }
                 note?.let { Text(it, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall) }
                 AndroidView(modifier = Modifier.weight(1f).fillMaxWidth(), factory = { context -> WebView(context).apply {
@@ -269,6 +273,7 @@ internal class DownpourNativeUi(private val app: AudiobookApp, private val repos
 
 /** A bounded, noninteractive official-page check reuses only WebView's own session. It never signs in or checks out. */
 @Composable private fun DownpourAutomaticCheck(store: DownpourAccessStore, book: CatalogBook) {
+    val productUrl = DownpourSource.productUrlOrNull(book.id) ?: return
     val session = remember(book.id, book.isbn) { store.beginAutomaticCheck(book) } ?: return
     var view by remember { mutableStateOf<WebView?>(null) }
     var finished by remember { mutableStateOf(false) }
@@ -277,14 +282,14 @@ internal class DownpourNativeUi(private val app: AudiobookApp, private val repos
         browser.evaluateJavascript(DownpourVisiblePage.script(book)) { raw ->
             if (!store.isCurrentSession(session)) { finished = true; return@evaluateJavascript }
             runCatching {
-                val snapshot = Json.parseToJsonElement(Json.parseToJsonElement(raw).jsonPrimitive.content).jsonObject
+                val snapshot = app.mybooks.sources.SourceJson.parse(app.mybooks.sources.SourceJson.parse(raw).jsonPrimitive.content).jsonObject
                 val page = snapshot.getValue("url").jsonPrimitive.content
                 store.observe(session, book, page, snapshot.getValue("html").jsonPrimitive.content)
                 val state = store.current(book).status
                 if (state != DownpourAccessStatus.UNKNOWN && !store.current(book).emptyLibraryNotice) finished = true
                 else if (!productRequested && store.shouldCheckExactProduct(book)) {
                     productRequested = true
-                    browser.loadUrl(DownpourSource.productUrl(book.id))
+                    browser.loadUrl(productUrl)
                 }
             }
         }

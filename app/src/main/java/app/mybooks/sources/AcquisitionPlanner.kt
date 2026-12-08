@@ -34,7 +34,7 @@ object AcquisitionPlanner {
         if (kind !in AudioKinds.all) return null
         if (raw.startsWith("magnet:", ignoreCase = true)) {
             if (kind != AudioKinds.TORRENT) return null
-            return magnetInfoHash(raw)?.let { raw to kind }
+            return app.mybooks.downloads.TorrentNetworkPolicy.sanitizedMagnet(raw)?.let { it to kind }
         }
         val url = UrlPolicy.allowedHttpsOrNull(raw, allowedHosts) ?: return null
         return url to kind

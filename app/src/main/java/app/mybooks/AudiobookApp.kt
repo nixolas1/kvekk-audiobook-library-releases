@@ -99,6 +99,7 @@ class AudiobookApp : CompanionApplication(), coil.ImageLoaderFactory {
             canRemoveRatingRecord = { book ->
                 transfers.jobs.value.isEmpty() && app.mybooks.playback.ListeningHistory.get(this).events.value.none { it.bookId == book.id }
             },
+            readRecovery = library.readRecovery,
             cacheScope = { "libby:${sources.libbyLibraries.value.joinToString(",") { it.key }}:${sources.audible.signedInMarket()?.id ?: "us"}:${sources.discoveryScope()}" })
     }
     val torBox by lazy { app.mybooks.downloads.torbox.TorBoxClient(app.mybooks.sources.auth.AndroidSecretStore(this)) }

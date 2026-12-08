@@ -111,11 +111,16 @@ class MainActivity : ComponentActivity() {
             var readable by remember { mutableStateOf<Boolean?>(null) }
             LaunchedEffect(retry) {
                 readable = null
-                readable = withContext(Dispatchers.IO) { runCatching { (application as AudiobookApp).library.dao.allFollows(); true }.getOrDefault(false) }
+                readable = try {
+                    (application as AudiobookApp).library.checkReadable(force = retry > 0)
+                    true
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                catch (_: Exception) { false }
             }
+            val readFailure by (application as AudiobookApp).library.readFailure.collectAsStateWithLifecycle()
             val settings by (application as AudiobookApp).preferences.state.collectAsStateWithLifecycle()
             AppTheme(app.mybooks.data.effectiveTheme(settings, app.mybooks.ui.currentLocalHour())) {
-                when (readable) {
+                when (if (readFailure) false else readable) {
                     true -> MyAudiobooks(application as AudiobookApp, playback, installUrl = pendingInstall, onInstallUrlConsumed = { pendingInstall = null }, releaseKey = pendingRelease, onReleaseConsumed = { pendingRelease = null })
                     false -> LibraryRecoveryScreen { retry++ }
                     null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }

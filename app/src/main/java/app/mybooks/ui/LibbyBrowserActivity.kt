@@ -48,11 +48,15 @@ class LibbyBrowserActivity : ComponentActivity() {
     @Volatile private var navigationVersion = 0L
     private var embeddedReader: LibbyEmbeddedReader? = null
     private var proofNavigation = -1L
+    private val committedPage = LibbyCommittedPage()
+    private var proofDocument = -1L
+    private val recoveryNavigation = LibbyRecoveryNavigation()
     private var preparing = false
     private var recoveryJob: kotlinx.coroutines.Job? = null
     private var transferRequest: LibbyBrowserTransfer.Request? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState?.getBoolean("libby-browser-approval-used") == true) recoveryNavigation.restoreApprovalUsed()
         val url = intent.getStringExtra("url")
         if (url == null || !allowedLibbyPage(url)) { finish(); return }
         val requestId = intent.getStringExtra("libby-transfer")
@@ -109,13 +113,27 @@ class LibbyBrowserActivity : ComponentActivity() {
                     request.url.toString().toHttpUrlOrNull()?.let { embeddedReader?.observe(it) }
                     return null
                 }
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = !allowedLibbyNavigation(request.url.toString())
-                override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean = !allowedLibbyNavigation(url)
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    val destination = request.url.toString()
+                    val allowed = allowedLibbyNavigation(destination)
+                    if (allowed && request.isForMainFrame) committedPage.navigationStarted(destination)
+                    return !allowed
+                }
+                override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
+                    val allowed = allowedLibbyNavigation(url)
+                    if (allowed) committedPage.navigationStarted(url)
+                    return !allowed
+                }
+                override fun onPageCommitVisible(view: WebView, url: String) {
+                    committedPage.committed(url)
+                    onOfficialPageReady?.invoke()
+                }
                 override fun onPageFinished(view: WebView, url: String) {
-                    if (allowedLibbyPage(url)) onOfficialPageReady?.invoke()
+                    if (committedPage.snapshot() != null) onOfficialPageReady?.invoke()
                 }
                 override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
                     navigationVersion++
+                    committedPage.navigationStarted(url)
                     embeddedReader?.cancel()
                     currentPage = url.toHttpUrlOrNull()?.takeIf { allowedLibbyNavigation(url) }
                     if (currentPage == null) { view.stopLoading(); return }
@@ -125,12 +143,14 @@ class LibbyBrowserActivity : ComponentActivity() {
         }
         browser.webChromeClient = object : WebChromeClient() {
             override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
-                if (!isUserGesture) return false
+                // During transfer preparation a page cannot turn a popup into a
+                // privileged browser-initiated navigation on the parent WebView.
+                if (!isUserGesture || transferRequest != null) return false
                 val popup = WebView(this@LibbyBrowserActivity)
                 popup.webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                         val destination = request.url.toString()
-                        if (allowedLibbyNavigation(destination)) browser.loadUrl(destination)
+                        if (allowedLibbyNavigation(destination)) { committedPage.navigationStarted(destination); browser.loadUrl(destination) }
                         popup.destroy()
                         return true
                     }
@@ -145,19 +165,19 @@ class LibbyBrowserActivity : ComponentActivity() {
         presentation?.render(LibbyRecoveryStatus.Preparing("Connecting to Libby…"))
         web = browser
         val embedded = if (transferRequest != null) LibbyEmbeddedReader(browser, lifecycleScope) {
-            val current = browser.url?.toHttpUrlOrNull()
-            check(proofNavigation == navigationVersion && current != null && current.isHttps &&
-                current.host in setOf("libbyapp.com", "share.libbyapp.com")) { "The official parent page changed." }
+            check(proofNavigation == navigationVersion && committedPage.matches(proofDocument)) { "The official parent page changed." }
         }.also { embeddedReader = it } else null
         fun startRecovery() {
             if (!preparing) transferRequest?.let { request ->
-                val top = browser.url?.toHttpUrlOrNull()
-                if (top == null || !top.isHttps || top.host !in setOf("libbyapp.com", "share.libbyapp.com")) {
+                val committedDocument = committedPage.snapshot()
+                if (committedDocument == null) {
                     help.text = "Return to the official Libby page, then try again."
                     presentation?.render(LibbyRecoveryStatus.Failure(help.text.toString()))
                     return
                 }
                 proofNavigation = navigationVersion
+                proofDocument = committedDocument
+                recoveryNavigation.begin(committedDocument)
                 preparing = true
                 presentation?.render(LibbyRecoveryStatus.Preparing("Checking this loan and preparing its audio…"))
                 help.text = "Checking this loan and preparing its audio…"
@@ -169,7 +189,13 @@ class LibbyBrowserActivity : ComponentActivity() {
                         val fresh = app.libby.loans().firstOrNull { it.cardId == request.loan.cardId && it.id == request.loan.id }
                             ?: error("This loan is no longer available on the connected card.")
                         recoveryPhase = "browser-session"
-                        LibbyWebRecovery(browser) { allowedLibbyPage(browser.url.orEmpty()) }.open(fresh, authorize = { code -> app.libby.authorizeBrowserSession(fresh, code) }) { state ->
+                        val trustedDocument = { committedPage.matches(committedDocument) }
+                        LibbyWebRecovery(browser, trustedDocument).open(fresh, authorize = { code ->
+                            check(trustedDocument()) { "The official Libby page changed." }
+                            if (!recoveryNavigation.claimApproval()) throw java.io.IOException("Sign in to Libby to continue this preparation.")
+                            app.libby.authorizeBrowserSession(fresh, code, trustedDocument)
+                        }) { state ->
+                            recoveryNavigation.status(state)
                             presentation?.render(state)
                         }
                         recoveryPhase = "loan-confirmation"
@@ -210,8 +236,13 @@ class LibbyBrowserActivity : ComponentActivity() {
                     catch (cancelled: CancellationException) { throw cancelled }
                     catch (failure: Exception) { recoveryDiagnostic(recoveryPhase, failure); help.text = "Libby could not prepare this loan. Check the connection, then try again." }
                     finally { embedded?.cancel(); preparing = false
-                        if (!succeeded) {
-                            presentation?.render(LibbyRecoveryStatus.Failure(help.text.toString()))
+                        if (!succeeded && !isFinishing && !isDestroyed) {
+                            when (recoveryNavigation.afterAttempt(committedPage.snapshot())) {
+                                LibbyRecoveryNavigation.AfterAttempt.FAIL -> presentation?.render(LibbyRecoveryStatus.Failure(help.text.toString()))
+                                LibbyRecoveryNavigation.AfterAttempt.WAIT_FOR_SIGN_IN -> presentation?.render(LibbyRecoveryStatus.SignIn(
+                                    "Finish signing in to your library. Kvekk will continue when you return to Libby."))
+                                LibbyRecoveryNavigation.AfterAttempt.RESTART -> onOfficialPageReady?.invoke()
+                            }
                         }
                     }
                 }
@@ -224,9 +255,11 @@ class LibbyBrowserActivity : ComponentActivity() {
         }
         layout.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(layout)
+        onOfficialPageReady = {
+            if (transferRequest != null && !preparing && recoveryNavigation.shouldStart(committedPage.snapshot())) startRecovery()
+        }
+        committedPage.navigationStarted(url)
         if (savedInstanceState == null || transferRequest != null) browser.loadUrl(url) else browser.restoreState(savedInstanceState)
-        var autoStarted = false
-        onOfficialPageReady = { if (transferRequest != null && !autoStarted) { autoStarted = true; startRecovery() } }
         // Back (button or gesture) walks the page history first, then returns to Kvekk.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -269,8 +302,8 @@ class LibbyBrowserActivity : ComponentActivity() {
     }
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-    override fun onSaveInstanceState(outState: Bundle) { if (transferRequest == null) web?.saveState(outState); super.onSaveInstanceState(outState) }
-    override fun onDestroy() { recoveryJob?.cancel(); if (!isChangingConfigurations) intent.getStringExtra("libby-transfer")?.let(LibbyBrowserTransfer::close); embeddedReader?.cancel(); currentPage = null; web?.destroy(); web = null; super.onDestroy() }
+    override fun onSaveInstanceState(outState: Bundle) { outState.putBoolean("libby-browser-approval-used", recoveryNavigation.approvalUsed); if (transferRequest == null) web?.saveState(outState); super.onSaveInstanceState(outState) }
+    override fun onDestroy() { recoveryJob?.cancel(); if (!isChangingConfigurations) intent.getStringExtra("libby-transfer")?.let(LibbyBrowserTransfer::close); embeddedReader?.cancel(); committedPage.invalidate(); currentPage = null; web?.destroy(); web = null; super.onDestroy() }
 
     companion object {
         fun openForLoan(context: Context, loan: LibbyLoan, jobId: String) {

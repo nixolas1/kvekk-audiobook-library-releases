@@ -65,7 +65,7 @@ class LibbyEditionRowsTest {
             val second = if (secondCard) """,{"cardId":"card-c","cardName":"Second card","canPlaceHolds":true,"library":{"preferredKey":"oslo","name":"Oslo Public Library"}}""" else ""
             val hold = if (holds.get() > 0) """{"id":"7000001","cardId":"${if (secondCard) "card-c" else "card-a"}","title":"The Lantern Library","holdListPosition":1}""" else ""
             val loan = if (loans.get() > 0) """{"id":"7000001","cardId":"$borrowedCardId","type":"audiobook","title":"The Lantern Library","firstCreatorName":"Mira Vale"}""" else ""
-            return """{"cards":[{"cardId":"card-a","cardName":"Sample library card","canPlaceHolds":true,"library":{"preferredKey":"oslo","name":"Oslo Public Library"}},{"cardId":"card-b","library":{"preferredKey":"queerlib","name":"Queer Liberation Library"},"canPlaceHolds":true}$second],"loans":[$loan],"holds":[$hold]}"""
+            return """{"cards":[{"cardId":"card-a","cardName":"Sample library card","canPlaceHolds":true,"library":{"preferredKey":"oslo","name":"Oslo Public Library"}},{"cardId":"card-b","cardName":"Queer library card","library":{"preferredKey":"queerlib","name":"Queer Liberation Library"},"canPlaceHolds":true}$second],"loans":[$loan],"holds":[$hold]}"""
         }
         val client = LibbyClient(secret, OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
@@ -75,6 +75,7 @@ class LibbyEditionRowsTest {
             when {
                 path == "/" -> ok("<script>version: '8.1.0'</script>")
                 path == "/chip/sync" -> ok(sync())
+                path.matches(Regex("/libraries/(oslo|queerlib)/media/7000001")) -> ok("""{"id":"7000001","title":"The Lantern Library","mediaType":"audiobook"}""")
                 path.endsWith("/availability") -> { availabilityChecks.incrementAndGet(); ok("""{"items":[{"id":"7000001","availableCopies":${if (path.contains("queerlib") && availableAtQueer) 2 else 0},"ownedCopies":3,"isHoldable":true,"isAvailable":${path.contains("queerlib") && availableAtQueer}}]}""") }
                 path.endsWith("/periods") -> ok("""{"preference":[21,"days"]}""")
                 path.matches(Regex("/card/card-[ab]/loan/7000001")) -> {
@@ -110,7 +111,7 @@ class LibbyEditionRowsTest {
             DesignComponent(theme) {
                 Column(Modifier.padding(16.dp)) {
                     Text("Sources", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
-                    BookDetailSourceCard(editions.first(), editions.first(), "Libby", false, false, null, "Borrow or download",
+                    BookDetailSourceCard(editions.first(), editions.first(), "Libby", false, false, null, "Borrow or download", trustedLibby = true,
                         onMoreResults = {}, onNarrator = {}, onCheckLibrary = {}, onSignIn = {}, onAcquire = { onAcquired += editions.first() }, onOpenSource = {},
                         editions = editions, libbyConnected = connected, libbyLoans = rowLoans, libbyHolds = rowHolds, lending = lending,
                         onAcquireOffer = { onAcquired += it }, onOpenLibby = { onOpened += it }, onConnect = { onConnected += it })
@@ -120,6 +121,10 @@ class LibbyEditionRowsTest {
     }
     private fun inRow(id: String) = hasAnyAncestor(hasTestTag("$cardTag:row:$id"))
     private fun ready(text: String) = DesignCapture.awaitDisplayed(compose, hasText(text))
+    private fun confirmProviderTitle(card: String, action: String) {
+        ready("Choose a library card")
+        compose.onNode(hasText("The Lantern Library", substring = true) and hasText(card, substring = true) and hasText(action, substring = true)).performClick()
+    }
     private fun capture(name: String, text: String, theme: ThemeMode, note: String) = DesignCapture.capture(compose, name, hasText(text),
         "Synthetic Libby edition-row component fixture: $note", theme, "libby-edition-rows", "component")
 
@@ -164,6 +169,9 @@ class LibbyEditionRowsTest {
         show(fake, editions = listOf(oslo, available), onBorrowed = handoffs, onAcquired = transfers)
         ready("Queer Liberation Library")
         compose.onNode(hasText("Borrow") and inRow(available.id)).performClick()
+        ready("Choose a library card")
+        compose.runOnIdle { assertTrue(fake.mutationPaths.isEmpty()); assertTrue(handoffs.isEmpty()) }
+        confirmProviderTitle("Queer library card", "Borrow and download")
         compose.waitUntil(10_000) { handoffs.size == 1 }
         compose.onNode(hasText("Place hold") and inRow(oslo.id)).assertIsDisplayed()
         compose.runOnIdle {
@@ -218,6 +226,7 @@ class LibbyEditionRowsTest {
         show(fake)
         ready("Queer Liberation Library")
         compose.onNode(hasText("Place hold") and inRow("oslo:7000001")).performClick()
+        confirmProviderTitle("Sample library card", "Place hold")
         ready("On hold · You’re #1 in line")
         compose.onNode(hasText("On hold · You’re #1 in line") and inRow("oslo:7000001")).assertIsDisplayed()
         compose.onNode(hasText("Open in Libby") and inRow("oslo:7000001")).assertIsDisplayed()
@@ -229,6 +238,7 @@ class LibbyEditionRowsTest {
         show(FakeLibby(refusal = "PatronHasHoldOnTitle"))
         ready("Queer Liberation Library")
         compose.onNode(hasText("Place hold") and inRow("oslo:7000001")).performClick()
+        confirmProviderTitle("Sample library card", "Place hold")
         ready("Libby rejected the hold (400 PatronHasHoldOnTitle). Open the title in Libby instead.")
         compose.onNode(hasText("Open in Libby") and inRow("oslo:7000001")).assertIsDisplayed()
         compose.onNode(hasText("Try again") and inRow("oslo:7000001")).assertIsDisplayed()
@@ -245,7 +255,7 @@ class LibbyEditionRowsTest {
         ready("Choose a library card")
         compose.runOnIdle { assertEquals(0, fake.holds.get()) }
         capture("libby-edition-rows-choose-card-light", "Choose a library card", ThemeMode.LIGHT, "two cards at Oslo; nothing is submitted until one is chosen")
-        compose.onNodeWithText("Second card").performClick()
+        confirmProviderTitle("Second card", "Place hold")
         ready("On hold · You’re #1 in line")
         compose.onNode(hasText("On hold · You’re #1 in line") and inRow("oslo:7000001")).assertIsDisplayed()
     }

@@ -236,8 +236,8 @@ internal fun matchingDetailOffers(seed: CatalogBook, candidates: List<CatalogBoo
 internal fun detailLibbyCardTagSuffix(offer: CatalogBook, isFirstLibbyCard: Boolean): String =
     if (isLibbySourceId(offer.sourceId) && !isFirstLibbyCard) "-${offer.id}" else ""
 
-/** The shipped Libby plugin id, plus any future per-library Libby variants. */
-internal fun isLibbySourceId(sourceId: String) = sourceId == "no.deichman.libby" || sourceId.startsWith("libby")
+/** Display grouping only. Lending authority is checked against the registry implementation. */
+internal fun isLibbySourceId(sourceId: String) = sourceId == "no.deichman.libby"
 
 /** Stable source order, keeping metadata catalogs out of the audio-source disclosure. */
 internal fun detailSourceGroups(sources: List<SourceInfo>, preferredOrder: List<String> = emptyList()): Pair<List<SourceInfo>, List<SourceInfo>> {
@@ -566,7 +566,7 @@ internal fun detailNextInSeries(seed: CatalogBook, candidates: List<CatalogBook>
     val recommendationOrder by app.sourceOrder.state.collectAsStateWithLifecycle()
     detailBooksellerRecommendation(enriched.book, enriched.offers, recommendationOrder)?.let { recommendation ->
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        BooksellerRecommendationSection(recommendation, sources)
+        BooksellerRecommendationSection(recommendation, sources, app.sources.sourcePageUrl(recommendation.sourceId, recommendation.sourceUrl))
     }
 }
 
@@ -634,7 +634,7 @@ internal fun detailNextInSeries(seed: CatalogBook, candidates: List<CatalogBook>
         var selectedEdition by rememberSaveable(group.key, editions.first().sourceId, editions.first().id) { mutableStateOf<String?>(null) }
         val offer = editions.firstOrNull { it.id == selectedEdition } ?: editions.first()
         key(offer.sourceId, offer.id) {
-            val landingPage = detailSourceLandingPage(offer, app.sources.audible.confirmedMarket()?.storeHost ?: AudibleMarkets.US.storeHost)
+            val landingPage = detailSourceLandingPage(offer, app.sources.audible.confirmedMarket()?.storeHost ?: AudibleMarkets.US.storeHost, runCatching { app.sources.allowedHosts(offer.sourceId) }.getOrDefault(emptySet()))
             fun openLandingPage() {
                 landingPage?.let { url ->
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
@@ -672,7 +672,7 @@ internal fun detailNextInSeries(seed: CatalogBook, candidates: List<CatalogBook>
                     matchingLoanCount = access.loans.count { libbyLoanMatches(offer, it) },
                     onManageLoan = { manageLoan(offer) },
                     cardTagSuffix = detailLibbyCardTagSuffix(offer, index == firstLibbyGroupIndex),
-                    libbyConnected = libbyConnected, libbyLoans = access.loans, libbyHolds = access.holds, lending = lending,
+                    trustedLibby = app.sources.isTrustedLibby(offer.sourceId), libbyConnected = libbyConnected, libbyLoans = access.loans, libbyHolds = access.holds, lending = lending,
                     onAcquireOffer = { row -> onDownload(group.displayOffer(row)) },
                     onOpenLibby = { row -> openLibbyApp(libbyOfficialUrl(row, app.sources.libbyLibrary.value.key), context::startActivity) { url ->
                         context.startActivity(Intent(context, LibbyBrowserActivity::class.java).putExtra("url", url))

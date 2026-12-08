@@ -47,7 +47,7 @@ class AudiobookDbSource(private val fetcher: HttpFetcher) : CatalogSource {
         /** Pure: AudiobookDB list JSON → books. Items without id or title are skipped. */
         fun parse(body: String): List<CatalogBook> {
             val root = try {
-                Json.parseToJsonElement(body)
+                app.mybooks.sources.SourceJson.parse(body)
             } catch (e: Exception) {
                 throw SourceException.SourceChanged("response is not JSON", e)
             }

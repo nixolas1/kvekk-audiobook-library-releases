@@ -182,7 +182,7 @@ class HtmlSourcePackage private constructor(
         fun parse(json: String): HtmlSourcePackage {
             if (json.toByteArray(Charsets.UTF_8).size > MAX_PACKAGE_BYTES) bad("package", "is larger than ${MAX_PACKAGE_BYTES / 1024} KB")
             val root = try {
-                Json.parseToJsonElement(json) as? JsonObject ?: bad("package", "top level must be an object")
+                app.mybooks.sources.SourceJson.parse(json) as? JsonObject ?: bad("package", "top level must be an object")
             } catch (e: SourceException) {
                 throw e
             } catch (e: Exception) {
@@ -221,8 +221,8 @@ class HtmlSourcePackage private constructor(
             val prefix = bp.req("prefix")
             val suffix = bp.str("suffix") ?: ""
             val maxSeg = (bp["maxSegment"] as? JsonPrimitive)?.intOrNull ?: 300
-            if (!prefix.startsWith("/") || prefix.length > 80 || prefix.any { it.isWhitespace() || it == '?' || it == '#' || it.isISOControl() }) bad("bookPath.prefix", "must be a path starting with /")
-            if (suffix.length > 20 || suffix.any { it.isWhitespace() || it == '?' || it == '#' || it.isISOControl() }) bad("bookPath.suffix", "is invalid")
+            if (!prefix.startsWith("/") || prefix.startsWith("//") || '\\' in prefix || prefix.length > 80 || prefix.any { it.isWhitespace() || it == '?' || it == '#' || it.isISOControl() }) bad("bookPath.prefix", "must be a path starting with /")
+            if (suffix.length > 20 || '\\' in suffix || suffix.any { it.isWhitespace() || it == '?' || it == '#' || it.isISOControl() }) bad("bookPath.suffix", "is invalid")
             if (maxSeg !in 1..500) bad("bookPath.maxSegment", "must be 1..500")
             val rule = BookPathRule(prefix, suffix, maxSeg)
 

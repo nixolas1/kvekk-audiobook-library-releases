@@ -3,6 +3,7 @@ package app.mybooks.sources.soulseek
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.InputStream
+import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.util.zip.DataFormatException
 import java.util.zip.Deflater
@@ -192,14 +193,17 @@ sealed interface PeerMessage {
     data class Unknown(val code: Int, val payloadSize: Int) : PeerMessage
 }
 
+/** No byte arrived; unlike a partial frame this can be retried for a valid queued download. */
+internal class SoulseekIdleTimeoutException : SocketTimeoutException("Soulseek peer is idle")
+
 object SoulseekProtocol {
     const val MAJOR_VERSION = 177
     const val MINOR_VERSION = 1
 
-    const val MAX_FRAME_BYTES = 16 * 1024 * 1024
-    const val MAX_DECOMPRESSED_SEARCH_BYTES = 8 * 1024 * 1024
-    const val MAX_STRING_BYTES = 4 * 1024 * 1024
-    const val MAX_FILES_PER_RESPONSE = 200_000
+    const val MAX_FRAME_BYTES = 512 * 1024
+    const val MAX_DECOMPRESSED_SEARCH_BYTES = 1024 * 1024
+    const val MAX_STRING_BYTES = 4096
+    const val MAX_FILES_PER_RESPONSE = SoulseekLimits.MAX_FILES
     const val MAX_ATTRS_PER_FILE = 64
 
     // Server message codes
@@ -302,25 +306,47 @@ object SoulseekProtocol {
 
     // --- Framing helpers ---
 
-    fun readExact(input: InputStream, count: Int): ByteArray {
+    fun readExact(input: InputStream, count: Int, deadlineNanos: Long = Long.MAX_VALUE): ByteArray {
         require(count >= 0) { "Negative read count: $count" }
         val buffer = ByteArray(count)
         var offset = 0
         while (offset < count) {
+            if (System.nanoTime() > deadlineNanos) throw SoulseekException("Soulseek frame read timed out")
             val read = input.read(buffer, offset, count - offset)
-            if (read == -1) throw EOFException("Unexpected end of Soulseek stream ($offset/$count bytes)")
+            if (System.nanoTime() > deadlineNanos) throw SoulseekException("Soulseek frame read timed out")
+            if (read <= 0) throw EOFException("Unexpected end of Soulseek stream ($offset/$count bytes)")
             offset += read
         }
         return buffer
     }
 
-    fun readFrame(input: InputStream, maxBytes: Int = MAX_FRAME_BYTES): ByteArray {
-        val header = readExact(input, 4)
+    fun readFrame(input: InputStream, maxBytes: Int = MAX_FRAME_BYTES, maxControlBytes: Int? = null): ByteArray {
+        val first = try { input.read() } catch (_: SocketTimeoutException) { throw SoulseekIdleTimeoutException() }
+        if (first < 0) throw EOFException("Soulseek stream closed")
+        val deadline = System.nanoTime() + 15_000_000_000L
+        val header = byteArrayOf(first.toByte()) + readExact(input, 3, deadline)
         val length = LittleEndianReader(header).readInt32()
         if (length <= 0 || length > maxBytes) {
             throw SoulseekException("Invalid Soulseek frame length: $length")
         }
-        return readExact(input, length)
+        // Grow only for bytes actually received, never allocate the advertised size upfront.
+        val body = ByteArrayOutputStream(minOf(length, 4096))
+        val prefix = if (maxControlBytes != null) readExact(input, minOf(length, 4), deadline) else ByteArray(0)
+        if (maxControlBytes != null && length > maxControlBytes && LittleEndianReader(prefix).readInt32() != PEER_FILE_SEARCH_RESPONSE) {
+            throw SoulseekException("Soulseek control message exceeded its frame cap")
+        }
+        body.write(prefix)
+        val chunk = ByteArray(minOf(length, 4096))
+        var remaining = length - prefix.size
+        while (remaining > 0) {
+            if (System.nanoTime() > deadline) throw SoulseekException("Soulseek frame read timed out")
+            val count = input.read(chunk, 0, minOf(chunk.size, remaining))
+            if (System.nanoTime() > deadline) throw SoulseekException("Soulseek frame read timed out")
+            if (count <= 0) throw EOFException("Truncated Soulseek frame")
+            body.write(chunk, 0, count)
+            remaining -= count
+        }
+        return body.toByteArray()
     }
 
     private fun frameInt32Code(code: Int, buildPayload: LittleEndianWriter.() -> Unit = {}): ByteArray {
@@ -567,12 +593,15 @@ object SoulseekProtocol {
         }
     }
 
-    fun decodePeerMessage(frame: ByteArray): PeerMessage {
+    fun decodePeerMessage(frame: ByteArray, acceptSearchToken: (Int) -> Boolean = { true }): PeerMessage {
         val r = LittleEndianReader(frame)
         val code = r.readInt32()
         return when (code) {
             PEER_FILE_SEARCH_RESPONSE -> {
                 val compressed = r.readRemaining()
+                // The token is compressed on the wire. Inflate at most its 38-byte header
+                // before deciding whether the full response belongs to a current search.
+                if (!acceptSearchToken(searchToken(compressed))) return PeerMessage.Unknown(code, compressed.size)
                 val decompressed = zlibDecompress(compressed, MAX_DECOMPRESSED_SEARCH_BYTES)
                 PeerMessage.FileSearchResponse(decodeSearchResponsePayload(decompressed))
             }
@@ -606,9 +635,32 @@ object SoulseekProtocol {
         }
     }
 
+    private fun searchToken(compressed: ByteArray): Int {
+        val inflater = Inflater()
+        try {
+            inflater.setInput(compressed)
+            val prefix = ByteArray(38)
+            var filled = 0
+            fun fill(target: Int) {
+                while (filled < target) {
+                    val count = try { inflater.inflate(prefix, filled, target - filled) }
+                        catch (e: DataFormatException) { throw SoulseekException("Invalid compressed Soulseek header", e) }
+                    if (count <= 0) throw SoulseekException("Truncated compressed Soulseek header")
+                    filled += count
+                }
+            }
+            fill(4)
+            val usernameBytes = LittleEndianReader(prefix).readInt32()
+            if (usernameBytes !in 1..30) throw SoulseekException("Invalid search peer username length")
+            fill(8 + usernameBytes)
+            return LittleEndianReader(prefix, 4 + usernameBytes, 8 + usernameBytes).readInt32()
+        } finally { inflater.end() }
+    }
+
     internal fun decodeSearchResponsePayload(decompressed: ByteArray): SoulseekSearchResponse {
         val r = LittleEndianReader(decompressed)
-        val username = r.readString()
+        val username = r.readString(30)
+        if (validateUsername(username) != null) throw SoulseekException("Invalid peer username")
         val token = r.readInt32()
         val fileCount = r.readInt32()
         if (fileCount < 0 || fileCount > MAX_FILES_PER_RESPONSE) {
@@ -640,7 +692,7 @@ object SoulseekProtocol {
                     ATTR_BIT_DEPTH -> if (attrVal > 0) bitDepth = attrVal
                 }
             }
-            if (fileCode != 0 && size >= 0L && filePath.isNotBlank()) {
+            if (fileCode != 0 && size >= 0L && SoulseekLimits.validPath(filePath)) {
                 files += SoulseekSearchFile(
                     remotePath = filePath,
                     sizeBytes = size,
@@ -725,6 +777,7 @@ object SoulseekProtocol {
                     out.write(buffer, 0, count)
                 } else {
                     if (inflater.needsInput() || inflater.needsDictionary()) break
+                    throw SoulseekException("Compressed Soulseek payload made no progress")
                 }
             }
             if (!inflater.finished()) {

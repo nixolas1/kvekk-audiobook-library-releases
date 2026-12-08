@@ -38,13 +38,41 @@ private actor CountingSourceTransport: SourceTransport {
         XCTAssertFalse(reopened.enabledIDs.contains("audible"), "Explicit disable must survive later launches")
         XCTAssertTrue(reopened.packages.contains { $0.id == "audible" })
     }
-    func testExplicitAllOffRemainsEmptyAndRetiredGuildCannotReturn() throws {
+    func testEveryReservedNativeIdentityIsRejectedAndStoredOverridesCannotLoad() throws {
+        let defaults = defaults()
+        var stored: [String: Data] = [:]
+        for id in SourcePackage.reservedNativeIDs {
+            let bytes = try manifest(id: id)
+            XCTAssertThrowsError(try SourcePackage(data: bytes))
+            XCTAssertThrowsError(try SourceRegistry.parse(bytes))
+            stored[id] = bytes
+        }
+        defaults.set(stored, forKey: "sources.installed.v1")
+        let registry = SourceRegistry(defaults: defaults)
+        for package in registry.packages where SourcePackage.reservedNativeIDs.contains(package.id) {
+            XCTAssertTrue(package.isNativeDeclaration)
+            XCTAssertFalse(package.hosts.contains("books.example.com"))
+        }
+        let remaining = defaults.dictionary(forKey: "sources.installed.v1") ?? [:]
+        XCTAssertTrue(SourcePackage.reservedNativeIDs.isDisjoint(with: remaining.keys))
+        let catalog = SourceCatalog(defaults: defaults, registry: registry)
+        XCTAssertTrue(catalog.isBuiltIn("audible"))
+        XCTAssertTrue(catalog.isBuiltIn("audiobookdb"))
+        let reviewed = try registry.preview(manifest())
+        XCTAssertFalse(reviewed.package.isNativeDeclaration)
+        try catalog.install(reviewed)
+        XCTAssertFalse(catalog.isBuiltIn(reviewed.package.id))
+        try catalog.remove(reviewed.package.id)
+        XCTAssertNil(catalog.package(reviewed.package.id))
+    }
+    func testExplicitAllOffRemainsEmptyAndRetiredGuildCannotReturn() async throws {
         let defaults = defaults()
         defaults.set([String](), forKey: "sources.enabled.v1")
         let obsolete = try manifest(id: "com.audiobookguild.store")
         let retained = try manifest(id: "org.test.retained")
         defaults.set(["com.audiobookguild.store": obsolete, "org.test.retained": retained], forKey: "sources.installed.v1")
         let catalog = SourceCatalog(defaults: defaults)
+        await catalog.registry.ready()
         XCTAssertTrue(catalog.enabledIDs.isEmpty)
         XCTAssertTrue(catalog.enabledPackages.isEmpty)
         XCTAssertFalse(catalog.packages.contains { $0.id == "com.audiobookguild.store" })
@@ -55,6 +83,34 @@ private actor CountingSourceTransport: SourceTransport {
         XCTAssertNotNil(stored?["org.test.retained"])
         catalog.setEnabled("com.audiobookguild.store", true)
         XCTAssertTrue(catalog.enabledIDs.isEmpty)
+    }
+    func testStoredCommunitySourcesLoadAsynchronouslyBeforeLookupAndCannotOverwriteLaterEdits() async throws {
+        let defaults = defaults()
+        defaults.set(["org.test.market": try manifest()], forKey: "sources.installed.v1")
+        defaults.set(["org.test.market"], forKey: "sources.enabled.v1")
+        let registry = SourceRegistry(defaults: defaults)
+        XCTAssertTrue(registry.isLoading)
+        XCTAssertFalse(registry.packages.contains { $0.id == "org.test.market" })
+        let catalog = SourceCatalog(client: SourceClient(transport: CountingSourceTransport()), defaults: defaults, registry: registry, includesNative: false)
+        let books = try await catalog.searchBooks("Book", sourceID: "org.test.market")
+        XCTAssertEqual(books.map(\.title), ["Book"])
+        XCTAssertFalse(registry.isLoading)
+        XCTAssertNotNil(catalog.package("org.test.market"))
+
+        let loadingAgain = SourceRegistry(defaults: defaults)
+        let updateBytes = try manifest(version: "2")
+        XCTAssertThrowsError(try loadingAgain.preview(updateBytes))
+        let premature = SourceInstallPreview(data: updateBytes, package: try SourceRegistry.parse(updateBytes),
+            sha256: SourceMarketplace.hash(updateBytes), previousHosts: [], previousCapabilities: [])
+        XCTAssertThrowsError(try loadingAgain.install(premature))
+        await loadingAgain.ready()
+        let updated = try loadingAgain.preview(updateBytes)
+        try loadingAgain.install(updated)
+        XCTAssertEqual(loadingAgain.packages.first { $0.id == updated.package.id }?.version, "2")
+        let removingDuringLoad = SourceRegistry(defaults: defaults)
+        removingDuringLoad.remove(updated.package.id)
+        await removingDuringLoad.ready()
+        XCTAssertFalse(removingDuringLoad.packages.contains { $0.id == updated.package.id })
     }
     func testCatalogGitHubAndPagesURLsAndUnsafeOrigins() throws {
         XCTAssertEqual(try SourceMarketplace.catalogURL("https://github.com/owner/repo").absoluteString, "https://raw.githubusercontent.com/owner/repo/main/marketplace.json")
@@ -76,7 +132,7 @@ private actor CountingSourceTransport: SourceTransport {
         var escaped = row; escaped["package"] = "https://evil.example.com/source.json"
         XCTAssertThrowsError(try SourceMarketplace.parse(catalog([escaped]), baseURL: base))
     }
-    func testReviewBindsBytesShowsNewPermissionsAndRemovalPersists() throws {
+    func testReviewBindsBytesShowsNewPermissionsAndRemovalPersists() async throws {
         let defaults = defaults(), registry = SourceRegistry(defaults: defaults)
         let original = try registry.preview(manifest())
         try registry.install(original)
@@ -88,7 +144,9 @@ private actor CountingSourceTransport: SourceTransport {
         XCTAssertThrowsError(try registry.install(tampered))
         XCTAssertEqual(registry.packages.first(where: { $0.id == original.package.id })?.version, "1")
         try registry.install(update)
-        XCTAssertEqual(SourceRegistry(defaults: defaults).packages.first(where: { $0.id == original.package.id })?.version, "2")
+        let reopened = SourceRegistry(defaults: defaults)
+        await reopened.ready()
+        XCTAssertEqual(reopened.packages.first(where: { $0.id == original.package.id })?.version, "2")
         registry.remove(original.package.id)
         XCTAssertFalse(SourceRegistry(defaults: defaults).packages.contains(where: { $0.id == original.package.id }))
     }

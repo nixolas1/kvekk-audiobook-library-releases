@@ -143,4 +143,17 @@ class CombinedCatalogTest {
         searchCatalogs("dune frank herbert", listOf(a), browse = true)
         assertEquals(1, calls.size)
     }
+    @Test fun providerErrorsDoNotDiscardOtherResults() = runBlocking {
+        val result = searchCatalogs("Martha", listOf(source("ok") { listOf(book("ok")) }, source("failed") { throw AssertionError("provider failure") }))
+        assertEquals(listOf(book("ok")), result.books)
+        assertEquals("Source unavailable", result.failures["failed"])
+    }
+    @Test fun coverPolicyChangesResetExistingSessionBoundaries() {
+        val declared = """{"execution":"declarative-html","domains":["source.example.org"],"coverPolicy":"declared"}"""
+        val external = declared.replace("\"declared\"", "\"any-https\"")
+        assertFalse(accountBoundaryChanged(declared, declared))
+        assertTrue(accountBoundaryChanged(declared, external))
+        assertTrue(accountBoundaryChanged(external, declared))
+        assertTrue(sessionBoundaryChanged(declared, external, SourceStore.ORIGIN_FILE, SourceStore.ORIGIN_FILE))
+    }
 }

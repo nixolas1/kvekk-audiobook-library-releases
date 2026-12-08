@@ -167,7 +167,9 @@ class DownloadCoordinator internal constructor(
     // ---- public API -------------------------------------------------------------------------
 
     fun enqueue(title: String, source: String, kind: TransferKind, originSourceId: String? = null): String {
-        val cleanSource = source.trim()
+        val cleanSource = if (kind == TransferKind.TORRENT || kind == TransferKind.TORBOX) {
+            TorrentNetworkPolicy.sanitizedMagnet(source.trim()) ?: throw TransferFailure("The magnet link is not valid.")
+        } else source.trim()
         var startNow = false
         val id: String
         synchronized(lock) {

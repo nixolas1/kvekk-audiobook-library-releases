@@ -104,6 +104,14 @@ class PurchaseOfferResolver(
         private val GOODREADS_HOSTS = setOf("www.goodreads.com", "goodreads.com")
         private const val TTL = 6L * 60 * 60 * 1000
         private val MERCHANTS = setOf("Audible", "Amazon", "Kobo", "Apple Books", "Google Play", "Barnes & Noble")
+        /** Cached merchant entries retain the same Goodreads redirect contract as freshly parsed ones. */
+        fun safeMerchantUrl(merchant: PurchaseMerchant): String? {
+            if (merchant.label !in MERCHANTS) return null
+            val url = UrlPolicy.allowedHttpsOrNull(merchant.url, GOODREADS_HOSTS)?.toHttpUrlOrNull() ?: return null
+            val page = UrlPolicy.allowedHttpsOrNull(merchant.provenancePage, GOODREADS_HOSTS)?.toHttpUrlOrNull() ?: return null
+            val id = Regex("/book/show/([1-9][0-9]{0,9})(?:[.-][^/]*)?").matchEntire(page.encodedPath)?.groupValues?.get(1) ?: return null
+            return url.toString().takeIf { url.encodedPath.matches(Regex("/book_link/follow/[1-9][0-9]{0,9}")) && url.queryParameterValues("book_id") == listOf(id) }
+        }
         fun parseMerchants(html: String, pageUrl: String, bookId: String): List<PurchaseMerchant> {
             val base = pageUrl.toHttpUrlOrNull() ?: return emptyList()
             if (!base.isHttps || base.host !in GOODREADS_HOSTS || base.port != 443 || base.username.isNotEmpty() || base.password.isNotEmpty() || !bookId.matches(Regex("[1-9][0-9]{0,9}"))) return emptyList()

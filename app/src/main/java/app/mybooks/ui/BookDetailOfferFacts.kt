@@ -50,18 +50,14 @@ internal fun detailOfferNarrator(offer: CatalogBook, displayed: CatalogBook): St
     }
 
 /** Source landing pages are separate from acquisition locators, including legacy ABB URL IDs. */
-internal fun detailSourceLandingPage(offer: CatalogBook, audibleStoreHost: String): String? {
-    fun landing(raw: String?): String? = raw?.takeIf { value ->
-        runCatching {
-            val uri = URI(value)
-            uri.scheme?.lowercase() in setOf("https", "http") && !uri.host.isNullOrBlank() &&
-                uri.userInfo == null && !Regex("\\.(torrent|mp3|m4b|m4a|aac|ogg|opus|flac|wav|zip)$", RegexOption.IGNORE_CASE).containsMatchIn(uri.path.orEmpty())
-        }.getOrDefault(false)
+internal fun detailSourceLandingPage(offer: CatalogBook, audibleStoreHost: String, allowedHosts: Set<String> = emptySet()): String? {
+    val hosts = if (offer.isAudibleOffer()) app.mybooks.sources.ProviderLinks.audibleHosts else allowedHosts
+    fun landing(raw: String?): String? = app.mybooks.sources.UrlPolicy.allowedHttpsOrNull(raw, hosts)?.takeUnless {
+        Regex("\\.(torrent|mp3|m4b|m4a|aac|ogg|opus|flac|wav|zip)$", RegexOption.IGNORE_CASE).containsMatchIn(URI(it).path.orEmpty())
     }
     return landing(offer.sourceUrl)
         ?: if (offer.isAudibleOffer()) landing(offer.audibleUrl)
-            ?: offer.id.takeIf { it.matches(Regex("[A-Za-z0-9]{10}")) }
-                ?.let { "https://$audibleStoreHost/pd/$it" }
+            ?: offer.id.takeIf { it.matches(Regex("[A-Za-z0-9]{10}")) }?.let { landing("https://$audibleStoreHost/pd/$it") }
         else if (offer.sourceId == "audiobookbay") landing(offer.id) else null
 }
 

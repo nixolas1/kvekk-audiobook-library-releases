@@ -100,7 +100,7 @@ class LibraryThingRecommendations(
         }
     }
     private fun parseEvidence(body: String, inputs: Map<String, String>): List<LibraryThingCandidate> {
-        val root = Json.parseToJsonElement(body).jsonObject
+        val root = app.mybooks.sources.SourceJson.parse(body).jsonObject
         val inputWorks = linkedMapOf<String, String>()
         root["request"]?.jsonArray.orEmpty().forEach { item ->
             val record = item.jsonObject

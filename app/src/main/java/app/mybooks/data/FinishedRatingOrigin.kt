@@ -1,6 +1,7 @@
 package app.mybooks.data
 
 import app.mybooks.sources.CatalogBook
+import app.mybooks.sources.normalizedMetadata
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.*
@@ -18,7 +19,13 @@ private const val EVENT = "_kvekkRatingEvent"
 private val ratingJson = Json { ignoreUnknownKeys = true }
 private val fingerprintJson = Json { encodeDefaults = true }
 
-internal fun ratingCatalog(value: DiscoveryFeedback): CatalogBook = ratingJson.decodeFromString(value.bookJson)
+internal fun ratingCatalog(value: DiscoveryFeedback): CatalogBook {
+    app.mybooks.sources.SourceJson.requireBounded(value.bookJson)
+    return ratingJson.decodeFromString<CatalogBook>(value.bookJson).withoutFeedbackActions().normalizedMetadata()
+}
+internal fun CatalogBook.withoutFeedbackActions(): CatalogBook = copy(audioUrl = null, audioKind = null,
+    coverUrl = null, goodreadsUrl = null, audibleUrl = null, sourceUrl = null, preview = null,
+    booksellerRecommendations = emptyList(), availabilityLabel = null, libbyAvailability = null, abbEvidence = null)
 internal fun ratingOrigin(value: DiscoveryFeedback?): RatingOrigin? = value?.let {
     runCatching { ratingJson.decodeFromJsonElement<RatingOrigin>(ratingJson.parseToJsonElement(it.bookJson).jsonObject.getValue(ORIGIN)) }.getOrNull()
 }

@@ -105,4 +105,32 @@ class HtmlSourcePackageTest {
         assertTrue(!p.isBookId("https://audiobookbay.lu/abss/a/"))
         assertTrue(!p.isBookId("//evil.example/abss/a/"))
     }
+    @Test fun bookPathCannotResolveAsAnAuthority() {
+        rejects(abb.replace("\"prefix\": \"/abss/\"", "\"prefix\": \"//other.example/\""), "bookPath.prefix")
+    }
+    @Test fun transformExpansionFailsBeforeOversizedOutput() {
+        val replace = HtmlTransform.Replace("a", "a".repeat(120))
+        assertThrows(SourceException.SourceChanged::class.java) { replace.apply("a".repeat(200)) }
+        assertEquals(listOf("Example title"), HtmlTransform.Replace("_", " ").apply("Example_title"))
+        val split = HtmlTransform.Split(listOf(","))
+        assertThrows(SourceException.SourceChanged::class.java) { split.apply("a,".repeat(201)) }
+    }
+    @Test fun onlyUnmodifiedImageAttributesQualifyAsPublicCovers() {
+        val doc = org.jsoup.Jsoup.parse("<img src='https://images.example.org/cover.jpg'><input value='private'>")
+        val image = HtmlFieldSpec.parse(app.mybooks.sources.SourceJson.parse("""{"selector":"img","attr":"src"}"""), "cover")
+        assertEquals("https://images.example.org/cover.jpg", image.unmodifiedImageSource(doc))
+        val text = HtmlFieldSpec.parse(app.mybooks.sources.SourceJson.parse("""{"selector":"input","attr":"value"}"""), "cover")
+        assertEquals(null, text.unmodifiedImageSource(doc))
+        val transformed = HtmlFieldSpec.parse(app.mybooks.sources.SourceJson.parse("""{"selector":"img","attr":"src","transforms":["trim"]}"""), "cover")
+        assertEquals(null, transformed.unmodifiedImageSource(doc))
+    }
+    @Test fun matchedValuesAndJoinAreBudgetedBeforeAllocation() {
+        val spec = HtmlFieldSpec.parse(app.mybooks.sources.SourceJson.parse("""{"selector":"p","pick":"all","join":" "}"""), "field")
+        val ordinary = org.jsoup.Jsoup.parse("<p>One</p><p>Two</p>")
+        assertEquals("One Two", spec.first(ordinary))
+        val large = org.jsoup.Jsoup.parse("<p>" + "a".repeat(15_000) + "</p><p>" + "b".repeat(15_000) + "</p>")
+        assertThrows(SourceException.SourceChanged::class.java) { spec.values(large) }
+        val image = HtmlFieldSpec.parse(app.mybooks.sources.SourceJson.parse("""{"selector":"img","attr":"src"}"""), "cover")
+        assertEquals("https://images.example.org/cover.jpg", image.unmodifiedImageSource(org.jsoup.Jsoup.parse("<img src='  https://images.example.org/cover.jpg  '>")))
+    }
 }

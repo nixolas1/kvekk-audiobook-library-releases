@@ -54,7 +54,7 @@ class SourceStore(private val dir: File, private val fetcher: HttpFetcher, extra
         val f = originsFile()
         if (!f.isFile || f.length() > 64 * 1024) return
         runCatching {
-            Json.parseToJsonElement(f.readText()).jsonObject.forEach { (id, v) ->
+            app.mybooks.sources.SourceJson.parse(f.readText()).jsonObject.forEach { (id, v) ->
                 val o = (v as? JsonPrimitive)?.takeIf { it.isString }?.content
                 if (o != null && o.length <= 600) origins[id] = o
             }
@@ -80,7 +80,7 @@ class SourceStore(private val dir: File, private val fetcher: HttpFetcher, extra
         return synchronized(lock) {
             val source = installed[id] ?: return null
             val version = runCatching {
-                Json.parseToJsonElement(File(dir, fileName(id)).readText()).jsonObject["version"]?.jsonPrimitive?.content
+                app.mybooks.sources.SourceJson.parse(File(dir, fileName(id)).readText()).jsonObject["version"]?.jsonPrimitive?.content
             }.getOrNull().orEmpty()
             InstalledSummary(id, source.info.name, version, origins[id] ?: ORIGIN_UNKNOWN)
         }
@@ -135,7 +135,7 @@ class SourceStore(private val dir: File, private val fetcher: HttpFetcher, extra
 
     fun allSources(): List<CatalogSource> = synchronized(lock) { builtIns.values.toList() + installed.values.toList() }
 
-    suspend fun search(query: String, sourceId: String): List<CatalogBook> = source(sourceId).search(query)
+    suspend fun search(query: String, sourceId: String): List<CatalogBook> = source(sourceId).search(query).map { it.normalizedMetadata() }
 
     fun refreshInfo() = synchronized(lock) { publish() }
 

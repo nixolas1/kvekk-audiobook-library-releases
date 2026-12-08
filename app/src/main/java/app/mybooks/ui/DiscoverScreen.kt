@@ -639,9 +639,9 @@ private fun isAudible(offer: CatalogBook) = offer.sourceId == "audible" || offer
                 TextButton(onClick = { ratingOpen = true }) { Text("Rate as finished") }
                 Text("Saving to Library helps most. Interested is lighter. Previewing does not affect recommendations.", style = MaterialTheme.typography.bodySmall, color = Muted)
                 val sourcePages = listOfNotNull(
-                    ratingMetadata.goodreadsUrl?.takeIf { enabledSource("goodreads") }?.let { "Goodreads" to it },
-                    ratingMetadata.audibleUrl?.takeIf { enabledSource("audible") }?.let { "Audible" to it },
-                    book.sourceUrl?.takeIf { enabledSource(book.sourceId) }?.let { sourceLabel(sources, book.sourceId) to it },
+                    ProviderLinks.rating(ratingMetadata.goodreadsUrl, "Goodreads")?.takeIf { enabledSource("goodreads") }?.let { "Goodreads" to it },
+                    ProviderLinks.rating(ratingMetadata.audibleUrl, "Audible")?.takeIf { enabledSource("audible") }?.let { "Audible" to it },
+                    app.sources.sourcePageUrl(book.sourceId, book.sourceUrl)?.takeIf { enabledSource(book.sourceId) }?.let { sourceLabel(sources, book.sourceId) to it },
                 ).filter { (_, url) -> url.startsWith("https://") }.distinctBy { it.second }
                 if (sourcePages.isNotEmpty()) {
                     Text("Reviews at the source", style = MaterialTheme.typography.titleMedium)

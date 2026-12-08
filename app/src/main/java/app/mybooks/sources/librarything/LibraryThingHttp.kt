@@ -27,16 +27,16 @@ class OpenLibraryIsbnResolver(private val directory: File) : LibraryThingBibliog
     private suspend fun json(path: String): JsonObject = withContext(Dispatchers.IO) {
         val url = "https://openlibrary.org$path".toHttpUrl()
         val cache = File(directory, java.security.MessageDigest.getInstance("SHA-256").digest(path.toByteArray()).joinToString("") { "%02x".format(it) } + ".json")
-        if (cache.exists() && System.currentTimeMillis() - cache.lastModified() in 0 until 30L * 24 * 60 * 60_000) return@withContext Json.parseToJsonElement(cache.readText()).jsonObject
+        if (cache.exists() && System.currentTimeMillis() - cache.lastModified() in 0 until 30L * 24 * 60 * 60_000) return@withContext app.mybooks.sources.SourceJson.parse(cache.readText()).jsonObject
         try {
             val body = recommendationHttp(client, Request.Builder().url(url).header("User-Agent", "Kvekk/OptionalIsbnLookup").build(), 2_097_152)
-            val parsed = Json.parseToJsonElement(body).jsonObject
+            val parsed = app.mybooks.sources.SourceJson.parse(body).jsonObject
             directory.mkdirs(); cache.writeText(body)
             directory.listFiles()?.sortedByDescending { it.lastModified() }?.drop(180)?.forEach { it.delete() }
             parsed
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (_: Exception) {
-            if (cache.exists()) Json.parseToJsonElement(cache.readText()).jsonObject else error("Bibliographic lookup unavailable")
+            if (cache.exists()) app.mybooks.sources.SourceJson.parse(cache.readText()).jsonObject else error("Bibliographic lookup unavailable")
         }
     }
     override suspend fun isbnFor(book: CatalogBook): String? = try {
@@ -46,7 +46,7 @@ class OpenLibraryIsbnResolver(private val directory: File) : LibraryThingBibliog
             val doc = item.jsonObject
             val title = doc["title"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
             val author = doc["author_name"]?.jsonArray?.map { it.jsonPrimitive.content }?.joinToString(", ") ?: return@mapNotNull null
-            val candidate = CatalogBook("org.openlibrary.metadata", doc["key"]?.jsonPrimitive?.content.orEmpty(), title, author)
+            val candidate = CatalogBook("org.openlibrary.metadata", doc["key"]?.jsonPrimitive?.content.orEmpty(), title, author).normalizedMetadata()
             if (!sameDetailWork(book, candidate)) return@mapNotNull null
             doc["isbn"]?.jsonArray.orEmpty().firstNotNullOfOrNull { it.jsonPrimitive.contentOrNull?.let(::canonicalIsbn) }
         }.distinct()
@@ -93,7 +93,7 @@ internal fun parseOpenLibraryEditions(response: JsonObject, wanted: List<String>
     if (names.isEmpty()) return@mapNotNull null
     val tags = edition["subjects"]?.jsonArray.orEmpty().mapNotNull { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull }.take(10)
     valid to CatalogBook("org.openlibrary.metadata", valid, title, names.joinToString(", "), tags = tags,
-        coverUrl = "https://covers.openlibrary.org/b/isbn/$valid-M.jpg?default=false", isbn = valid)
+        coverUrl = "https://covers.openlibrary.org/b/isbn/$valid-M.jpg?default=false", isbn = valid).normalizedMetadata()
 }.toMap()
 
 private suspend fun recommendationHttp(client: OkHttpClient, request: Request, maximum: Long): String =

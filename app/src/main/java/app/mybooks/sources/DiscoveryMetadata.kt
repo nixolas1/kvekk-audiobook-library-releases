@@ -10,7 +10,7 @@ class DiscoveryMetadata(private val fetcher: HttpFetcher) {
     private suspend fun get(path: String, vararg params: Pair<String, String>): JsonElement {
         val url = "https://audiobookdb.org/api/$path".toHttpUrl().newBuilder()
         params.forEach { (k, v) -> url.addQueryParameter(k, v) }
-        return Json.parseToJsonElement(fetcher.get(url.build().toString(), hosts).requireOk())
+        return app.mybooks.sources.SourceJson.parse(fetcher.get(url.build().toString(), hosts).requireOk())
     }
 
     suspend fun books(kind: String, name: String): List<CatalogBook> {

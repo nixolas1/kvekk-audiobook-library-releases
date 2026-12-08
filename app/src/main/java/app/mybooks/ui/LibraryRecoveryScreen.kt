@@ -22,22 +22,28 @@ import java.util.zip.ZipOutputStream
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf<String?>(null) }
+    var exporting by remember { mutableStateOf(false) }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) scope.launch {
-            message = runCatching { withContext(Dispatchers.IO) {
-                val root = context.getDatabasePath("library.db")
-                val files = listOf(root, java.io.File(root.path + "-wal"), java.io.File(root.path + "-shm")).filter { it.exists() }
-                check(files.isNotEmpty()) { "No library files were found." }
-                val output = context.contentResolver.openOutputStream(uri, "wt") ?: error("Cannot write this file.")
-                ZipOutputStream(output).use { zip -> files.forEach { file -> zip.putNextEntry(ZipEntry(file.name)); file.inputStream().use { it.copyTo(zip) }; zip.closeEntry() } }
-            }; context.getString(R.string.recovery_saved) }.getOrElse { context.getString(R.string.backup_failed) }
+            exporting = true
+            try {
+                message = try { withContext(Dispatchers.IO) {
+                    val root = context.getDatabasePath("library.db")
+                    val files = listOf(root, java.io.File(root.path + "-wal"), java.io.File(root.path + "-shm")).filter { it.exists() }
+                    check(files.isNotEmpty()) { "No library files were found." }
+                    val output = context.contentResolver.openOutputStream(uri, "wt") ?: error("Cannot write this file.")
+                    ZipOutputStream(output).use { zip -> files.forEach { file -> zip.putNextEntry(ZipEntry(file.name)); file.inputStream().use { it.copyTo(zip) }; zip.closeEntry() } }
+                }; context.getString(R.string.recovery_saved) }
+                catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                catch (_: Exception) { context.getString(R.string.backup_failed) }
+            } finally { exporting = false }
         }
     }
     Surface(Modifier.fillMaxSize()) { Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Text(stringResource(R.string.recovery_title), style = MaterialTheme.typography.headlineMedium)
         Text(stringResource(R.string.recovery_body))
-        Button(onClick = { export.launch("Kvekk-recovery.zip") }) { Text(stringResource(R.string.recovery_export)) }
-        OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.recovery_retry)) }
+        Button(enabled = !exporting, onClick = { export.launch("Kvekk-recovery.zip") }) { Text(stringResource(R.string.recovery_export)) }
+        OutlinedButton(enabled = !exporting, onClick = onRetry) { Text(stringResource(R.string.recovery_retry)) }
         message?.let { Text(it) }
     } }
 }

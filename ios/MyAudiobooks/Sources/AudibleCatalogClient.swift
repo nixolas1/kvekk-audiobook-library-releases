@@ -13,7 +13,7 @@ struct AudibleCatalogClient {
             "capabilities": ["catalog.search", "acquisition.resolve"], "authentication": ["type": "none"],
             "search": ["url": "https://\(market.apiHost)/1.0/catalog/products?keywords={query}", "fields": ["id": ["asin"], "title": ["title"]]],
             "acquisition": ["type": "external", "externalUrl": "https://www.audible.\(market.domain)/pd/{id}", "label": "Open on Audible"]]
-        return try SourcePackage(data: JSONSerialization.data(withJSONObject: declaration))
+        return try SourcePackage(data: JSONSerialization.data(withJSONObject: declaration), nativeDeclaration: true)
     }
     static func audiobookDBPackage() throws -> SourcePackage {
         let declaration: [String: Any] = [
@@ -22,7 +22,7 @@ struct AudibleCatalogClient {
             "domains": ["audiobookdb.org", "cdn.audiobookdb.org"], "baseUrl": "https://audiobookdb.org",
             "capabilities": ["catalog.search"], "search": ["url": "https://audiobookdb.org/api/books?take=25&q={query}",
                 "fields": ["id": ["id"], "title": ["title"], "author": ["authors[].name"], "description": ["description"], "cover": ["image.url"], "series": ["series.series.title"], "tags": ["genres[].title"]]]]
-        return try SourcePackage(data: JSONSerialization.data(withJSONObject: declaration), metadataOnly: true)
+        return try SourcePackage(data: JSONSerialization.data(withJSONObject: declaration), metadataOnly: true, nativeDeclaration: true)
     }
     func search(_ query: String, package: SourcePackage) async throws -> [SourceBook] {
         let primary = try await page(parameter: "keywords", value: query, sort: "Relevance", page: nil, package: package)

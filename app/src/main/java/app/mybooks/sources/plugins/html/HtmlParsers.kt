@@ -25,7 +25,7 @@ internal object HtmlContentParser {
 
     fun requiresLogin(selector: HtmlSelector?, doc: Document): Boolean = selector?.matches(doc) == true
 
-    fun parseSearch(pkg: HtmlSourcePackage, doc: Document, pageUrl: HttpUrl): List<CatalogBook> {
+    fun parseSearch(pkg: HtmlSourcePackage, doc: Document, pageUrl: HttpUrl, privileged: Boolean = true): List<CatalogBook> {
         val cfg = pkg.search
         val out = ArrayList<CatalogBook>()
         val seen = HashSet<String>()
@@ -45,7 +45,7 @@ internal object HtmlContentParser {
                 title = title,
                 author = TextSanitizer.line(cfg.author?.values(item)?.joinToString(", "), 120),
                 description = TextSanitizer.line(cfg.description?.first(item), 300),
-                coverUrl = cfg.cover?.first(item)?.let { coverUrl(pkg, it, pageUrl) },
+                coverUrl = cfg.cover?.first(item)?.let { coverUrl(pkg, it, pageUrl, !privileged && cfg.cover?.unmodifiedImageSource(item) == it) },
                 series = cfg.series?.first(item)?.let { TextSanitizer.line(it, 200) }?.ifEmpty { null },
                 tags = cfg.tags?.values(item).orEmpty().map { TextSanitizer.line(it, 40) }.filter { it.isNotEmpty() }.distinct().take(MAX_TAGS),
                 sizeBytes = cfg.sizeBytes?.first(item)?.toLongOrNull()?.coerceAtLeast(0) ?: 0,
@@ -63,16 +63,12 @@ internal object HtmlContentParser {
         return runCatching { java.time.LocalDate.parse(value, format).toString() }.getOrNull()
     }
 
-    private fun coverUrl(pkg: HtmlSourcePackage, raw: String, pageUrl: HttpUrl): String? {
+    private fun coverUrl(pkg: HtmlSourcePackage, raw: String, pageUrl: HttpUrl, publicImage: Boolean): String? {
         val url = pageUrl.resolve(raw.trim()) ?: return null
         return try {
-            when (pkg.coverPolicy) {
-                CoverPolicy.DECLARED -> UrlPolicy.requireAllowedHttps(url.toString(), pkg.hosts, "cover")
-                CoverPolicy.ANY_HTTPS -> UrlPolicy.requireHttps(url.toString(), "cover")
-            }.toString()
-        } catch (_: app.mybooks.sources.SourceException.InvalidPackage) {
-            null
-        }
+            if (pkg.coverPolicy == CoverPolicy.ANY_HTTPS && publicImage) UrlPolicy.requireHttps(url.toString(), "cover").toString()
+            else UrlPolicy.requireAllowedHttps(url.toString(), pkg.hosts, "cover").toString()
+        } catch (_: app.mybooks.sources.SourceException.InvalidPackage) { null }
     }
 
     /** Detail page → title, explicit info hash and (if the page has one) an explicit magnet. Null if the page is not a detail page. */
@@ -121,8 +117,7 @@ internal object HtmlContentParser {
         if (raw.length > 200 || raw.any { it.isWhitespace() || it.isISOControl() }) return null
         val scheme = raw.substringBefore("://", "").lowercase()
         if (scheme !in schemes) return null
-        val url = raw.replaceFirst(scheme, "http", ignoreCase = true).toHttpUrlOrNull() ?: return null
-        return if (url.host.isNotEmpty()) raw else null
+        return app.mybooks.downloads.TorrentNetworkPolicy.trackerUrlOrNull(raw)
     }
 }
 

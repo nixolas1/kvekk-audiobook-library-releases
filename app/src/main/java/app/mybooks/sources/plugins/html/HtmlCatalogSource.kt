@@ -85,7 +85,7 @@ class HtmlCatalogSource(
         val doc = HtmlContentParser.parseDocument(page.body, page.url)
         if (HtmlContentParser.requiresLogin(cfg.loginRequired, doc)) throw SourceException.AuthRequired(page.status)
         if (!HtmlContentParser.looksLikeListing(pkg, doc)) throw SourceException.SourceChanged("unrecognized search page")
-        return HtmlContentParser.parseSearch(pkg, doc, page.url)
+        return HtmlContentParser.parseSearch(pkg, doc, page.url, page.privileged)
     }
 
     private var topicCache: List<BrowseTopic>? = null
@@ -98,7 +98,7 @@ class HtmlCatalogSource(
         val doc = HtmlContentParser.parseDocument(page.body, page.url)
         val found = parseTopics(doc, pkg.id, pkg.baseUrl)
         // Listings omit keyword links. Read a bounded sample of actual detail links to retain their exact tag paths.
-        val details = HtmlContentParser.parseSearch(pkg, doc, page.url).take(3)
+        val details = HtmlContentParser.parseSearch(pkg, doc, page.url, page.privileged).take(3)
         val extra = details.flatMap { book ->
             try {
                 val detail = session.get(pkg.baseUrl.resolve(book.id)!!)
@@ -117,7 +117,7 @@ class HtmlCatalogSource(
         val doc = HtmlContentParser.parseDocument(page.body, page.url)
         if (HtmlContentParser.requiresLogin(pkg.search.loginRequired, doc)) throw SourceException.AuthRequired(page.status)
         if (!HtmlContentParser.looksLikeListing(pkg, doc)) throw SourceException.SourceChanged("unrecognized topic page")
-        return HtmlContentParser.parseSearch(pkg, doc, page.url)
+        return HtmlContentParser.parseSearch(pkg, doc, page.url, page.privileged)
     }
 
     companion object {

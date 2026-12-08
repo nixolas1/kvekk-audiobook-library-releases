@@ -80,10 +80,10 @@ suspend fun searchCatalogs(
         return CatalogSearchBatch(books, failures.toMap(), remaining)
     }
     /** One bounded, timed call to [source]; [onError] decides what a thrown failure becomes (null = nothing usable). */
-    suspend fun ask(source: CatalogSource, q: String, onError: (Exception) -> List<CatalogBook>?): List<CatalogBook>? = try {
-        gate.withPermit { withTimeoutOrNull(timeoutMs) { if (browse) source.browse(q) else source.search(q) } }
+    suspend fun ask(source: CatalogSource, q: String, onError: (Throwable) -> List<CatalogBook>?): List<CatalogBook>? = try {
+        gate.withPermit { withTimeoutOrNull(timeoutMs) { (if (browse) source.browse(q) else source.search(q)).map { it.normalizedMetadata() } } }
     } catch (e: CancellationException) { throw e }
-    catch (e: Exception) { onError(e) }
+    catch (e: Throwable) { onError(e) }
     sources.map { source -> async {
         val result = ask(source, normalized) { e ->
             synchronized(lock) { failures[source.info.id] = when (e) {

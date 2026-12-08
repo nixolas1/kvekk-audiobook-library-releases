@@ -26,6 +26,19 @@ class FileNamesTest {
         assertTrue(s.toByteArray().size <= 120); assertTrue(s.endsWith(".m4b"))
     }
 
+    @Test fun sanitizeUsesUtf8BudgetWithoutSplittingCodePoints() {
+        val emoji = "\uD83D\uDE03"
+        assertEquals(emoji.repeat(29) + ".m4b", FileNames.sanitize(emoji.repeat(40) + ".m4b"))
+        assertEquals("é".repeat(58) + ".mp3", FileNames.sanitize("é".repeat(80) + ".mp3"))
+        assertEquals("x".repeat(115) + ".flac", FileNames.sanitize("x".repeat(5000) + ".flac"))
+        assertEquals("n", FileNames.sanitize("name.mp3", max = 1))
+        assertEquals("nam", FileNames.sanitize("name.mp3", max = 3))
+        assertEquals("é", FileNames.sanitize("é.mp3", max = 3))
+        assertEquals("é", FileNames.sanitize("é.mp3", max = 5))
+        assertEquals("é.mp3", FileNames.sanitize("é.mp3", max = 6))
+        assertEquals("a", FileNames.sanitize("é.mp3", max = 1))
+    }
+
     @Test fun collisionSuffix() {
         assertEquals("Book (2).m4b", FileNames.withSuffix("Book.m4b", 2))
         assertEquals("Book (3)", FileNames.withSuffix("Book", 3))
@@ -36,6 +49,19 @@ class FileNamesTest {
         assertEquals("é.mp3", FileNames.fromContentDisposition("attachment; filename*=UTF-8''%C3%A9.mp3"))
         assertFalse(FileNames.fromContentDisposition("attachment; filename=\"../../x.mp3\"")!!.contains('/'))
         assertNull(FileNames.fromContentDisposition("inline"))
+    }
+
+    @Test fun contentDispositionBoundsHeaderAndParsesParametersOnce() {
+        assertNull(FileNames.fromContentDisposition("attachment; filename=\"" + "x".repeat(8192) + ".mp3\""))
+        assertNull(FileNames.fromContentDisposition("attachment; " + "filename*=missing; ".repeat(100)))
+        assertEquals("fallback.mp3", FileNames.fromContentDisposition(
+            "attachment; " + "filename*=missing; ".repeat(100) + "filename=fallback.mp3"))
+        assertEquals("a+b.mp3", FileNames.fromContentDisposition("attachment; filename*=UTF-8''a+b.mp3"))
+        assertEquals("é.mp3", FileNames.fromContentDisposition(
+            "attachment; filename=plain.mp3; FILENAME*=UTF-8'en'%C3%A9.mp3"))
+        assertEquals("plain.mp3", FileNames.fromContentDisposition(
+            "attachment; filename*=UTF-8''%invalid; filename=plain.mp3"))
+        assertEquals("a;b.mp3", FileNames.fromContentDisposition("attachment; filename=\"a;b.mp3\""))
     }
 
     private fun sniff(vararg b: Int): FileNames.Sniffed? {

@@ -31,7 +31,7 @@ import kotlinx.coroutines.CancellationException
 
 internal fun detailSourceContains(sourceId: String, candidateSource: String) = sourceId == candidateSource ||
     (sourceId == "audible" && candidateSource == AudibleSource.LIBRARY_SOURCE_ID) ||
-    (sourceId == "no.deichman.libby" && isLibbySourceId(candidateSource))
+    (sourceId == "no.deichman.libby" && candidateSource == "libby") // Legacy catalog grouping alias.
 
 /** Manual candidates keep their own recording and work identity, including imperfect matches. */
 internal fun sourceResultGroups(sourceId: String, books: List<CatalogBook>, query: String = "", preferredAuthor: String? = null): List<CatalogGroup> =

@@ -1,9 +1,10 @@
-import {createHmac, createHash, randomBytes, timingSafeEqual} from 'node:crypto';
+import {createHmac, createHash, randomBytes} from 'node:crypto';
 
 export const PREFIX = 'kvekk:v1:';
 export const RETENTION_SECONDS = 365 * 24 * 60 * 60;
 const RATE_SCRIPT = `local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end; return n`;
 const ANONYMOUS_SCRIPT = `if redis.call('SET',KEYS[1],ARGV[1],'NX','EX',ARGV[2]) then redis.call('HINCRBY',KEYS[2],'anonymousTotal',1); return 1 end; return 0`;
+const WITHDRAW_SCRIPT = `local saved=redis.call('GET',KEYS[1]); if not saved then return 0 end; local record=cjson.decode(saved); if record.receiptHash==ARGV[1] then return redis.call('DEL',KEYS[1]) end; return 0`;
 const CLICK_SCRIPT = `if redis.call('SET',KEYS[1],'1','NX','EX',60) then redis.call('HINCRBY',KEYS[2],'total',1); redis.call('HINCRBY',KEYS[2],ARGV[1],1); return 1 end; return 0`;
 
 export function createStore(env = process.env, fetcher = fetch) {
@@ -52,15 +53,9 @@ export function createStore(env = process.env, fetcher = fetch) {
     async withdraw(receipt) {
       if (!/^[a-f0-9]{64}\.[a-f0-9]{64}$/.test(receipt)) return false;
       const key = `${PREFIX}ios:subscriber:${receipt.split('.')[0]}`;
-      const saved = await command(['GET',key]);
-      if (!saved) return false;
-      const record = JSON.parse(saved);
-      const expected = digest(`receipt:${receipt}`);
-      if (typeof record.receiptHash === 'string' && record.receiptHash.length === expected.length && timingSafeEqual(Buffer.from(record.receiptHash),Buffer.from(expected))) {
-        // Compare-and-delete protects against changing the entry between GET and DEL.
-        return Number(await command(['EVAL',"if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) end; return 0",'1',key,saved])) === 1;
-      }
-      return false;
+      // One atomic backend call for every well-formed receipt, including misses.
+      // Public callers receive the same acknowledgement regardless of this result.
+      return Number(await command(['EVAL',WITHDRAW_SCRIPT,'1',key,digest(`receipt:${receipt}`)])) === 1;
     },
     async countDownload(ip, now = new Date()) {
       if (!ip) return;

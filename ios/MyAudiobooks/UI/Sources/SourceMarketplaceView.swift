@@ -90,9 +90,19 @@ struct SourceMarketplaceView: View {
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
                 do {
                     guard let url = try result.get().first else { return }
-                    let access = url.startAccessingSecurityScopedResource(); defer { if access { url.stopAccessingSecurityScopedResource() } }
-                    guard (try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) <= 64 * 1024 else { throw SourceError.tooLarge }
-                    preview = try catalog.registry.preview(Data(contentsOf: url))
+                    requests.start(operation: {
+                        await catalog.registry.ready()
+                        return try await SourceParsing.run {
+                            let access = url.startAccessingSecurityScopedResource()
+                            defer { if access { url.stopAccessingSecurityScopedResource() } }
+                            guard (try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0) <= 64 * 1024 else { throw SourceError.tooLarge }
+                            let data = try Data(contentsOf: url)
+                            return (data, try SourceRegistry.parse(data))
+                        }
+                    }) { outcome in
+                        do { let (data, package) = try outcome.get(); preview = try catalog.registry.preview(data, parsedPackage: package) }
+                        catch { message = error.localizedDescription }
+                    }
                 } catch { message = error.localizedDescription }
             }
             .alert("Source Marketplace", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) { Button("OK") { message = nil } } message: { Text(message ?? "") }
@@ -118,6 +128,7 @@ struct SourceMarketplaceView: View {
     private func load() {
         let submitted = catalogURL
         requests.start(operation: {
+            await catalog.registry.ready()
             let url = try SourceMarketplace.catalogURL(submitted)
             let data: Data
             #if DEBUG
@@ -129,32 +140,37 @@ struct SourceMarketplaceView: View {
             #else
             data = try await URLSessionSourceTransport().fetch(url, hosts: [url.host!])
             #endif
-            return (url, data)
+            return try await SourceParsing.run { () throws -> (URL, Data, [SourceListing]?, SourcePackage?) in
+                guard data.count <= 256 * 1024 else { throw SourceError.tooLarge }
+                let root = try JSONDecoder().decode(SourceJSON.self, from: data)
+                if root["catalogVersion"].text != nil { return (url, data, try SourceMarketplace.parse(data, baseURL: url), nil) }
+                return (url, data, nil, try SourceRegistry.parse(data))
+            }
         }) { result in
             do {
-                let (url, data) = try result.get()
-                let root = try JSONDecoder().decode(SourceJSON.self, from: data)
-                if root["catalogVersion"].text != nil {
-                    listings = try SourceMarketplace.parse(data, baseURL: url); bundled = false
+                let (url, data, loaded, package) = try result.get()
+                if let loaded {
+                    listings = loaded; bundled = false
                     catalogURL = url.absoluteString
                     catalog.savedCatalogURLs = [url.absoluteString] + savedCatalogs.filter { $0 != url.absoluteString }
                     communityRevision += 1
-                } else { preview = try catalog.registry.preview(data) }
+                } else if let package { preview = try catalog.registry.preview(data, parsedPackage: package) }
             } catch { message = error.localizedDescription }
         }
     }
     private func inspect(_ listing: SourceListing) {
         let included = bundled
         requests.start(operation: {
+            await catalog.registry.ready()
             let data: Data
             if included {
                 guard let url = Bundle.main.url(forResource: listing.packageURL.deletingPathExtension().lastPathComponent, withExtension: "json") else { throw SourceError.invalid("This included source requires an iPhone runtime that is not available yet.") }
                 data = try Data(contentsOf: url)
                 try SourceMarketplace.verify(data, listing: listing)
             } else { data = try await SourceMarketplace().package(listing) }
-            return data
+            return try await SourceParsing.run { (data, try SourceRegistry.parse(data)) }
         }) { result in
-            do { preview = try catalog.registry.preview(result.get()) }
+            do { let (data, package) = try result.get(); preview = try catalog.registry.preview(data, parsedPackage: package) }
             catch { message = error.localizedDescription }
         }
     }

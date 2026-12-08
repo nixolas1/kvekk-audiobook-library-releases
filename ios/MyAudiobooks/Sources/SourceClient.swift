@@ -14,7 +14,7 @@ actor SourceClient {
         self.allowLocalTorrentFixture = false
         #endif
     }
-    private func html(_ url: URL, package: SourcePackage) async throws -> HTMLSourcePage {
+    nonisolated private func html(_ url: URL, package: SourcePackage) async throws -> HTMLSourcePage {
         _ = try SourceURLPolicy.validate(url, hosts: package.hosts)
         let page = try await htmlPages.page(url, package: package)
         try Task.checkCancellation()
@@ -23,20 +23,20 @@ actor SourceClient {
         guard page.body.count <= 3 * 1024 * 1024 else { throw SourceError.tooLarge }
         return page
     }
-    private func fetch(_ url: URL, package: SourcePackage) async throws -> SourceJSON {
+    nonisolated private func fetch(_ url: URL, package: SourcePackage) async throws -> SourceJSON {
         let data = try await transport.fetch(url, hosts: package.hosts)
         try Task.checkCancellation()
         guard data.count <= 8 * 1024 * 1024 else { throw SourceError.tooLarge }
         do { return try JSONDecoder().decode(SourceJSON.self, from: data) }
         catch { throw SourceError.invalid("The source returned unreadable JSON.") }
     }
-    func browse(_ topic: String, package: SourcePackage) async throws -> [SourceBook] {
+    nonisolated func browse(_ topic: String, package: SourcePackage) async throws -> [SourceBook] {
         if package.isBuiltIn { return try await AudibleCatalog.browse(topic, market: await audibleMarket(), transport: transport, cache: categoryCache) }
         return try await search(topic, package: package)
     }
-    func search(_ query: String, package: SourcePackage) async throws -> [SourceBook] {
+    nonisolated func search(_ query: String, package: SourcePackage) async throws -> [SourceBook] {
         if LibriVoxCatalog.applies(package) { return try await LibriVoxCatalog.search(query, transport: transport) }
-        if package.id == "audiobookdb" { return try await AudiobookDBClient(transport: transport).search(query, package: package) }
+        if package.isNativeDeclaration && package.id == "audiobookdb" { return try await AudiobookDBClient(transport: transport).search(query, package: package) }
         if package.isBuiltIn { return try await AudibleCatalog.search(query, market: await audibleMarket(), transport: transport) }
         if package.isHTML {
             let page = try await html(HTMLSourceRuntime.searchURL(query, package: package), package: package)
@@ -53,10 +53,10 @@ actor SourceClient {
         }
         return books
     }
-    func newAudioByAuthor(_ author: String) async throws -> [SourceBook] {
+    nonisolated func newAudioByAuthor(_ author: String) async throws -> [SourceBook] {
         try await AudibleCatalog.newAudioByAuthor(author, market: await audibleMarket(), transport: transport)
     }
-    func details(_ book: SourceBook, package: SourcePackage) async throws -> SourceBook {
+    nonisolated func details(_ book: SourceBook, package: SourcePackage) async throws -> SourceBook {
         if LibriVoxCatalog.applies(package) { return try await LibriVoxCatalog.details(book, transport: transport) }
         if package.isBuiltIn { return try await AudibleCatalog.details(book, market: AudibleCatalog.market(for: book, fallback: await audibleMarket()), transport: transport) }
         guard package.supportsDetails else { return book }
@@ -73,7 +73,7 @@ actor SourceClient {
         let root = try await fetch(package.template(block["url"], variables: ["id"]).expand(["id": book.bookID]), package: package)
         return try package.map(root, block: block, base: book) ?? book
     }
-    func resolve(_ book: SourceBook, package: SourcePackage) async throws -> SourceAcquisition {
+    nonisolated func resolve(_ book: SourceBook, package: SourcePackage) async throws -> SourceAcquisition {
         if LibriVoxCatalog.applies(package) { return try await LibriVoxCatalog.resolve(book, transport: transport) }
         if package.isBuiltIn { return .external(try AudibleCatalog.landingURL(book, market: AudibleCatalog.market(for: book, fallback: await audibleMarket())), label: "View on Audible") }
         if package.isHTML {
@@ -133,7 +133,7 @@ actor SourceClient {
         }
         return .files(files)
     }
-    private func externalFallback(_ book: SourceBook, package: SourcePackage) throws -> SourceAcquisition? {
+    nonisolated private func externalFallback(_ book: SourceBook, package: SourcePackage) throws -> SourceAcquisition? {
         let block = package.raw["acquisition"]
         guard block["externalUrl"].text != nil else { return nil }
         let url = try package.template(block["externalUrl"], variables: ["id"]).expand(["id": book.bookID])

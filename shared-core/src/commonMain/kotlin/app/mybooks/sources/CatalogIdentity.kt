@@ -14,7 +14,7 @@ private val authorSeparators = Regex("\\s*(?:[;&]|,|\\band\\b)\\s*", RegexOption
  */
 fun catalogWorkKey(book: CatalogBook): String {
     val title = identityText(SearchRanking.withoutLeadingArticle(SearchRanking.normalize(SearchRanking.stripAnnotations(book.title))))
-    val authors = book.author.split(authorSeparators).map(::identityText).filter { it.isNotEmpty() }.distinct().sorted()
+    val authors = MetadataText.line(book.author, MetadataText.MAX_AUTHOR).split(authorSeparators).map(::identityText).filter { it.isNotEmpty() }.distinct().sorted()
     if (title.isBlank() || authors.isEmpty() || authors == listOf("unknownauthor")) return "source:${book.sourceId}:${book.id}"
     return "work:$title|${authors.joinToString(",")}"
 }

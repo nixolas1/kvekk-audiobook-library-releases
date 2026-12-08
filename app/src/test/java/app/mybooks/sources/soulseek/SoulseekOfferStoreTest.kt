@@ -41,13 +41,13 @@ class SoulseekOfferStoreTest {
     fun persistsAndReloadsOffersAndPins() {
         val dir = Files.createTempDirectory("soulseek-store-test").toFile()
         try {
-            val store = SoulseekOfferStore(dir, maxRecent = 10)
+            val store = SoulseekOfferStore(dir, maxRecent = 10, loadAsync = false)
             val o1 = sampleOffer(1, abridged = true)
             val o2 = sampleOffer(2, abridged = false)
             store.putAll(listOf(o1, o2))
             store.pin(o1.id)
 
-            val reloaded = SoulseekOfferStore(dir, maxRecent = 10)
+            val reloaded = SoulseekOfferStore(dir, maxRecent = 10, loadAsync = false)
             assertEquals(o1, reloaded.get(o1.id))
             assertEquals(o2, reloaded.get(o2.id))
             assertTrue(reloaded.get(o1.id)!!.abridged)
@@ -63,7 +63,7 @@ class SoulseekOfferStoreTest {
     fun prunesOldestUnpinnedOffersWhileRetainingPinned() {
         val dir = Files.createTempDirectory("soulseek-prune-test").toFile()
         try {
-            val store = SoulseekOfferStore(dir, maxRecent = 3)
+            val store = SoulseekOfferStore(dir, maxRecent = 3, loadAsync = false)
             store.putAll((1..3).map { sampleOffer(it) })
             store.pin("offer0001")
 
@@ -84,6 +84,24 @@ class SoulseekOfferStoreTest {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun refusesOversizedCacheAndInvalidOfferFields() = kotlinx.coroutines.runBlocking {
+        val dir = Files.createTempDirectory("soulseek-bounded-store").toFile()
+        try {
+            java.io.RandomAccessFile(java.io.File(dir, "offers.json"), "rw").use {
+                it.setLength(SoulseekLimits.MAX_STORE_BYTES.toLong() + 1)
+            }
+            val store = SoulseekOfferStore(dir)
+            store.awaitLoaded()
+            assertTrue(store.all().isEmpty())
+            val invalid = sampleOffer(1).copy(inferredTitle = "x".repeat(SoulseekLimits.MAX_PATH + 1))
+            store.putAll(listOf(invalid, sampleOffer(2)))
+            assertNull(store.get(invalid.id))
+            assertNotNull(store.get(sampleOffer(2).id))
+            assertTrue(java.io.File(dir, "offers.json").length() <= SoulseekLimits.MAX_STORE_BYTES)
+        } finally { dir.deleteRecursively() }
     }
 
     @Test

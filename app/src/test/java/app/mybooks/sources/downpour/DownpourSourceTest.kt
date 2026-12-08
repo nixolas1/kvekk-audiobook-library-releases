@@ -165,4 +165,10 @@ class DownpourSourceTest {
         })
         assertEquals(DownpourSource.parseSearch(fixture()), partial.search("Automatic Noodle"))
     }
+    @org.junit.Test fun storedIdentifiersHaveNonThrowingProductLinks() {
+        listOf(null, "", "../other", "bad/id", "x".repeat(152)).forEach {
+            org.junit.Assert.assertNull(DownpourSource.productUrlOrNull(it))
+        }
+        org.junit.Assert.assertEquals("https://downpour.com/products/book-example", DownpourSource.productUrlOrNull("book-example"))
+    }
 }

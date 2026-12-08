@@ -55,10 +55,10 @@ object LocalRecommender {
     private val seriesNumber = Regex("\\s*#\\s*[0-9.]+[a-z]?$|\\s*,?\\s*(book|vol\\.?|volume)\\s*[0-9.]+$", RegexOption.IGNORE_CASE)
 
     fun authorsOf(author: String): Set<String> =
-        author.split(authorSplit).map(SearchRanking::normalize).filter { it.isNotEmpty() }.toSet()
+        MetadataText.line(author, MetadataText.MAX_AUTHOR).split(authorSplit).map(SearchRanking::normalize).filter { it.isNotEmpty() }.toSet()
 
     fun seriesKey(series: String?): String? =
-        series?.replace(seriesNumber, "")?.let(SearchRanking::normalize)?.ifEmpty { null }
+        series?.let { MetadataText.line(it, MetadataText.MAX_SERIES) }?.replace(seriesNumber, "")?.let(SearchRanking::normalize)?.ifEmpty { null }
 
     fun identityOf(title: String, author: String): String =
         catalogWorkKey(CatalogBook("identity", "", title, author))
@@ -137,5 +137,5 @@ object LocalRecommender {
         return best.values.sortedWith(compareByDescending<Recommendation> { it.score }.thenBy { it.book.identity }).take(limit.coerceIn(0, 100))
     }
 
-    private fun seriesName(s: String) = s.replace(seriesNumber, "")
+    private fun seriesName(s: String) = MetadataText.line(s, MetadataText.MAX_SERIES).replace(seriesNumber, "")
 }
