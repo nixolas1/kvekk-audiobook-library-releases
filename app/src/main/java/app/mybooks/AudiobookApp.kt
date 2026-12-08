@@ -132,7 +132,7 @@ class AudiobookApp : CompanionApplication(), coil.ImageLoaderFactory {
             val asset = assets.singleOrNull()
             if (asset?.offlinePackage == true && nativeSources.attachOffline(job.source, asset, job.id)) return@DownloadCoordinator
             if (!nativeSources.attachDownloaded(job.source, assets, job.id)) library.acceptDownload(job.id, job.title, job.source, job.kind.name,
-                assets.map { AudioTrack(it.uri, it.name, durationMs = it.durationMs, managed = true, offlinePackage = it.offlinePackage, sizeBytes = it.sizeBytes) }, sourceId = job.originSourceId)
+                assets.map { AudioTrack(it.uri, it.name, durationMs = it.durationMs, managed = true, offlinePackage = it.offlinePackage, sizeBytes = it.sizeBytes, chapters = it.chapters) }, sourceId = job.originSourceId)
         }
     }
 }

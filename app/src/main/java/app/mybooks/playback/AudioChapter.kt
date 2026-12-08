@@ -11,6 +11,7 @@ data class AudioChapter(val title: String, val trackIndex: Int, val startMs: Lon
 }
 
 /** A chapter exactly as found in a file, before it is validated. */
+@kotlinx.serialization.Serializable
 data class RawChapter(val title: String?, val startMs: Long, val endMs: Long?) {
     companion object {
         /** Accepts ffprobe's chapter fields; `start_time`/`end_time` (seconds) win over raw ticks in `time_base`. */

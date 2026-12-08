@@ -33,6 +33,17 @@ class ChapterRepositoryTest {
         assertFalse(File(dir, "native").exists())
     }
 
+    @Test fun sourceChaptersSurviveRepositoryRestartWithoutProbing() = runBlocking {
+        val tracks = listOf(
+            track(0, duration = 1000).copy(chapters = listOf(RawChapter("Opening", 0, null))),
+            track(1, duration = 2000).copy(chapters = listOf(RawChapter("Opening", 0, null), RawChapter("Next", 500, null))),
+        )
+        val expected = listOf(AudioChapter("Opening", 0, 0, 1000), AudioChapter("Opening", 1, 0, 500), AudioChapter("Next", 1, 500, 2000))
+        assertEquals(expected, repo().load("libby", tracks))
+        assertEquals(expected, repo().load("libby", tracks))
+        assertTrue(probed.isEmpty())
+    }
+
     @Test fun embeddedChaptersAreUsedAndProbeDurationFramesTheLastOne() = runBlocking {
         results["file:///b/0.m4b"] = ProbeResult(120_000, listOf(RawChapter("Intro", 0, 30_000), RawChapter("Main", 30_000, 90_000)))
         val chapters = repo().load("acq", listOf(track(0, "file:///b/0.m4b", "book.m4b")))

@@ -26,7 +26,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /** One playlist item as the chapter loader sees it. */
-data class ChapterTrack(val index: Int, val uri: String, val name: String, val durationMs: Long = 0, val sizeBytes: Long = 0, val offlinePackage: Boolean = false)
+data class ChapterTrack(val index: Int, val uri: String, val name: String, val durationMs: Long = 0, val sizeBytes: Long = 0, val offlinePackage: Boolean = false, val chapters: List<RawChapter> = emptyList())
 
 /** What a metadata probe read from one file. [durationMs] is the container duration, null when unknown. */
 data class ProbeResult(val durationMs: Long?, val chapters: List<RawChapter>)
@@ -71,7 +71,7 @@ class ChapterRepository(
                     continue
                 }
             }
-            val result = if (probeable(track)) resultFor(acquisitionId, track) else null
+            val result = if (track.chapters.isNotEmpty()) ProbeResult(track.durationMs, track.chapters) else if (probeable(track)) resultFor(acquisitionId, track) else null
             val duration = result?.durationMs?.takeIf { it > 0 } ?: track.durationMs.takeIf { it > 0 }
             all += ChapterBuilder.forFile(track.index, track.name, duration, result?.chapters.orEmpty())
         }

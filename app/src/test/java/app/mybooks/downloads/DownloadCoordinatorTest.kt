@@ -140,6 +140,27 @@ class DownloadCoordinatorTest {
         assertEquals(0, serviceStarts.get())
     }
 
+    @Test fun multipartLibbyPublishResumesAfterColdRestartWithoutLoanAuthorization() {
+        val id = "00000000-0000-0000-0000-000000000099"
+        val dir = File(root, "jobs/$id").apply { mkdirs() }
+        val record = JobRecord(id, "Multipart loan", LibbyReference.encode("card", "42"), TransferKind.LIBBY, 1).apply {
+            state = TransferStates.PAUSED; phase = JobRecord.PHASE_PUBLISH
+            staged = (1..2).map { n ->
+                val file = File(dir, "part$n.mp3").apply { writeBytes(fakeAudioBytes("part.mp3", 200)) }
+                StagedFile(file.name, file.name, "audio/mpeg", file.length(), n * 1000L,
+                    listOf(app.mybooks.playback.RawChapter("Chapter $n", 0, null)))
+            }
+        }
+        JobStore(File(root, "jobs-v1.json")).save(listOf(record))
+        val c = coordinator(libby = { error("Publish resume must not reauthorize a loan") })
+        c.resume(id)
+        c.await(id, TransferStates.READY)
+        val assets = completed.single().second
+        assertEquals(listOf("part1.mp3", "part2.mp3"), assets.map { it.name })
+        assertEquals(listOf(1000L, 2000L), assets.map { it.durationMs })
+        assertEquals(listOf("Chapter 1", "Chapter 2"), assets.map { it.chapters.single().title })
+    }
+
     @Test fun preparedLibbyAdmissionRejectsWrongJobAndExpiredPlan() {
         val c = coordinator()
         val loan = app.mybooks.sources.libby.LibbyLoan("42", "card", "Loan", "", null, libraryKey = "deichman")

@@ -87,7 +87,7 @@ data class LibbySyncSnapshot(
 data class LibbyHold(val cardId: String, val titleId: String, val title: String, val holdListPosition: Int? = null, val libraryKey: String? = null, val cardName: String? = null, val libraryKeys: Set<String> = emptySet())
 data class LibbyLoanMetadata(val dueAtEpochMs: Long?, val libraryName: String?, val libraryKey: String? = null, val websiteId: String? = null)
 data class LibbyChapter(val title: String, val startMs: Long)
-data class LibbyAudio(val parts: List<File>, val chapters: List<LibbyChapter>)
+data class LibbyAudio(val parts: List<File>, val chapters: List<LibbyChapter>, val durationsMs: List<Long> = emptyList())
 /** Only this allowlisted message may be carried from the provider into a durable transfer error. */
 internal class LibbyHttpFailure(val status: Int, val result: String?, message: String) : IOException(message)
 private class NonRetryableAudioFailure(message: String) : IOException(message)
@@ -763,7 +763,7 @@ class LibbyClient internal constructor(
                     }
                 }
             }
-            LibbyAudio(results.map { it.file }, plan.chapters)
+            LibbyAudio(results.map { it.file }, plan.chapters, results.map { it.part.durationMs })
         } catch (error: Throwable) {
             synchronized(created) { created.forEach { it.delete() } }
             throw error
@@ -781,7 +781,7 @@ class LibbyClient internal constructor(
             verifyBrowserFile(file, staged.durationsMs[index])
             progress((index + 1) * 100 / staged.audio.parts.size)
         }
-        staged.audio
+        staged.audio.copy(durationsMs = staged.durationsMs)
     }
 
     private suspend fun verifyBrowserFile(
