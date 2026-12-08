@@ -111,9 +111,39 @@ def inspect_manifest(xml, version_name, version_code):
                 debuggable=False, permissions=permissions, automotiveResource=metadata.get(ANDROID + 'resource'), carService=service.get(ANDROID + 'name'), updaterReceiver=False)
 
 
+def forbidden_play_descriptors(mapping_text):
+    """Include R8 output names so repackaging cannot bypass the source exclusions."""
+    descriptors = set(FORBIDDEN_PLAY_DEX_DESCRIPTORS)
+    originals = {value[1:-1].decode('ascii').replace('/', '.') for value in descriptors}
+    has_classes = False
+    output_descriptor = None
+    for line in mapping_text.splitlines():
+        match = re.fullmatch(r'(\S+) -> (\S+):', line)
+        if not match:
+            # R8 can move a method into another class by inlining or merging.
+            # Its qualified original owner remains in the member mapping.
+            if output_descriptor and line.startswith((' ', '\t')) and any(
+                re.search(r'(?<![\w.$])' + re.escape(original) + r'\.[^\s(]+(?:\(|\s+->)', line)
+                for original in originals
+            ):
+                descriptors.add(output_descriptor)
+            continue
+        has_classes = True
+        output_descriptor = ('L' + match[2].replace('.', '/') + ';').encode('utf-8')
+        if match[1] in originals:
+            descriptors.add(output_descriptor)
+    if not has_classes:
+        raise ValueError('Embedded R8 mapping contains no class mappings; cannot verify class exclusions.')
+    return descriptors
+
+
 def inspect_play_bundle_policy(bundle_path):
     with zipfile.ZipFile(bundle_path) as archive:
         names = set(archive.namelist())
+        mapping_entry = 'BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map'
+        if mapping_entry not in names:
+            raise ValueError('Play bundle is missing the embedded R8 mapping needed to verify class exclusions.')
+        forbidden_descriptors = forbidden_play_descriptors(archive.read(mapping_entry).decode('utf-8'))
         if 'base/assets/plugins/audiobookbay.source.json' in names:
             raise ValueError('Play bundle still includes audiobookbay.source.json.')
         if any(name.endswith('source_logo_audiobookbay.png') for name in names):
@@ -128,7 +158,7 @@ def inspect_play_bundle_policy(bundle_path):
             raise ValueError('Play bundle contains no DEX entries to inspect.')
         for entry in dex_entries:
             dex_bytes = archive.read(entry)
-            for forbidden in FORBIDDEN_PLAY_DEX_DESCRIPTORS:
+            for forbidden in forbidden_descriptors:
                 if forbidden in dex_bytes:
                     raise ValueError(f'Play bundle DEX {entry} contains forbidden class {forbidden.decode("ascii")}.')
 

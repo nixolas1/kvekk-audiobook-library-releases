@@ -30,10 +30,12 @@ CASES = {
     "folder-import": (["folderScanExplainsScopeWithoutChangingDownloadDestination"], ["redesign-folder-scan-scope-dark"]),
 }
 INIT = """allprojects { project ->
-    project.afterEvaluate {
-        if (project.path == ':app') {
-            project.android.defaultConfig.applicationId = 'app.mybooks.redesignqa'
-            project.android.defaultConfig.testApplicationId = 'app.mybooks.redesignqa.test'
+    project.pluginManager.withPlugin('com.android.application') {
+        project.extensions.getByName('androidComponents').finalizeDsl { android ->
+            if (project.path == ':app') {
+                android.defaultConfig.applicationId = 'app.mybooks.redesignqa'
+                android.defaultConfig.testApplicationId = 'app.mybooks.redesignqa.test'
+            }
         }
     }
 }
