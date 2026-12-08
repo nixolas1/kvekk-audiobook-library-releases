@@ -42,7 +42,8 @@ internal enum class SourcesLayout(val label: String) { DIRECTORY("Rows"), CARDS(
     canChooseLibbyLibrary: Boolean, onChooseLibbyLibrary: () -> Unit, onLibbyLoans: () -> Unit = {}, libbyConnected: Boolean = false, onSignIn: (String) -> Unit,
     onSignOut: (String) -> Unit, onSyncAudible: () -> Unit, publicLibrarySources: Set<String>,
     onPublicLibrary: (String) -> Unit, onMarketplace: () -> Unit, onInstall: () -> Unit, onRemove: (String) -> Unit,
-    libbyCardCount: Int = 0, libbyLibraryCount: Int = 1) {
+    libbyCardCount: Int = 0, libbyLibraryCount: Int = 1,
+    libbySingleM4b: Boolean = false, onLibbySingleM4b: (Boolean) -> Unit = {}) {
     val presentations = sources.associate { source -> source.id to
         key(source.id) { nativeUi[source.id]?.card() ?: legacySourcePresentation(source, sourceKinds[source.id]) } }
     var reordering by rememberSaveable { mutableStateOf(false) }
@@ -146,6 +147,7 @@ internal enum class SourcesLayout(val label: String) { DIRECTORY("Rows"), CARDS(
                             TextButton(onClick = { close(); onSignIn(source.id) }) { Text("Reconnect") }
                         }
                     }
+                    if (source.id == "no.deichman.libby") LibbyDownloadOption(libbySingleM4b, onLibbySingleM4b)
                     if (libraryChoice) TextButton(onClick = { close(); onChooseLibbyLibrary() }) { Text(if (libbyLibraryCount > 1) "Manage libraries" else "Change library") }
                     if (account?.signedIn == true && (source.id == "audible" || publicImport)) TextButton(onClick = { close(); onSignOut(source.id) }) { Text("Sign out") }
                     if (!source.builtIn) TextButton(onClick = { close(); onRemove(source.id) }, modifier = Modifier.semantics { contentDescription = "Remove ${source.name}" }) {
@@ -338,4 +340,17 @@ private fun sourceGroup(source: SourceInfo, accounts: List<SourceAccount>, manag
     if (source.id in setOf("audible", "audible.owned", "no.deichman.libby", "hoopla", "goodreads", "org.archive.librivox", "org.openlibrary.metadata", "audiobookbay", "soulseek", "kobo", "downpour"))
         SourceLogo(source.id, modifier)
     else Icon(presentation.icon, null, modifier, tint = MaterialTheme.colorScheme.primary)
+}
+
+@Composable internal fun LibbyDownloadOption(singleM4b: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Save as a single M4B", style = MaterialTheme.typography.bodyLarge)
+            Text("Joins audio parts after downloading, adding extra preparation time.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = singleM4b, onCheckedChange = onChange,
+            modifier = Modifier.semantics { contentDescription = "Save as a single M4B" })
+    }
 }

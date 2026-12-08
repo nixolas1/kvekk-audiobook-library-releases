@@ -75,11 +75,12 @@ class DownloadCoordinatorTest {
         validate: (String, TransferKind) -> String? = { _, _ -> null },
         upload: (suspend (String, (Int, Long, Long) -> Unit) -> Unit)? = null,
         libby: (() -> app.mybooks.sources.libby.LibbyClient)? = null,
+        singleM4b: () -> Boolean = { false },
     ) = DownloadCoordinator(
         destination = { dest }, onComplete = { t, a -> completed += t.title to a }, root = root, publisher = publisher,
         http = HttpDownloader(allowCleartext = true, maxAttempts = 2, backoffMs = { 0 }, spaceReserve = 0),
         validate = validate, startService = { serviceStarts.incrementAndGet() },
-        uploadRunner = upload, libbyFactory = libby, torrentFactory = torrent, streamFactory = { throw IllegalStateException("no streams in unit test") },
+        uploadRunner = upload, libbyFactory = libby, libbySingleM4b = singleM4b, torrentFactory = torrent, streamFactory = { throw IllegalStateException("no streams in unit test") },
     ).also { made += it }
 
     private fun DownloadCoordinator.await(id: String, state: String, ms: Long = 15_000): TransferJob = runBlocking {
@@ -105,6 +106,29 @@ class DownloadCoordinatorTest {
         c.await(id, TransferStates.CANCELLED)
         assertFalse(c.resumePreparedLibby(id))
         assertTrue(completed.isEmpty())
+    }
+
+    @Test fun libbyFormatIsSnapshottedForEachNewJobAndSurvivesRestart() = runBlocking {
+        var single = false
+        val c = coordinator(singleM4b = { single })
+        val first = c.enqueue("Parts", LibbyReference.encode("card", "one"), TransferKind.LIBBY)
+        single = true
+        val second = c.enqueue("Joined", LibbyReference.encode("card", "two"), TransferKind.LIBBY)
+        single = false
+        assertEquals(second, c.enqueue("Joined", LibbyReference.encode("card", "two"), TransferKind.LIBBY))
+        val store = JobStore(File(root, "jobs-v1.json"))
+        kotlinx.coroutines.withTimeout(5000) {
+            while (store.load().size != 2) delay(10)
+        }
+        val saved = store.load().associateBy { it.id }
+        assertFalse(saved.getValue(first).libbySingleM4b)
+        assertTrue(saved.getValue(second).libbySingleM4b)
+        c.shutdown()
+        val restored = coordinator(singleM4b = { false })
+        restored.resume(second)
+        assertTrue(store.load().first { it.id == second }.libbySingleM4b)
+        val legacy = saved.getValue(first).toJson().apply { remove("libbySingleM4b") }
+        assertTrue("Legacy in-flight jobs retain joined output", JobRecord.fromJson(legacy).libbySingleM4b)
     }
 
     @Test fun restoredLibbyDownloadStatesWaitWithoutNativeAuthorization() {
