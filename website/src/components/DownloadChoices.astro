@@ -1,0 +1,51 @@
+---
+import {release} from '../config';
+const playTesters = 'https://play.google.com/apps/internaltest/4701744284242181391';
+---
+<div class="download-actions">
+  <div class="download-choice">
+    {release ? <a class="button" id="download-apk" data-state="idle" href="/api/download"><span class="download-icon" aria-hidden="true"><svg class="icon-download" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-4-4 4 4 4-4M4 17v4h16v-4"/></svg><svg class="icon-spinner" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="8" stroke-opacity=".28"/><path d="M12 4a8 8 0 0 1 6.93 12"/></svg><svg class="icon-check" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg></span>Download APK</a> : <button class="button" disabled>APK coming soon</button>}
+    <ul class="download-tradeoffs" aria-label="APK features">
+      <li>+ All book sources</li>
+      <li><div class="feature-details"><button class="feature-trigger" type="button" aria-describedby="direct-features">+ More features <svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="8" cy="8" r="6"/><path d="M8 7v4M8 4.5v1"/></svg></button><p id="direct-features" class="feature-tooltip" role="tooltip">Companion EPUB reader, Audible backup and in-app APK updates.</p></div></li>
+      <li>− <a href="#faq-android-auto" id="auto-setup-link">Android Auto requires setup</a></li>
+    </ul>
+  </div>
+  <div class="download-choice">
+    <a class="button secondary play-testers" href={playTesters}>Become a Play Store Internal Tester</a>
+    <ul class="download-tradeoffs" aria-label="Play Store features">
+      <li>+ With Android Auto</li>
+      <li>− No Audible backup</li>
+    </ul>
+    <p class="tester-hint">Use the Google account invited to the test.</p>
+  </div>
+</div>
+<script>
+const guide = document.querySelector<HTMLDetailsElement>('#faq-android-auto');
+document.querySelector('#auto-setup-link')?.addEventListener('click', () => {
+  if (guide) guide.open = true;
+});
+const features = document.querySelector<HTMLElement>('.feature-details');
+if (features) {
+  features.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      delete features.dataset.open;
+      features.dataset.dismissed = 'true';
+    }
+  });
+  document.addEventListener('pointerdown', event => {
+    if (event.target instanceof Node && !features.contains(event.target)) delete features.dataset.open;
+  });
+  features.addEventListener('pointerleave', () => delete features.dataset.dismissed);
+  features.addEventListener('focusout', () => delete features.dataset.dismissed);
+  features.querySelector('button')?.addEventListener('click', () => {
+    if (features.dataset.open) {
+      delete features.dataset.open;
+      features.dataset.dismissed = 'true';
+    } else {
+      features.dataset.open = 'true';
+      delete features.dataset.dismissed;
+    }
+  });
+}
+</script>

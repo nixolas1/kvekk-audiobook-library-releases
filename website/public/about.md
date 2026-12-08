@@ -26,7 +26,7 @@ Includes FFmpegKit under LGPL. [Corresponding source](https://github.com/nixolas
 
 ## Updates
 
-Check for updates manually in the app. The check contacts GitHub only when you request it. You can also add Kvekk to Obtainium for update checks.
+The direct APK checks GitHub for updates only when you request it in the app. Play Store testers receive updates through Google Play.
 
 ## Feedback
 

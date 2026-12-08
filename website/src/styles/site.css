@@ -33,3 +33,15 @@ footer{flex-direction:column;gap:22px}.footer-links{display:flex;justify-content
 
 header nav{gap:10px}.header-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border:1px solid var(--line);border-radius:50%;color:var(--ink);text-decoration:none;background:none;cursor:pointer}.header-icon-btn:hover,.theme-toggle:hover{color:var(--accent);border-color:var(--accent)}@media(prefers-reduced-motion:no-preference){html.theme-changing .header-icon-btn{transition:color 380ms ease,border-color 380ms ease}}
 .download-icon{position:relative;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;flex:0 0 18px}.download-icon svg{position:absolute;inset:0;transition:opacity 160ms ease,transform 160ms ease}.download-icon .icon-check{opacity:0;transform:scale(.7)}.download-icon .icon-spinner{opacity:0;transition:opacity 140ms ease;transform-origin:center}#download-apk[data-state=loading] .icon-download,#download-apk[data-state=done] .icon-download{opacity:0;transform:scale(.7)}#download-apk[data-state=loading] .icon-spinner{opacity:1;animation:kvekk-spin 680ms linear infinite}#download-apk[data-state=done] .icon-check{opacity:1;transform:scale(1)}@keyframes kvekk-spin{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){#download-apk[data-state=loading] .icon-spinner{animation:none}}.kvekk-confetti-canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:40}
+
+/* Keep each distribution's benefits attached to its install action. */
+.download-actions{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:24px}
+.download-choice{min-width:0}.download-choice .button{width:100%;text-align:center;box-sizing:border-box}
+.download-tradeoffs{list-style:none;margin:14px 0 0;padding:0;font-size:12px;color:var(--muted);line-height:1.8}
+.download-tradeoffs li{margin:4px 0}.download .tester-hint{font-size:11px;line-height:1.5;margin:10px 0 0;color:var(--quiet)}
+.feature-details{position:relative;width:fit-content}.feature-details .feature-trigger{min-height:24px;border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:4px;list-style:none}.feature-trigger svg{vertical-align:-2px}
+.feature-details .feature-trigger:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:2px}
+.feature-details .feature-tooltip{display:none;position:absolute;z-index:5;left:0;top:100%;width:230px;max-width:calc(100vw - 72px);box-sizing:border-box;margin:0;padding:12px 14px;border:1px solid var(--line);border-radius:7px;background:var(--paper);color:var(--ink);font-size:12px;line-height:1.6}
+.feature-details[data-open] .feature-tooltip,.feature-details:hover .feature-tooltip,.feature-details:focus-within .feature-tooltip{display:block}
+.feature-details[data-dismissed] .feature-tooltip{display:none}
+@media(max-width:850px){.download-actions{grid-template-columns:1fr;gap:22px}.download-choice{max-width:350px}}
