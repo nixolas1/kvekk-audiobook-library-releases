@@ -4,10 +4,12 @@ import java.text.Normalizer
 
 object CompanionRanking {
     fun rank(bookTitle: String, bookAuthor: String, illustratedResults: List<LibGenResult>, plainResults: List<LibGenResult>): List<CompanionCandidate> =
-        (illustratedResults.map { candidate(bookTitle, it, true) } + plainResults.map { candidate(bookTitle, it, false) })
-            .filter { it.extension.equals("epub", true) && authorCompatible(bookAuthor, it.author) && titleCompatible(bookTitle, it.title) }
+        (illustratedResults.map { it to true } + plainResults.map { it to false })
+            .filter { (result, _) -> result.extension.equals("epub", true) && authorCompatible(bookAuthor, result.author) &&
+                companionWorkCompatible(bookTitle, bookAuthor, result) }
+            .map { (result, illustrated) -> candidate(bookTitle, result, illustrated) }
             .groupBy { it.md5.lowercase() }.values.map { versions -> versions.maxBy { it.score } }
-            .sortedWith(compareByDescending<CompanionCandidate> { it.score }.thenByDescending { it.sizeBytes ?: 0 }
+            .sortedWith(compareByDescending<CompanionCandidate> { it.language.equals("English", true) }.thenByDescending { it.score }.thenByDescending { it.sizeBytes ?: 0 }
                 .thenByDescending { it.year ?: 0 })
 
     internal fun candidate(title: String, result: LibGenResult, illustrated: Boolean): CompanionCandidate {

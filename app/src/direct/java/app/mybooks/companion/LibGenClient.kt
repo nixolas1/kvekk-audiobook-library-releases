@@ -80,10 +80,11 @@ internal suspend fun companionResponse(call: Call): Response = suspendCancellabl
 class LibGenClient(val fetcher: CompanionFetcher, val mirrors: List<HttpUrl>) {
     @Volatile private var preferred: HttpUrl? = null
 
-    suspend fun search(query: String): List<LibGenResult> {
-        var readable = false
+    suspend fun search(query: String, enough: ((List<LibGenResult>) -> Boolean)? = null): List<LibGenResult> {
+        var complete = false
         var failure: Exception? = null
-        for (mirror in mirrors) try {
+        val collected = mutableListOf<LibGenResult>()
+        for (mirror in (listOfNotNull(preferred) + mirrors).distinct()) try {
             val url = mirror.newBuilder().encodedPath("/index.php").query(null).addQueryParameter("req", query)
                 .addQueryParameter("columns[]", "t").addQueryParameter("columns[]", "a")
                 .addQueryParameter("columns[]", "s").addQueryParameter("columns[]", "i")
@@ -91,26 +92,43 @@ class LibGenClient(val fetcher: CompanionFetcher, val mirrors: List<HttpUrl>) {
                 .addQueryParameter("topics[]", "f").addQueryParameter("topics[]", "m")
                 .addQueryParameter("filesuns", "all").addQueryParameter("curtab", "f")
                 .addQueryParameter("order", "filesize").addQueryParameter("ordermode", "desc").build()
-            val doc = Jsoup.parse(fetcher.get(url, null), url.toString(), Parser.htmlParser())
-            val table = doc.selectFirst("table#tablelibgen") ?: throw IOException("Missing LibGen results table")
-            readable = true
-            val results = table.select("tr").mapNotNull { row ->
-                val cells = row.children().filter { it.tagName() == "td" }
-                if (cells.size != 9) return@mapNotNull null
-                val title = cells[0].selectFirst("a[href^=edition.php]") ?: return@mapNotNull null
-                val link = cells[8].selectFirst("a[title=libgen][href^=/ads.php?md5=]") ?: return@mapNotNull null
-                val md5 = mirror.resolve(link.attr("href"))?.queryParameter("md5")?.lowercase()
-                    ?.takeIf { Regex("[a-f0-9]{32}").matches(it) } ?: return@mapNotNull null
-                val size = cells[6].selectFirst("a[href^=/file.php?id=]")?.text()?.trim() ?: cells[6].text().trim()
-                val id = Regex("ID:\\s*(\\d+)").find(title.attr("title"))?.groupValues?.get(1)
-                    ?: Regex("\\bf\\s+(\\d+)").find(cells[0].text())?.groupValues?.get(1).orEmpty()
-                LibGenResult(title.ownText().trim(), cells[1].text().trim(), cells[2].text().trim(),
-                    cells[3].text().trim().toIntOrNull(), cells[4].text().trim(), cells[7].text().trim(), size,
-                    parseCompanionSize(size), cells[5].text().trim().toIntOrNull() ?: 0, md5, id)
+            var pageCount = 1
+            var pageNumber = 1
+            do {
+                val pageUrl = if (pageNumber == 1) url else url.newBuilder().addQueryParameter("page", pageNumber.toString()).build()
+                val doc = Jsoup.parse(fetcher.get(pageUrl, null), pageUrl.toString(), Parser.htmlParser())
+                val table = doc.selectFirst("table#tablelibgen") ?: throw IOException("Missing LibGen results table")
+                val pageResults = table.select("tr").mapNotNull { row ->
+                    val cells = row.children().filter { it.tagName() == "td" }
+                    if (cells.size != 9) return@mapNotNull null
+                    val title = cells[0].selectFirst("a[href^=edition.php]") ?: return@mapNotNull null
+                    val link = cells[8].selectFirst("a[title=libgen][href^=/ads.php?md5=]") ?: return@mapNotNull null
+                    val md5 = mirror.resolve(link.attr("href"))?.queryParameter("md5")?.lowercase()
+                        ?.takeIf { Regex("[a-f0-9]{32}").matches(it) } ?: return@mapNotNull null
+                    val size = cells[6].selectFirst("a[href^=/file.php?id=]")?.text()?.trim() ?: cells[6].text().trim()
+                    val id = Regex("ID:\\s*(\\d+)").find(title.attr("title"))?.groupValues?.get(1)
+                        ?: Regex("\\bf\\s+(\\d+)").find(cells[0].text())?.groupValues?.get(1).orEmpty()
+                    LibGenResult(title.ownText().trim(), cells[1].text().trim(), companionSeries(cells[0].selectFirst("b")?.text().orEmpty()),
+                        cells[3].text().trim().toIntOrNull(), cells[4].text().trim(), cells[7].text().trim(), size,
+                        parseCompanionSize(size), cells[5].text().trim().toIntOrNull() ?: 0, md5, id)
+                }
+                collected += pageResults
+                if (enough?.invoke(collected) == true) {
+                    preferred = mirror
+                    return collected.distinctBy { it.md5 }
+                }
+                if (pageNumber == 1) pageCount = Regex("new Paginator\\(\\s*\"[^\"]+\"\\s*,\\s*([0-9]+)")
+                    .find(doc.select("script").joinToString(" ") { it.data() })?.groupValues?.get(1)?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+                pageNumber++
+            } while (pageNumber <= minOf(pageCount, 8))
+            complete = complete || pageNumber > pageCount
+            if (collected.isNotEmpty() && enough == null) {
+                preferred = mirror
+                return collected.distinctBy { it.md5 }
             }
-            if (results.isNotEmpty()) { preferred = mirror; return results }
         } catch (e: CancellationException) { throw e } catch (e: Exception) { failure = e }
-        if (readable) return emptyList()
+        // Keep successful earlier rows even when a subsequent page or mirror fails.
+        if ((enough == null && collected.isNotEmpty()) || complete) return collected.distinctBy { it.md5 }
         throw CompanionUnreachable(cause = failure)
     }
 
