@@ -69,16 +69,23 @@ class CompanionRepository(
                     publish(bookId, CompanionState.Searching)
                     var readablePasses = 0
                     suspend fun search(query: String): List<LibGenResult> = try {
-                        client.search(query).also { readablePasses++ }
+                        client.search(query) { rows ->
+                            CompanionRanking.rank(bookTitle, bookAuthor, emptyList(), rows).any { it.language.equals("English", true) }
+                        }.also { readablePasses++ }
                     } catch (e: CancellationException) { throw e } catch (_: Exception) { emptyList() }
-                    val illustrated = search("$bookTitle illustrated")
-                    val plain = search(bookTitle)
+                    val queries = companionSearchQueries(bookTitle, bookAuthor)
+                    val illustrated = search("${queries.first()} illustrated")
+                    val plain = search(queries.first()).toMutableList()
+                    for (query in queries.drop(1)) {
+                        if (CompanionRanking.rank(bookTitle, bookAuthor, illustrated, plain).isNotEmpty()) break
+                        plain += search(query)
+                    }
                     if (readablePasses == 0) throw CompanionUnreachable()
 
                     val ranked = CompanionRanking.rank(bookTitle, bookAuthor, illustrated, plain).take(candidateLimit.coerceAtLeast(0))
                     val rejected = (illustrated + plain).filter {
                         !it.extension.equals("epub", true) && CompanionRanking.authorCompatible(bookAuthor, it.author) &&
-                            CompanionRanking.titleCompatible(bookTitle, it.title)
+                            companionWorkCompatible(bookTitle, bookAuthor, it)
                     }.map { CompanionRanking.candidate(bookTitle, it, false) }.distinctBy { it.md5 }
                         .sortedByDescending { it.score }.take(candidateLimit.coerceAtLeast(0))
                     store.saveCandidates(bookId, ranked + rejected)

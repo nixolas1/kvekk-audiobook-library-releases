@@ -90,7 +90,7 @@ class CompanionRepositoryTest {
             val client = LibGenClient(CompanionFetcher { _, _ -> count++; "<table id='tablelibgen'></table>" }, listOf(mirror))
             val repo = CompanionRepository(client, FakeDownloader(), CompanionStore(dir))
             try { repo.open("book", "The Books of Earthsea", "Le Guin", emptyList()); fail() } catch (_: CompanionNotFound) { }
-            assertEquals(2, count)
+            assertEquals(3, count)
             assertTrue(repo.state("book") is CompanionState.NotFound)
         } finally { dir.deleteRecursively() }
     }

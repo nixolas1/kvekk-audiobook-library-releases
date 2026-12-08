@@ -65,7 +65,7 @@ class CompanionViewerUiTest {
     @Before
     fun setUp() {
         assumeTrue("Run only in the isolated QA package", app.packageName == "app.mybooks.redesignqa")
-        File(app.filesDir, "companion").deleteRecursively()
+        if (InstrumentationRegistry.getArguments().getString("liveCompanion") != "true") File(app.filesDir, "companion").deleteRecursively()
         compose.runOnUiThread { compose.activity.enableEdgeToEdge() }
     }
 
@@ -74,7 +74,7 @@ class CompanionViewerUiTest {
         runCatching { server?.shutdown() }
         server = null
         if (app.packageName == "app.mybooks.redesignqa") {
-            File(app.filesDir, "companion").deleteRecursively()
+            if (InstrumentationRegistry.getArguments().getString("liveCompanion") != "true") File(app.filesDir, "companion").deleteRecursively()
         }
     }
 
@@ -398,9 +398,9 @@ class CompanionViewerUiTest {
             audio.outputStream().use { input.copyTo(it) }
         }
         val book = Book(
-            id = "companion-toolbar-book",
-            title = "Alice's Adventures in Wonderland",
-            author = "Lewis Carroll",
+            id = if (live) "companion-toolbar-live-${UUID.randomUUID()}" else "companion-toolbar-book",
+            title = if (live) InstrumentationRegistry.getArguments().getString("companionTitle") ?: "Alice's Adventures in Wonderland" else "Alice's Adventures in Wonderland",
+            author = if (live) InstrumentationRegistry.getArguments().getString("companionAuthor") ?: "Lewis Carroll" else "Lewis Carroll",
             tracks = listOf(AudioTrack(Uri.fromFile(audio).toString(), "Chapter 1: The Rabbit", 4_000)),
         )
         if (!live) {
@@ -492,8 +492,9 @@ class CompanionViewerUiTest {
                     state is CompanionState.Ready || state is CompanionState.Error || state is CompanionState.Unreachable || state is CompanionState.NotFound
                 }
                 val state = app.companion.state(book.id)
-                println("LIVE_COMPANION_RESULT: $state")
-                DesignCapture.capture(compose, "companion-live-empty-cache", hasTestTag("companion-viewer"), "Live LibGen opened through player overflow with empty companion cache: ${state::class.simpleName}", ThemeMode.DARK, "companion-live")
+                if (state is CompanionState.Ready) waitForWebPageLoaded()
+                println("LIVE_COMPANION_RESULT: ${book.title}: ${if (state is CompanionState.Ready) "Ready: ${state.model.candidate.title} / ${state.model.candidate.author} / ${state.model.candidate.md5}; documents=${state.model.epub.documents.size}; illustrations=${state.model.epub.illustrations.size}" else state}")
+                DesignCapture.capture(compose, InstrumentationRegistry.getArguments().getString("companionCapture") ?: "companion-live-empty-cache", hasTestTag("companion-viewer"), "Live LibGen opened through player overflow with empty companion cache: ${state::class.simpleName}", ThemeMode.DARK, "companion-live")
                 assertTrue("Live companion result: $state", state is CompanionState.Ready)
             }
         } finally {
