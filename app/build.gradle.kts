@@ -8,6 +8,8 @@ plugins {
 android {
     namespace = "app.mybooks"
     compileSdk = 36
+    // Keep release symbol stripping reproducible across AGP upgrades.
+    ndkVersion = "27.0.12077973"
     defaultConfig {
         applicationId = "no.nixo.kvekk"
         minSdk = 26
