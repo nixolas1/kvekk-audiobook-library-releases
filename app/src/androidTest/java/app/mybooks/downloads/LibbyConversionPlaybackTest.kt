@@ -18,6 +18,53 @@ import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class LibbyConversionPlaybackTest {
+    @Test fun originalMultipartPlaylistPlaysAcrossBoundaryAndSeeksAfterMetadataRestart() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        check(context.packageName == "app.mybooks.libbydesignqa")
+        val dir = File(context.cacheDir, "libby-original-${UUID.randomUUID()}").apply { mkdirs() }
+        var player: ExoPlayer? = null
+        try {
+            val parts = (1..2).map { index -> File(dir, "source$index.mp3").also { file ->
+                InstrumentationRegistry.getInstrumentation().context.assets.open("libby/part-$index.mp3").use { input ->
+                    file.outputStream().use { input.copyTo(it) }
+                }
+            } }
+            val staged = LibbyMultipart.stage(app.mybooks.sources.libby.LibbyAudio(parts,
+                listOf(LibbyChapter("Opening", 0), LibbyChapter("Next chapter", 2500))), dir) {
+                LibbyAudioConverter().partDurationMs(it)
+            }
+            val converter = app.mybooks.data.TrackConverter()
+            val tracks = converter.decode(converter.encode(staged.map {
+                app.mybooks.data.AudioTrack(Uri.fromFile(File(dir, it.path)).toString(), it.name, it.durationMs,
+                    sizeBytes = it.bytes, chapters = it.chapters)
+            }))
+            staged.zip(parts).forEach { (track, source) -> assertArrayEquals(source.readBytes(), File(dir, track.path).readBytes()) }
+            val chapters = app.mybooks.playback.ChapterRepository(null, object : app.mybooks.playback.ChapterProbe {
+                override suspend fun probe(track: app.mybooks.playback.ChapterTrack): app.mybooks.playback.ProbeResult? = error("Source chapters must be durable")
+                override fun currentSize(track: app.mybooks.playback.ChapterTrack) = track.sizeBytes
+            }).load("fixture", tracks.mapIndexed { index, t -> app.mybooks.playback.ChapterTrack(index, t.uri, t.name, t.durationMs, t.sizeBytes, chapters = t.chapters) })
+            assertTrue(chapters.any { it.title == "Next chapter" && it.trackIndex == 1 })
+            withContext(Dispatchers.Main) {
+                player = ExoPlayer.Builder(context).build().apply {
+                    setMediaItems(tracks.map { MediaItem.fromUri(it.uri) }); prepare(); play()
+                }
+            }
+            withTimeout(15000) {
+                while (!withContext(Dispatchers.Main) { player!!.currentMediaItemIndex == 1 && player!!.currentPosition > 300 }) {
+                    withContext(Dispatchers.Main) { assertNull(player!!.playerError) }; delay(50)
+                }
+            }
+            val chapter = chapters.first { it.title == "Next chapter" }
+            withContext(Dispatchers.Main) { player!!.seekTo(chapter.trackIndex, chapter.startMs); player!!.play() }
+            withTimeout(15000) {
+                while (!withContext(Dispatchers.Main) { player!!.currentPosition > chapter.startMs + 250 }) {
+                    withContext(Dispatchers.Main) { assertNull(player!!.playerError) }; delay(50)
+                }
+            }
+            withContext(Dispatchers.Main) { assertTrue(player!!.isPlaying); assertNull(player!!.playerError) }
+        } finally { withContext(Dispatchers.Main) { player?.release() }; dir.deleteRecursively() }
+    }
+
     @Test fun manyOrderedPartsBecomeChapteredPlayableM4b() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         check(context.packageName != "app.mybooks" && context.packageName != "no.nixo.kvekk") { "Use an isolated QA package" }

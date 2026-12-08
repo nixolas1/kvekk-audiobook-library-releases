@@ -18,6 +18,8 @@ internal class JobRecord(
     val kind: TransferKind,
     val createdAt: Long,
 ) {
+    /** Legacy jobs retain the original joined output. New jobs snapshot the current preference. */
+    var libbySingleM4b = true
     var originSourceId: String? = null
     var state: String = TransferStates.QUEUED
     var downloadedBytes = 0L
@@ -77,6 +79,7 @@ internal class JobRecord(
     fun toJson() = JSONObject().apply {
         put("id", id); put("title", title); put("source", source); put("kind", kind.name)
         put("originSourceId", originSourceId ?: JSONObject.NULL)
+        put("libbySingleM4b", libbySingleM4b)
         put("createdAt", createdAt); put("state", state)
         put("downloaded", downloadedBytes); put("total", totalBytes)
         put("errorCode", errorCode?.name ?: JSONObject.NULL); put("error", error ?: JSONObject.NULL); put("detail", detail ?: JSONObject.NULL)
@@ -113,6 +116,7 @@ internal class JobRecord(
                 TransferKind.valueOf(o.getString("kind")), o.optLong("createdAt"),
             )
             r.originSourceId = o.str("originSourceId")
+            r.libbySingleM4b = o.optBoolean("libbySingleM4b", true)
             r.state = o.getString("state")
             r.downloadedBytes = o.optLong("downloaded"); r.totalBytes = o.optLong("total")
             r.errorCode = TransferErrorCode.entries.firstOrNull { it.name == o.str("errorCode") }

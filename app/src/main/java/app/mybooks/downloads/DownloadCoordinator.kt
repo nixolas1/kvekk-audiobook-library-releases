@@ -66,6 +66,7 @@ class DownloadCoordinator internal constructor(
     private val networkPolicy: DownloadNetworkPolicy? = null,
     private val uploadRunner: (suspend (String, (Int, Long, Long) -> Unit) -> Unit)? = null,
     private val libbyFactory: (() -> app.mybooks.sources.libby.LibbyClient)? = null,
+    private val libbySingleM4b: () -> Boolean = { false },
     private val nativeOfflineDownload: (suspend (String, String, String, (String, String?) -> Unit, (Long, Long) -> Unit) -> DownloadedAudio)? = null,
     private val nativeOfflineRemove: (suspend (String) -> Boolean)? = null,
     private val soulseekFactory: (() -> app.mybooks.sources.soulseek.SoulseekDownloadEngine)? = null,
@@ -79,6 +80,7 @@ class DownloadCoordinator internal constructor(
         nativeAudio: NativeProtectedAudioEngine? = null,
         uploadRunner: (suspend (String, (Int, Long, Long) -> Unit) -> Unit)? = null,
         libbyClient: app.mybooks.sources.libby.LibbyClient? = null,
+        libbySingleM4b: () -> Boolean = { false },
         nativeOfflineDownload: (suspend (String, String, String, (String, String?) -> Unit, (Long, Long) -> Unit) -> DownloadedAudio)? = null,
         nativeOfflineRemove: (suspend (String) -> Boolean)? = null,
         soulseekEngine: app.mybooks.sources.soulseek.SoulseekDownloadEngine? = null,
@@ -104,6 +106,7 @@ class DownloadCoordinator internal constructor(
         networkPolicy = DownloadNetworkPolicy.get(context),
         uploadRunner = uploadRunner,
         libbyFactory = { libbyClient ?: app.mybooks.sources.libby.LibbyClient(context.applicationContext) },
+        libbySingleM4b = libbySingleM4b,
         nativeOfflineDownload = nativeOfflineDownload,
         nativeOfflineRemove = nativeOfflineRemove,
         soulseekFactory = soulseekEngine?.let { engine -> { engine } },
@@ -189,6 +192,7 @@ class DownloadCoordinator internal constructor(
                 id = UUID.randomUUID().toString()
                 val rec = JobRecord(id, title.trim().take(200).ifEmpty { "Audiobook" }, cleanSource, kind, System.currentTimeMillis())
                 rec.originSourceId = originSourceId
+                if (kind == TransferKind.LIBBY) rec.libbySingleM4b = libbySingleM4b()
                 rec.bookDir = FileNames.sanitize(rec.title)
                 val problem = validate(cleanSource, kind)
                 if (problem == null && kind == TransferKind.LIBBY) waitForLibby(rec)
@@ -605,7 +609,21 @@ class DownloadCoordinator internal constructor(
                 return
             }
         setState(r, TransferStates.PROCESSING, "Preparing library tracks")
-        val staged = LibbyMultipart.stage(audio, dir) { file -> LibbyAudioConverter().partDurationMs(file) }
+        val staged = if (r.libbySingleM4b) {
+            val output = File(dir, "libby.m4b")
+            LibbyAudioConverter().convert(audio.parts, audio.chapters, loan.title, loan.author, output) { update ->
+                val changed = synchronized(lock) {
+                    val changed = r.preparation?.step != update.step
+                    if (changed) r.remainingTime.reset()
+                    r.preparation = update
+                    r.detail = update.step.label
+                    r.estimatedRemainingSeconds = r.remainingTime.update(update.processedMs, update.durationMs)
+                    changed
+                }
+                if (changed) publish() else publishThrottled()
+            }
+            listOf(StagedFile(output.name, FileNames.sanitize(loan.title) + ".m4b", "audio/mp4", output.length()))
+        } else LibbyMultipart.stage(audio, dir) { file -> LibbyAudioConverter().partDurationMs(file) }
         currentCoroutineContext().ensureActive()
         synchronized(lock) {
             r.staged = staged
