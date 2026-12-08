@@ -284,7 +284,7 @@ class PlaybackConnection(context: Context, private val chapterRepository: Chapte
                 val saved = book?.tracks?.getOrNull(index)
                 val uri = ProtectedOfflinePlayback.originalUri(item) ?: saved?.uri.orEmpty()
                 val stored = saved?.takeIf { it.uri == uri }
-                ChapterTrack(index, uri, item.mediaMetadata.subtitle?.toString() ?: stored?.name.orEmpty(), stored?.durationMs ?: 0, stored?.sizeBytes ?: 0, stored?.offlinePackage ?: false)
+                ChapterTrack(index, uri, item.mediaMetadata.subtitle?.toString() ?: stored?.name.orEmpty(), stored?.durationMs ?: 0, stored?.sizeBytes ?: 0, stored?.offlinePackage ?: false, stored?.chapters.orEmpty())
             }
             val result = try {
                 val remote = if (book != null) {

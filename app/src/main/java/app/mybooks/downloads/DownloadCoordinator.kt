@@ -604,23 +604,12 @@ class DownloadCoordinator internal constructor(
                 publish(); saveNow()
                 return
             }
-        setState(r, TransferStates.PROCESSING, "Waiting for audio preparation")
-        val output = File(dir, "libby.m4b")
-        LibbyAudioConverter().convert(audio.parts, audio.chapters, loan.title, loan.author, output) { update ->
-            val changed = synchronized(lock) {
-                val changed = r.preparation?.step != update.step
-                if (changed) r.remainingTime.reset()
-                r.preparation = update
-                r.detail = update.step.label
-                r.estimatedRemainingSeconds = r.remainingTime.update(update.processedMs, update.durationMs)
-                changed
-            }
-            if (changed) publish() else publishThrottled()
-        }
+        setState(r, TransferStates.PROCESSING, "Preparing library tracks")
+        val staged = LibbyMultipart.stage(audio, dir) { file -> LibbyAudioConverter().partDurationMs(file) }
         currentCoroutineContext().ensureActive()
         synchronized(lock) {
-            r.staged = listOf(StagedFile(output.name, FileNames.sanitize(loan.title) + ".m4b", "audio/mp4", output.length()))
-            r.downloadedBytes = output.length(); r.totalBytes = output.length()
+            r.staged = staged
+            r.downloadedBytes = staged.sumOf { it.bytes }; r.totalBytes = r.downloadedBytes
             r.phase = JobRecord.PHASE_PUBLISH
         }
         saveNow()
@@ -925,7 +914,7 @@ class DownloadCoordinator internal constructor(
                 },
                 checkActive = { job.ensureActive() },
             )
-            synchronized(lock) { r.published = r.published + audio; r.pendingDoc = null }
+            synchronized(lock) { r.published = r.published + audio.copy(durationMs = sf.durationMs, sizeBytes = sf.bytes, chapters = sf.chapters); r.pendingDoc = null }
             saveNow()
             src.delete()
         }

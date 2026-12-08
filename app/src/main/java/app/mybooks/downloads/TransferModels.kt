@@ -31,6 +31,7 @@ data class DownloadedAudio(
     val offlinePackage: Boolean = false,
     val durationMs: Long = 0,
     val sizeBytes: Long = 0,
+    val chapters: List<app.mybooks.playback.RawChapter> = emptyList(),
 )
 
 /** Optional app-private protected backend. Null means unsupported; failures must never trigger fallback. */

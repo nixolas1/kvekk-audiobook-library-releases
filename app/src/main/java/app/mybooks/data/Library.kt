@@ -31,7 +31,7 @@ import java.util.UUID
 
 /** File presence is independent of reading status. Ordinary removal preserves imported originals; explicit reviewed deletion is separate. */
 @kotlinx.serialization.Serializable
-data class AudioTrack(val uri: String, val name: String, val durationMs: Long = 0, val managed: Boolean = false, val offlinePackage: Boolean = false, val sizeBytes: Long = 0)
+data class AudioTrack(val uri: String, val name: String, val durationMs: Long = 0, val managed: Boolean = false, val offlinePackage: Boolean = false, val sizeBytes: Long = 0, val chapters: List<app.mybooks.playback.RawChapter> = emptyList())
 
 @Entity(tableName = "books")
 @kotlinx.serialization.Serializable
@@ -77,14 +77,14 @@ data class DiscoveryCache(@PrimaryKey val cacheKey: String, val booksJson: Strin
 
 class TrackConverter {
     @TypeConverter fun encode(tracks: List<AudioTrack>): String = JSONArray().apply {
-        tracks.forEach { put(JSONObject().put("uri", it.uri).put("name", it.name).put("duration", it.durationMs).put("managed", it.managed).put("offline", it.offlinePackage).put("size", it.sizeBytes)) }
+        tracks.forEach { put(JSONObject().put("uri", it.uri).put("name", it.name).put("duration", it.durationMs).put("managed", it.managed).put("offline", it.offlinePackage).put("size", it.sizeBytes).put("chapters", app.mybooks.downloads.ChapterMetadata.encode(it.chapters))) }
     }.toString()
     @TypeConverter fun decode(json: String): List<AudioTrack> = runCatching {
         JSONArray(json).let { array -> (0 until array.length()).mapNotNull { i ->
             val item = array.optJSONObject(i) ?: return@mapNotNull null
             val uri = item.optString("uri").takeIf { it.isNotBlank() } ?: return@mapNotNull null
             AudioTrack(uri, item.optString("name", "Audio file"), item.optLong("duration").coerceAtLeast(0),
-                item.optBoolean("managed"), item.optBoolean("offline"), item.optLong("size").coerceAtLeast(0))
+                item.optBoolean("managed"), item.optBoolean("offline"), item.optLong("size").coerceAtLeast(0), app.mybooks.downloads.ChapterMetadata.decode(item.optJSONArray("chapters")))
         } }
     }.getOrDefault(emptyList())
 

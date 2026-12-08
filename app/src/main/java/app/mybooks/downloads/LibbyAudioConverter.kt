@@ -115,6 +115,10 @@ internal class LibbyAudioConverter {
         }
     }
 
+    internal suspend fun partDurationMs(file: File): Long = NativeAudio.lock.withLock {
+        try { durationMs(file) } finally { FFmpegKitConfig.clearSessions() }
+    }
+
     private suspend fun durationMs(file: File): Long {
         val session = runProbe(arrayOf("-v", "quiet", "-protocol_whitelist", "file", "-i", file.path, "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1"))
         return session.output?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }?.times(1000)?.toLong() ?: 0

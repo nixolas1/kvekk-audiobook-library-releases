@@ -8,7 +8,7 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 /** A file waiting in app-private staging to be published. [path] is relative to the job's staging dir. */
-internal data class StagedFile(val path: String, val name: String, val mime: String, val bytes: Long)
+internal data class StagedFile(val path: String, val name: String, val mime: String, val bytes: Long, val durationMs: Long = 0, val chapters: List<app.mybooks.playback.RawChapter> = emptyList())
 
 /** Mutable durable job state. All access is guarded by the coordinator's lock. */
 internal class JobRecord(
@@ -86,12 +86,12 @@ internal class JobRecord(
         put("selected", selected?.let { s -> JSONArray().also { a -> s.sorted().forEach(a::put) } } ?: JSONObject.NULL)
         put("phase", phase)
         put("staged", JSONArray().also { a ->
-            staged.forEach { a.put(JSONObject().put("p", it.path).put("n", it.name).put("m", it.mime).put("b", it.bytes)) }
+            staged.forEach { a.put(JSONObject().put("p", it.path).put("n", it.name).put("m", it.mime).put("b", it.bytes).put("d", it.durationMs).put("c", ChapterMetadata.encode(it.chapters))) }
         })
         put("published", JSONArray().also { a ->
             published.forEach {
                 a.put(JSONObject().put("u", it.uri).put("n", it.name).put("m", it.mimeType).put("o", it.offlinePackage)
-                    .put("d", it.durationMs).put("b", it.sizeBytes))
+                    .put("d", it.durationMs).put("b", it.sizeBytes).put("c", ChapterMetadata.encode(it.chapters)))
             }
         })
         put("pendingDoc", pendingDoc ?: JSONObject.NULL)
@@ -126,14 +126,14 @@ internal class JobRecord(
             r.phase = o.optString("phase", PHASE_DOWNLOAD)
             o.optJSONArray("staged")?.let { a ->
                 r.staged = (0 until a.length()).map { i ->
-                    a.getJSONObject(i).let { StagedFile(it.getString("p"), it.getString("n"), it.getString("m"), it.getLong("b")) }
+                    a.getJSONObject(i).let { StagedFile(it.getString("p"), it.getString("n"), it.getString("m"), it.getLong("b"), it.optLong("d"), ChapterMetadata.decode(it.optJSONArray("c"))) }
                 }
             }
             o.optJSONArray("published")?.let { a ->
                 r.published = (0 until a.length()).map { i ->
                     a.getJSONObject(i).let {
                         DownloadedAudio(it.getString("u"), it.getString("n"), it.getString("m"), it.optBoolean("o"),
-                            durationMs = it.optLong("d").coerceAtLeast(0), sizeBytes = it.optLong("b").coerceAtLeast(0))
+                            durationMs = it.optLong("d").coerceAtLeast(0), sizeBytes = it.optLong("b").coerceAtLeast(0), chapters = ChapterMetadata.decode(it.optJSONArray("c")))
                     }
                 }
             }

@@ -973,7 +973,7 @@ class AudioService : MediaLibraryService() {
             } catch (e: CancellationException) { throw e } catch (_: Exception) { /* Offline local chapters remain usable. */ }
         }
         return ChapterRepository.get(applicationContext).load(book.acquisitionId,
-            book.tracks.mapIndexed { index, track -> ChapterTrack(index, track.uri, track.name, track.durationMs, track.sizeBytes, track.offlinePackage) })
+            book.tracks.mapIndexed { index, track -> ChapterTrack(index, track.uri, track.name, track.durationMs, track.sizeBytes, track.offlinePackage, track.chapters) })
     }
     private fun record(action: String, finished: Boolean = false, before: HistoryPosition? = null,
         after: HistoryPosition? = null, bookId: String? = player.currentMediaItem?.mediaId?.substringBefore('/'),
