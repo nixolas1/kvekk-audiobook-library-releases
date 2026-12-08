@@ -104,6 +104,10 @@ An exclusive lock and atomic journal in Git's common directory coordinate every 
 
 The individual escape hatches remain available: `--step build --execute`, `--step stage --execute`, and `--step verify --execute`. They retain their strict manual receipt guards. Plain `--step` is still an offline plan; stale staging from an older source is ignored by planning, never accepted as a current publication receipt. The manual handoff below remains useful for explicit recovery. Fixture tests verify orchestration without publishing a release.
 
+### Legacy public release history
+
+Early public tags contain release-channel files rather than the Android source that produced their APKs. Migration tags can also point at an older Android version. The offline signed-build gate uses `scripts/public-legacy-release-history.json` only for these known tags, pinning both their public tag object and commit to version values verified from each public `update.json`. Unknown missing-source tags and changed pinned objects fail; ordinary Android source tags still use their own Gradle version. The published versionCode remains a release floor. Historical tags and APKs are never rewritten.
+
 ## Manual public handoff
 
 1. Check the exact public tag and latest release, including drafts and assets, before writing. Preserve existing tags and bytes. If the requested tag already has different APK/manifest bytes, stop and use a new version; never `--clobber` published assets.

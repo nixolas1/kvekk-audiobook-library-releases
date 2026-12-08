@@ -1,0 +1,318 @@
+{
+  "schemaVersion": 1,
+  "repository": "nixolas1/kvekk-audiobook-library-releases",
+  "releases": [
+    {
+      "tag": "v2026.11.01.2",
+      "tagObject": "1dca3d58a431668bbf78c98cad659ca938f16414",
+      "commit": "1dca3d58a431668bbf78c98cad659ca938f16414",
+      "versionName": "2026.11.01.2",
+      "versionCode": 73,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.01.2/update.json"
+    },
+    {
+      "tag": "v2026.11.01.3",
+      "tagObject": "1d3f0f33ea3b29c6657e0f694e6ab4174ae13abd",
+      "commit": "1d3f0f33ea3b29c6657e0f694e6ab4174ae13abd",
+      "versionName": "2026.11.01.3",
+      "versionCode": 74,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.01.3/update.json"
+    },
+    {
+      "tag": "v2026.11.01.4",
+      "tagObject": "479c1bab4baa16ef28b327a0f2fa978d95efcc43",
+      "commit": "479c1bab4baa16ef28b327a0f2fa978d95efcc43",
+      "versionName": "2026.11.01.4",
+      "versionCode": 75,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.01.4/update.json"
+    },
+    {
+      "tag": "v2026.11.01.5",
+      "tagObject": "564cd77289e0de2004e3c6a1052185d1d9201e53",
+      "commit": "564cd77289e0de2004e3c6a1052185d1d9201e53",
+      "versionName": "2026.11.01.5",
+      "versionCode": 76,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.01.5/update.json"
+    },
+    {
+      "tag": "v2026.11.01.6",
+      "tagObject": "564cd77289e0de2004e3c6a1052185d1d9201e53",
+      "commit": "564cd77289e0de2004e3c6a1052185d1d9201e53",
+      "versionName": "2026.11.01.6",
+      "versionCode": 77,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.01.6/update.json"
+    },
+    {
+      "tag": "v2026.11.02",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.02",
+      "versionCode": 78,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.02/update.json"
+    },
+    {
+      "tag": "v2026.11.02.1",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.02.1",
+      "versionCode": 79,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.02.1/update.json"
+    },
+    {
+      "tag": "v2026.11.03",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.03",
+      "versionCode": 80,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.03/update.json"
+    },
+    {
+      "tag": "v2026.11.06",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.06",
+      "versionCode": 82,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.06/update.json"
+    },
+    {
+      "tag": "v2026.11.07",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.07",
+      "versionCode": 83,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.07/update.json"
+    },
+    {
+      "tag": "v2026.11.09",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.09",
+      "versionCode": 84,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.09/update.json"
+    },
+    {
+      "tag": "v2026.11.09.1",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.09.1",
+      "versionCode": 85,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.09.1/update.json"
+    },
+    {
+      "tag": "v2026.11.10.1",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.10.1",
+      "versionCode": 86,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.10.1/update.json"
+    },
+    {
+      "tag": "v2026.11.11",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.11",
+      "versionCode": 87,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.11/update.json"
+    },
+    {
+      "tag": "v2026.11.11.1",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.11.1",
+      "versionCode": 88,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.11.1/update.json"
+    },
+    {
+      "tag": "v2026.11.13",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.13",
+      "versionCode": 89,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.13/update.json"
+    },
+    {
+      "tag": "v2026.11.14",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.14",
+      "versionCode": 90,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.14/update.json"
+    },
+    {
+      "tag": "v2026.11.14.1",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.14.1",
+      "versionCode": 91,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.14.1/update.json"
+    },
+    {
+      "tag": "v2026.11.14.2",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.14.2",
+      "versionCode": 92,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.14.2/update.json"
+    },
+    {
+      "tag": "v2026.11.15",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.15",
+      "versionCode": 93,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.15/update.json"
+    },
+    {
+      "tag": "v2026.11.16",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.16",
+      "versionCode": 94,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.16/update.json"
+    },
+    {
+      "tag": "v2026.11.17",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.17",
+      "versionCode": 95,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.17/update.json"
+    },
+    {
+      "tag": "v2026.11.19",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.19",
+      "versionCode": 97,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.19/update.json"
+    },
+    {
+      "tag": "v2026.11.19.1",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.19.1",
+      "versionCode": 98,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.19.1/update.json"
+    },
+    {
+      "tag": "v2026.11.20",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.20",
+      "versionCode": 99,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.20/update.json"
+    },
+    {
+      "tag": "v2026.11.20.1",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.20.1",
+      "versionCode": 100,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.20.1/update.json"
+    },
+    {
+      "tag": "v2026.11.23",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.23",
+      "versionCode": 101,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.23/update.json"
+    },
+    {
+      "tag": "v2026.11.26",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.26",
+      "versionCode": 102,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.26/update.json"
+    },
+    {
+      "tag": "v2026.11.29",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.29",
+      "versionCode": 103,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.29/update.json"
+    },
+    {
+      "tag": "v2026.11.29.1",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.29.1",
+      "versionCode": 104,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.29.1/update.json"
+    },
+    {
+      "tag": "v2026.11.30",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.11.30",
+      "versionCode": 106,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.11.30/update.json"
+    },
+    {
+      "tag": "v2026.12.02",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.12.02",
+      "versionCode": 107,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.12.02/update.json"
+    },
+    {
+      "tag": "v2026.12.02.1",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.12.02.1",
+      "versionCode": 108,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.12.02.1/update.json"
+    },
+    {
+      "tag": "v2026.12.03",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.12.03",
+      "versionCode": 109,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.12.03/update.json"
+    },
+    {
+      "tag": "v2026.12.03.1",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.12.03.1",
+      "versionCode": 110,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.12.03.1/update.json"
+    },
+    {
+      "tag": "v2026.12.03.2",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.12.03.2",
+      "versionCode": 111,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.12.03.2/update.json"
+    },
+    {
+      "tag": "v2026.12.06",
+      "tagObject": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "commit": "2d20853f79ef3179214e108aa69d67263de980e2",
+      "versionName": "2026.12.06",
+      "versionCode": 112,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.12.06/update.json"
+    },
+    {
+      "tag": "v2026.12.06.2",
+      "tagObject": "9e78d880eae243ddd0c44ed07a5f1d62a7e0867e",
+      "commit": "9e78d880eae243ddd0c44ed07a5f1d62a7e0867e",
+      "versionName": "2026.12.06.2",
+      "versionCode": 114,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.12.06.2/update.json"
+    },
+    {
+      "tag": "v2026.12.08",
+      "tagObject": "8a879133fc46eba0f19182f7eb345db1f727fe6f",
+      "commit": "8a879133fc46eba0f19182f7eb345db1f727fe6f",
+      "versionName": "2026.12.08",
+      "versionCode": 115,
+      "manifestUrl": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/v2026.12.08/update.json"
+    }
+  ]
+}
