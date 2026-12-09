@@ -2,6 +2,13 @@
 
 The [native iPhone plan](../future-plans/ios-app.md) owns scope and architecture. This file owns actionable Android-to-iOS deltas, platform fallbacks and implementation evidence. Android remains primary; iOS catch-up must not hold an unrelated Android release.
 
+## IOS-PLAYER-MOTION-20261209 — Mini-player expansion
+
+- **Android reference:** `786170f1`; `ui/{App,Player,PlayerSheet,PlaybackMotion}.kt` under `app/src/main/java/app/mybooks/`. Motion reference: the user's 5.9-second video in the task conversation. [Android round-trip recording](./evidence/now-playing-swipe.mp4).
+- **Status / owner:** pending / native iOS Player owner. Native equivalence and rendered interaction verification remain pending.
+- [ ] Coordinate mini-player artwork growth into the full cover with the background gradient and bottom navigation movement; delay the title and playback controls until the cover has cleared them. Preserve a continuous reverse transition and drag interruption without duplicate artwork or exposed Library seams.
+- [ ] Verify native expansion, collapse and interrupted gestures against the reference video, including control interaction and accessibility availability during the transition. Android evidence does not establish native iOS equivalence.
+
 ## IOS-COMPANION-BOOK-20261207 — Companion book (EPUB) with nearby illustrations
 
 - **Android reference:** direct Android source set, `app/src/direct/java/app/mybooks/companion/{LibGenClient,CompanionRanking,EpubAnalyzer,ChapterMatcher,CompanionRepository,CompanionDownloader,CompanionStore,CompanionModels}.kt`, `app/src/direct/java/app/mybooks/ui/{CompanionViewer,CompanionEpubWebView,CompanionImages}.kt`, and the Player toolbar overflow in `ui/Player.kt`.
