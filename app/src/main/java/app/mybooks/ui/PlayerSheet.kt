@@ -2,13 +2,15 @@ package app.mybooks.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -74,7 +76,7 @@ internal class PlayerSheetState {
         return (previous - expansion.floatValue) * travel
     }
 
-    fun settle(scope: CoroutineScope, destination: Float, velocity: Float = 0f) {
+    fun settle(scope: CoroutineScope, destination: Float) {
         dragging = false
         if (target == destination && settling?.isActive == true) return
         if (expansion.floatValue == destination && settling?.isActive != true) return
@@ -82,8 +84,7 @@ internal class PlayerSheetState {
         target = destination
         settling = scope.launch {
             Animatable(expansion.floatValue).animateTo(destination,
-                spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow, visibilityThreshold = .5f / travel),
-                initialVelocity = -velocity / travel) { expansion.floatValue = value.coerceIn(0f, 1f) }
+                tween(durationMillis = 300, easing = LinearOutSlowInEasing)) { expansion.floatValue = value.coerceIn(0f, 1f) }
         }
     }
 }
@@ -124,9 +125,9 @@ internal fun Modifier.playerMiniSheetDrag(state: PlayerSheetState, onExpand: () 
                     }
                     val velocity = if (released) tracker.calculateVelocity().y else 0f
                     if (released && shouldExpandPlayerSheet(state.expansion.floatValue, velocity)) {
-                        state.settle(scope, 1f, velocity)
+                        state.settle(scope, 1f)
                         expand.value()
-                    } else state.settle(scope, 0f, velocity)
+                    } else state.settle(scope, 0f)
                 } finally {
                     if (state.dragging) state.settle(scope, 0f)
                 }
@@ -138,7 +139,7 @@ internal fun Modifier.playerMiniSheetDrag(state: PlayerSheetState, onExpand: () 
 /** Fullscreen at rest; Library stays mounted underneath throughout the gesture. */
 @Composable
 internal fun PlayerSheet(open: Boolean, onClose: () -> Unit,
-    miniBounds: androidx.compose.ui.geometry.Rect?, miniContainerBounds: androidx.compose.ui.geometry.Rect? = null, bottomNavigation: @Composable () -> Unit = {}, state: PlayerSheetState = remember { PlayerSheetState() }, content: @Composable (PlayerEntranceMotion, Modifier) -> Unit) {
+    miniBounds: androidx.compose.ui.geometry.Rect?, miniContainerBounds: androidx.compose.ui.geometry.Rect? = null, bottomNavigation: @Composable () -> Unit = {}, compactContent: @Composable () -> Unit = {}, artworkTint: Color? = null, state: PlayerSheetState = remember { PlayerSheetState() }, content: @Composable (PlayerEntranceMotion, Modifier) -> Unit) {
     var expansion by state.expansion
     val scope = rememberCoroutineScope()
     val close = rememberUpdatedState(onClose)
@@ -153,23 +154,24 @@ internal fun PlayerSheet(open: Boolean, onClose: () -> Unit,
         state.travel = travel
         val visibleHeight = height + ((miniContainerBounds?.height ?: 0f) - height) * collapse
         val sheetColor = lerp(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.miniPlayerContainer, collapse)
-        // Reveal mini content only after artwork clears its title inset. Keep the
-        // surrounding sheet opaque so the moving tab seam never exposes Library.
-        val titleGap = with(LocalDensity.current) { 12.dp.toPx() }
-        val revealRange = miniBounds?.let { mini ->
-            motion.fullBounds?.let { full ->
-                (titleGap / (full.right - mini.right).coerceAtLeast(titleGap)).coerceIn(.01f, .08f)
-            }
-        } ?: .04f
-        val backgroundOpacity = (expansion / revealRange).coerceIn(0f, 1f)
-        fun settle(target: Float, velocity: Float = 0f) = state.settle(scope, target, velocity)
+        // Keep the moving sheet opaque. Its compact row travels with the same top edge,
+        // rather than revealing a stationary duplicate through a transparent cutout.
+        val background = MaterialTheme.colorScheme.background
+        // Freeze the sampled hue for this journey so a late image callback cannot
+        // replace the sheet color halfway through a swipe.
+        val journeyTint = remember(open || state.visible) { artworkTint }
+        val tint = journeyTint ?: MaterialTheme.colorScheme.primary
+        val topColor = if (background == Color.Black) background else
+            lerp(sheetColor, tint, .38f * expansion)
+        val sheetBrush = Brush.verticalGradient(listOf(topColor, sheetColor), endY = height * .8f)
+        fun settle(target: Float) = state.settle(scope, target)
         fun drag(delta: Float) = state.dragBy(delta)
         fun release(velocity: Float) {
             if (!requestedOpen.value || shouldDismissPlayerSheet((1f - expansion) * height, height, velocity)) {
                 close.value()
-                settle(0f, velocity)
+                settle(0f)
             }
-            else settle(1f, velocity)
+            else settle(1f)
         }
         LaunchedEffect(open) { if (!state.dragging) settle(if (open) 1f else 0f) }
         val covering = open || expansion > 0f
@@ -213,17 +215,17 @@ internal fun PlayerSheet(open: Boolean, onClose: () -> Unit,
                 translationY = motion.sheetOffset
             }.drawWithContent {
                 clipRect(bottom = visibleHeight) {
-                    val miniTop = miniContainerBounds?.let { (it.top - motion.sheetOffset).coerceIn(0f, visibleHeight) } ?: visibleHeight
-                    val miniBottom = miniContainerBounds?.let { (it.bottom - motion.sheetOffset).coerceIn(miniTop, visibleHeight) } ?: visibleHeight
-                    drawRect(sheetColor, size = Size(size.width, miniTop))
-                    drawRect(sheetColor.copy(alpha = backgroundOpacity), topLeft = Offset(0f, miniTop),
-                        size = Size(size.width, miniBottom - miniTop))
-                    drawRect(sheetColor, topLeft = Offset(0f, miniBottom),
-                        size = Size(size.width, visibleHeight - miniBottom))
+                    drawRect(sheetBrush, size = Size(size.width, visibleHeight))
                     this@drawWithContent.drawContent()
                 }
             }.nestedScroll(nested)) {
                 CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                    val compactAlpha = playerCompactContentAlpha(expansion,
+                        motion.fullBounds?.let { full -> motion.miniBounds?.let { full.right - it.right } } ?: 300f,
+                        with(LocalDensity.current) { 12.dp.toPx() })
+                    if (compactAlpha > 0f) Box(Modifier.fillMaxWidth().graphicsLayer {
+                        alpha = compactAlpha
+                    }.clearAndSetSemantics {}.then(handle)) { compactContent() }
                     Box(Modifier.safeDrawingPadding()) { content(motion, handle) }
                 }
             }

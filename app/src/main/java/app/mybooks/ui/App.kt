@@ -640,6 +640,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
         var miniPlayerBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
         var miniCoverBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
         val playerSheetState = remember { PlayerSheetState() }
+        var playerArtworkTint by remember(playerBook?.coverUrl) { mutableStateOf<Color?>(null) }
         val playerCovering by remember { derivedStateOf { playerOpen || playerSheetState.visible } }
         val backgroundCovered = rememberUpdatedState(playerCovering)
         val frozenMiniPosition = remember(playerOpen, player.bookId) { position.value }
@@ -725,7 +726,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background))
         }, bottomBar = {
             Column {
-                if (player.bookId != null) MiniPlayer(player, playerBook, { if (playerOpen) frozenMiniPosition else position.value }, onClick = { playerOpen = true }, onToggle = playback::toggle, onRewind = { playback.skip(-SeekPreference.get(context).state.value.backSeconds * 1000L) }, onCoverBounds = { miniCoverBounds = it }, hideCover = playerCovering, onContainerBounds = { miniPlayerBounds = it }, dragModifier = Modifier.playerMiniSheetDrag(playerSheetState) { playerOpen = true })
+                if (player.bookId != null) MiniPlayer(player, playerBook, { if (playerOpen) frozenMiniPosition else position.value }, onClick = { playerOpen = true }, onToggle = playback::toggle, onRewind = { playback.skip(-SeekPreference.get(context).state.value.backSeconds * 1000L) }, onCoverBounds = { miniCoverBounds = it }, hideCover = playerCovering, onContainerBounds = { miniPlayerBounds = it }, dragModifier = Modifier.playerMiniSheetDrag(playerSheetState) { playerOpen = true }, onCoverTint = { playerArtworkTint = it })
                 bottomNavigation(Modifier.graphicsLayer { alpha = if (playerCovering) 0f else 1f })
             }
         }) { padding ->
@@ -1016,7 +1017,11 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
         if (!launchHandled) Surface(Modifier.fillMaxSize(), color = Paper) {}
         if (launchHandled) PlayerSheet(playerOpen, onClose = { playerOpen = false },
             state = playerSheetState, miniBounds = miniCoverBounds, miniContainerBounds = miniPlayerBounds,
-            bottomNavigation = { bottomNavigation(Modifier) }) { motion, dragHandle ->
+            bottomNavigation = { bottomNavigation(Modifier) }, artworkTint = playerArtworkTint,
+            compactContent = {
+                MiniPlayer(player, playerBook, { if (playerOpen) frozenMiniPosition else position.value }, onClick = {}, onToggle = {},
+                    hideCover = true)
+            }) { motion, dragHandle ->
             PlayerPanel(app, playback, player, playerBook, settings.sleepMinutes,
                 onClose = { playerOpen = false }, onMessage = ::message,
                 sheetMotion = motion, dragHandle = dragHandle, onChangeCover = changeCoverArt,
