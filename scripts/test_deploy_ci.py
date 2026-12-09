@@ -131,7 +131,7 @@ class DeployCiTokensTest(unittest.TestCase):
     def test_check_public_token_wrong_repo_or_private(self):
         for bad in (
             {'private': True, 'full_name': deploy.PUBLIC, 'permissions': {'push': True}},
-            {'private': False, 'full_name': 'nixolas1/kvekk-audiobook-library', 'permissions': {'push': True}},
+            {'private': False, 'full_name': 'nixolas1/some-other-repo', 'permissions': {'push': True}},
         ):
             with patch.dict(os.environ, {'GH_TOKEN': 'ghp_secret_bad'}, clear=False), \
                  patch.object(deploy_ci, 'api', return_value=bad):
@@ -191,7 +191,7 @@ class DeployCiPrepareTest(unittest.TestCase):
                 return ''
 
             with patch.object(deploy, 'ROOT', root), \
-                 patch.object(deploy_ci, 'verify_private_origin', return_value=['nixolas1/kvekk-audiobook-library']), \
+                 patch.object(deploy_ci, 'verify_private_origin', return_value=['nixolas1/kvekk-audiobook-library-releases']), \
                  patch.object(deploy_ci, 'fetch_public_manifest', return_value=manifest), \
                  patch.object(deploy_ci, 'run', side_effect=fake_site_run), \
                  patch.dict(os.environ, {'GITHUB_OUTPUT': str(gh_out)}, clear=False):
@@ -230,7 +230,7 @@ class DeployCiPrepareTest(unittest.TestCase):
                 return ''
 
             with patch.object(deploy, 'ROOT', root), \
-                 patch.object(deploy_ci, 'verify_private_origin', return_value=['nixolas1/kvekk-audiobook-library']), \
+                 patch.object(deploy_ci, 'verify_private_origin', return_value=['nixolas1/kvekk-audiobook-library-releases']), \
                  patch.object(deploy_ci, 'fetch_public_manifest', return_value=manifest), \
                  patch.object(deploy, 'plan', return_value={'websiteBuild': {'argv': [['bun', 'run', 'build']]}}), \
                  patch.object(deploy_ci, 'run', side_effect=fake_site_run):
@@ -428,7 +428,7 @@ class DeployCiPublishTest(unittest.TestCase):
             ))
 
             with patch.object(deploy, 'ROOT', root), \
-                 patch.object(deploy_ci, 'verify_private_origin', return_value=['nixolas1/kvekk-audiobook-library']):
+                 patch.object(deploy_ci, 'verify_private_origin', return_value=['nixolas1/kvekk-audiobook-library-releases']):
                 deploy_ci.cmd_tag(output, self.cfg)
                 # Idempotent when tag already points to the exact same commit.
                 deploy_ci.cmd_tag(output, self.cfg)
@@ -449,7 +449,7 @@ class DeployCiPublishTest(unittest.TestCase):
                 base=source, source=other_head,
             ))
             with patch.object(deploy, 'ROOT', root), \
-                 patch.object(deploy_ci, 'verify_private_origin', return_value=['nixolas1/kvekk-audiobook-library']):
+                 patch.object(deploy_ci, 'verify_private_origin', return_value=['nixolas1/kvekk-audiobook-library-releases']):
                 with self.assertRaisesRegex(ValueError, 'Conflicting local release tag'):
                     deploy_ci.cmd_tag(output, self.cfg)
 
@@ -481,14 +481,14 @@ class DeployCiGitPushAndEvidenceTest(unittest.TestCase):
             subprocess.run(['git', 'push', 'origin', 'main'], cwd=other, check=True, capture_output=True)
 
             with patch.object(deploy, 'ROOT', root), \
-                 patch.object(deploy_ci, 'verify_private_origin', return_value=['nixolas1/kvekk-audiobook-library']):
+                 patch.object(deploy_ci, 'verify_private_origin', return_value=['nixolas1/kvekk-audiobook-library-releases']):
                 with self.assertRaisesRegex(ValueError, 'origin/main advanced'):
                     deploy_ci.cmd_push_release(output, self.cfg)
 
             # Reset remote main back to base and verify fast-forward push succeeds.
             subprocess.run(['git', '--git-dir', str(remote), 'update-ref', 'refs/heads/main', base], check=True)
             with patch.object(deploy, 'ROOT', root), \
-                 patch.object(deploy_ci, 'verify_private_origin', return_value=['nixolas1/kvekk-audiobook-library']):
+                 patch.object(deploy_ci, 'verify_private_origin', return_value=['nixolas1/kvekk-audiobook-library-releases']):
                 deploy_ci.cmd_push_release(output, self.cfg)
             remote_head = subprocess.check_output(['git', '--git-dir', str(remote), 'rev-parse', 'refs/heads/main'], text=True).strip()
             self.assertEqual(remote_head, source)
@@ -502,18 +502,18 @@ class DeployCiGitPushAndEvidenceTest(unittest.TestCase):
 
             env = {
                 'GITHUB_SERVER_URL': 'https://github.com',
-                'GITHUB_REPOSITORY': 'nixolas1/kvekk-audiobook-library',
+                'GITHUB_REPOSITORY': 'nixolas1/kvekk-audiobook-library-releases',
                 'GITHUB_RUN_ID': '987654321',
             }
             with patch.object(deploy, 'ROOT', root), \
-                 patch.object(deploy_ci, 'verify_private_origin', return_value=['nixolas1/kvekk-audiobook-library']), \
+                 patch.object(deploy_ci, 'verify_private_origin', return_value=['nixolas1/kvekk-audiobook-library-releases']), \
                  patch.dict(os.environ, env, clear=False):
                 path = deploy_ci.cmd_record_evidence(output, self.cfg)
 
             self.assertEqual(path.name, 'verification-2026-12-02-2-public-release.md')
             text = path.read_text()
             self.assertIn(source, text)
-            self.assertIn('https://github.com/nixolas1/kvekk-audiobook-library/actions/runs/987654321', text)
+            self.assertIn('https://github.com/nixolas1/kvekk-audiobook-library-releases/actions/runs/987654321', text)
             self.assertIn(f'https://github.com/{deploy.PUBLIC}/releases/tag/v2026.12.02.2', text)
             self.assertIn('https://kvekk.no', text)
             self.assertEqual(git('log', '-1', '--pretty=%s'), 'Record Kvekk 2026.12.02.2 deployment evidence')

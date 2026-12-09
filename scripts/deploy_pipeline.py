@@ -83,7 +83,7 @@ class Pipeline:
         self.intent(name); action(); self.complete(name)
 
     def source_origin(self):
-        allowed = {'nixolas1/myaudiobooks', 'nixolas1/kvekk-audiobook-library', 'nixolas1/kvekk-audiobook-library-releases', 'nixolas1/kvekk-audiobook-library-app'}
+        allowed = {'nixolas1/kvekk-audiobook-library-releases', 'nixolas1/kvekk-audiobook-library-app'}
         urls = d.git('remote', 'get-url', '--all', '--push', 'origin').splitlines() + d.git('remote', 'get-url', '--all', 'origin').splitlines()
         repository = None
         for url in urls:

@@ -84,12 +84,13 @@ class PipelineTest(unittest.TestCase):
             pipeline = self.fixture(folder)
             with patch.object(deploy, 'git', return_value='https://github.com/nixolas1/kvekk-audiobook-library-releases.git'), patch.object(deploy, 'api', return_value={'private':False,'full_name':'nixolas1/kvekk-audiobook-library-releases'}):
                 pipeline.source_origin()
-            with patch.object(deploy, 'git', return_value='https://github.com/nixolas1/myaudiobooks.git'), patch.object(deploy, 'api', return_value={'private':True,'full_name':'nixolas1/myaudiobooks'}):
-                pipeline.source_origin()
+            with patch.object(deploy, 'git', return_value='https://github.com/nixolas1/kvekk-audiobook-library.git'), patch.object(deploy, 'api') as api:
+                with self.assertRaisesRegex(ValueError, 'Origin'): pipeline.source_origin()
+                api.assert_not_called()
             with patch.object(deploy, 'git', return_value='https://github.com/nixolas1/some-other-repo.git'), patch.object(deploy, 'api') as api:
                 with self.assertRaisesRegex(ValueError, 'Origin'): pipeline.source_origin()
                 api.assert_not_called()
-            with patch.object(deploy, 'git', return_value='https://github.com/nixolas1/myaudiobooks.git'), patch.object(deploy, 'api', return_value={'private':False,'full_name':'nixolas1/renamed-away'}):
+            with patch.object(deploy, 'git', return_value='https://github.com/nixolas1/kvekk-audiobook-library-releases.git'), patch.object(deploy, 'api', return_value={'private':False,'full_name':'nixolas1/renamed-away'}):
                 with self.assertRaisesRegex(ValueError, 'resolve'): pipeline.source_origin()
 
     def test_partial_owned_upload_reconciles_and_never_clobbers(self):
