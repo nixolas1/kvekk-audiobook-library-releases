@@ -56,6 +56,13 @@ class LibbyBrowserActivity : ComponentActivity() {
     private var transferRequest: LibbyBrowserTransfer.Request? = null
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (app.mybooks.DistributionChannel.isPlayDistribution) {
+            intent.getStringExtra("url")?.takeIf(::isOfficialLibbyDestination)?.let { url ->
+                runCatching { openLibbyApp(url, ::startActivity) { } }
+            }
+            finish()
+            return
+        }
         if (savedInstanceState?.getBoolean("libby-browser-approval-used") == true) recoveryNavigation.restoreApprovalUsed()
         val url = intent.getStringExtra("url")
         if (url == null || !allowedLibbyPage(url)) { finish(); return }
@@ -303,12 +310,16 @@ class LibbyBrowserActivity : ComponentActivity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onSaveInstanceState(outState: Bundle) { outState.putBoolean("libby-browser-approval-used", recoveryNavigation.approvalUsed); if (transferRequest == null) web?.saveState(outState); super.onSaveInstanceState(outState) }
-    override fun onDestroy() { recoveryJob?.cancel(); if (!isChangingConfigurations) intent.getStringExtra("libby-transfer")?.let(LibbyBrowserTransfer::close); embeddedReader?.cancel(); committedPage.invalidate(); currentPage = null; web?.destroy(); web = null; super.onDestroy() }
+    override fun onDestroy() { recoveryJob?.cancel(); if (!app.mybooks.DistributionChannel.isPlayDistribution && !isChangingConfigurations) intent.getStringExtra("libby-transfer")?.let(LibbyBrowserTransfer::close); embeddedReader?.cancel(); committedPage.invalidate(); currentPage = null; web?.destroy(); web = null; super.onDestroy() }
 
     companion object {
         fun openForLoan(context: Context, loan: LibbyLoan, jobId: String) {
             val url = libbyDownloadRecoveryUrl(LibbyReference.encode(loan.cardId, loan.id), emptyList(), loan.libraryKey)
                 ?: error("This loan has no verified library page. Refresh your Libby loans first.")
+            if (app.mybooks.DistributionChannel.isPlayDistribution) {
+                openLibbyApp(url, context::startActivity) { }
+                return
+            }
             val id = LibbyBrowserTransfer.begin(loan, jobId)
             context.startActivity(Intent(context, LibbyBrowserActivity::class.java).putExtra("url", url).putExtra("libby-transfer", id))
         }

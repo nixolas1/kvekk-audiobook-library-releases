@@ -680,6 +680,11 @@ internal fun libbyFilterLoans(
 
 @Composable private fun LibbyOfflineAction(loan: LibbyLoan, enabled: Boolean,
     acquisition: LibbyLoanAcquisition, onDownload: (LibbyLoan) -> Unit, onPlay: (Book) -> Unit, onDownloads: () -> Unit) {
+    if (app.mybooks.DistributionChannel.isPlayDistribution) {
+        Button(enabled = enabled, onClick = { onDownload(loan) }, modifier = Modifier.fillMaxWidth()) { Text("Open title in Libby") }
+        Text("Open this title in Libby to choose your loan and listen. Libby manages returns and expiry.", style = MaterialTheme.typography.bodySmall)
+        return
+    }
     val local = acquisition.book?.takeIf { it.hasAudio }
     when {
         local != null -> Button(onClick = { onPlay(local) }, modifier = Modifier.fillMaxWidth()) { Text("Play") }
@@ -690,6 +695,7 @@ internal fun libbyFilterLoans(
 
 /** Official loan controls stay scoped to the verified library and title, including duplicate cards. */
 @Composable private fun LibbyOfficialLoanAction(loan: LibbyLoan, books: List<Book>) {
+    if (app.mybooks.DistributionChannel.isPlayDistribution) return
     val context = LocalContext.current
     val url = libbyDownloadRecoveryUrl(app.mybooks.downloads.LibbyReference.encode(loan.cardId, loan.id), books, loan.libraryKey) ?: return
     var failed by remember(url) { mutableStateOf(false) }

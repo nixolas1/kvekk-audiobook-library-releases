@@ -6,8 +6,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** Distribution policy applies to durable jobs as well as newly resolved source references. */
 object TransferAvailability {
-    private val excludedKinds = setOf(TransferKind.TORRENT, TransferKind.TORBOX, TransferKind.SOULSEEK)
-    private val excludedSources = setOf("soulseek", "torbox", "audiobookbay")
+    private val excludedKinds = setOf(TransferKind.TORRENT, TransferKind.TORBOX, TransferKind.SOULSEEK, TransferKind.LIBBY)
+    private val excludedSources = setOf("soulseek", "torbox", "audiobookbay", "libby", "no.deichman.libby")
 
     fun allows(kind: TransferKind, source: String = "", originSourceId: String? = null): Boolean =
         problem(source, kind, originSourceId) == null

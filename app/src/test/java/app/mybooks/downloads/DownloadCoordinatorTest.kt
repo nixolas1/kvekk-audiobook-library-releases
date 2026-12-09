@@ -92,6 +92,36 @@ class DownloadCoordinatorTest {
         throw AssertionError("job $id never reached $state; is ${jobs.value.firstOrNull { it.id == id }}")
     }
 
+    @Test fun playRejectsNewAndRestoredLibbyJobsBeforeAnyPreparationOrPublishing() {
+        val reference = LibbyReference.encode("private-card", "42")
+        val id = "00000000-0000-0000-0000-000000000042"
+        val record = JobRecord(id, "Loan", reference, TransferKind.LIBBY, 1L).apply {
+            state = TransferStates.WAITING_LIBBY
+            originSourceId = "no.deichman.libby"
+        }
+        val libraryPhase = JobRecord("00000000-0000-0000-0000-000000000043", "Older loan", reference, TransferKind.LIBBY, 2L).apply {
+            state = TransferStates.PAUSED
+            phase = JobRecord.PHASE_LIBRARY
+        }
+        JobStore(File(root, "jobs-v${JobStore.SCHEMA}.json")).save(listOf(record, libraryPhase))
+        val play = DownloadCoordinator(isPlayDistribution = true,
+            destination = { dest }, root = root, publisher = publisher,
+            onComplete = { _, _ -> throw AssertionError("Play must not publish loan audio") },
+            startService = { serviceStarts.incrementAndGet() },
+            libbyFactory = { throw AssertionError("Play must not initialize loan extraction") },
+        ).also { made += it }
+        assertEquals(TransferStates.FAILED, play.jobs.value.single { it.id == id }.state)
+        assertFalse(play.resumePreparedLibby(id))
+        assertEquals(TransferStates.FAILED, play.jobs.value.single { it.id == libraryPhase.id }.state)
+        play.resume(libraryPhase.id)
+        assertEquals(TransferStates.FAILED, play.jobs.value.single { it.id == libraryPhase.id }.state)
+        play.resume(id)
+        assertEquals(TransferStates.FAILED, play.jobs.value.single { it.id == id }.state)
+        assertThrows(TransferFailure::class.java) { play.enqueue("Loan", reference, TransferKind.LIBBY) }
+        assertEquals(0, serviceStarts.get())
+        assertTrue(out.listFiles().orEmpty().isEmpty())
+    }
+
     @Test fun libbyDownloadWaitsWithoutWorkerAndDeduplicatesResume() {
         val c = coordinator(libby = { throw AssertionError("Waiting job must not initialize native transport") })
         val reference = LibbyReference.encode("card", "42")

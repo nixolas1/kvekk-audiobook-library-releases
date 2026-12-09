@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.stateIn
 /** A completed or removed last listen must not resurrect an older book. */
 internal fun lastListenToRestore(books: List<Book>): Book? = books.filter { it.lastPlayedAt > 0 }
     .maxWithOrNull(compareBy<Book> { it.lastPlayedAt }.thenBy { it.id })
-    ?.takeIf { !it.finished && it.hasAudio }
+    ?.takeIf { !it.finished && it.hasAudio && !blocksManagedLibbyPlayback(it) }
 
 class PlaybackConnection(context: Context, private val chapterRepository: ChapterRepository = ChapterRepository.get(context), initialUiActive: Boolean = true) {
     private val appContext = context.applicationContext
@@ -358,6 +358,18 @@ class PlaybackConnection(context: Context, private val chapterRepository: Chapte
         if (p.playWhenReady && (outputPending || outputHandoff)) queryAudioOutput()
     }
     fun play(book: Book) {
+        if (blocksManagedLibbyPlayback(book)) {
+            mutable.value = mutable.value.copy(error = "Open this title in Libby to choose your loan and listen.")
+            val reference = book.acquisitionUri
+            val url = reference?.let { app.mybooks.ui.libbyDownloadRecoveryUrl(it, listOf(book)) }
+                ?: book.sourceBookId?.split(':')?.takeIf { it.size == 2 && it[1].matches(Regex("[0-9]+")) }
+                    ?.let { "https://libbyapp.com/library/${it[0]}/everything/page-1/${it[1]}" }
+                    ?.takeIf { app.mybooks.ui.isOfficialLibbyDestination(it) }
+            if (url != null) runCatching {
+                app.mybooks.ui.openLibbyApp(url, { intent -> appContext.startActivity(intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }) { }
+            }
+            return
+        }
         if (connectionUnavailable || !book.hasAudio) return
         if (book.tracks.any { !canCastAudioUri(it.uri) } &&
             ((appContext as? AudiobookApp)?.cast?.state?.value?.connectedTo != null || controller?.deviceInfo?.playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE)) {
@@ -377,6 +389,7 @@ class PlaybackConnection(context: Context, private val chapterRepository: Chapte
         if (controller == null) pendingBook = book else startPlayback(book)
     }
     private fun startPlayback(book: Book) {
+        if (blocksManagedLibbyPlayback(book)) return
         val c = controller ?: return
         scope.launch {
             try {

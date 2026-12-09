@@ -6,4 +6,9 @@
     <string name="about_privacy_network_github">The series picks catalog is fetched from GitHub when you load series picks.</string>
     <string name="about_limit_unofficial">Some connected providers are reached through unofficial interfaces that can change without notice. Store and library previews are not full audiobooks.</string>
     <string name="profile_downloads_detail">Network preferences</string>
+    <string name="about_help_body">For help, questions or bug reports, use the contact details on the Kvekk privacy and support page.</string>
+    <string name="about_link_failed">No app could open this link. Support page: %1$s</string>
+    <string name="downpour_source_description">Listen to eligible audiobooks from your Downpour library.</string>
+    <string name="downpour_source_help">Open your signed-in Downpour library to check an owned edition. Download appears only when this edition has a verified full-audio Download control.</string>
+    <string name="downpour_purchase_security">Your Downpour account and library remain on Downpour’s official website.</string>
 </resources>

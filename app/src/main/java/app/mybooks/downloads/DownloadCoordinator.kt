@@ -163,7 +163,7 @@ class DownloadCoordinator internal constructor(
                 if (r.kind == TransferKind.LIBBY && r.phase == JobRecord.PHASE_DOWNLOAD && r.state != TransferStates.READY && r.state != TransferStates.CANCELLED) {
                     waitForLibby(r)
                 }
-                if (r.state != TransferStates.READY && r.state != TransferStates.CANCELLED && r.phase != JobRecord.PHASE_LIBRARY) {
+                if (r.state != TransferStates.READY && r.state != TransferStates.CANCELLED && (r.kind == TransferKind.LIBBY || r.phase != JobRecord.PHASE_LIBRARY)) {
                     transferProblem(r.source, r.kind, r.originSourceId)?.let { problem ->
                         r.state = TransferStates.FAILED
                         r.error = problem
@@ -237,7 +237,9 @@ class DownloadCoordinator internal constructor(
         synchronized(lock) {
             val r = records[id] ?: return
             if (r.state !in RESUMABLE && r.state != TransferStates.WAITING_LIBBY) return
-            if (r.kind == TransferKind.LIBBY && r.phase == JobRecord.PHASE_DOWNLOAD) waitForLibby(r)
+            val problem = if (r.kind == TransferKind.LIBBY || r.phase != JobRecord.PHASE_LIBRARY) transferProblem(r.source, r.kind, r.originSourceId) else null
+            if (problem != null) { r.state = TransferStates.FAILED; r.error = problem; r.detail = null }
+            else if (r.kind == TransferKind.LIBBY && r.phase == JobRecord.PHASE_DOWNLOAD) waitForLibby(r)
             else { markQueued(r); start = true }
         }
         afterUserChange(start)
@@ -245,6 +247,7 @@ class DownloadCoordinator internal constructor(
 
     /** The visible official browser has staged a one-shot, exact-job preparation. */
     fun resumePreparedLibby(id: String): Boolean {
+        if (isPlayDistribution) return false
         synchronized(lock) {
             val r = records[id] ?: return false
             if (r.kind != TransferKind.LIBBY || r.phase != JobRecord.PHASE_DOWNLOAD ||
@@ -422,7 +425,7 @@ class DownloadCoordinator internal constructor(
     }
 
     private fun markQueued(r: JobRecord) {
-        if (r.phase != JobRecord.PHASE_LIBRARY) {
+        if (r.kind == TransferKind.LIBBY || r.phase != JobRecord.PHASE_LIBRARY) {
             transferProblem(r.source, r.kind, r.originSourceId)?.let { problem ->
                 r.state = TransferStates.FAILED
                 r.error = problem
@@ -481,7 +484,7 @@ class DownloadCoordinator internal constructor(
 
     private suspend fun supervise(r: JobRecord) {
         try {
-            if (r.phase != JobRecord.PHASE_LIBRARY) {
+            if (r.kind == TransferKind.LIBBY || r.phase != JobRecord.PHASE_LIBRARY) {
                 transferProblem(r.source, r.kind, r.originSourceId)?.let { throw TransferFailure(it) }
             }
             when {
@@ -600,6 +603,7 @@ class DownloadCoordinator internal constructor(
     }
 
     private suspend fun runLibby(r: JobRecord) {
+        if (isPlayDistribution) throw TransferFailure("Listen to this loan in Libby.")
         val client = libbyFactory?.invoke() ?: throw TransferFailure("Libby downloads are unavailable.")
         val reference = LibbyReference.decode(r.source) ?: throw TransferFailure("Invalid Libby loan reference.")
         setState(r, TransferStates.RESOLVING, "Refreshing the Libby loan")

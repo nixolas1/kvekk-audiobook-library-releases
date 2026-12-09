@@ -1,5 +1,6 @@
 package app.mybooks.sources.downpour
 
+import app.mybooks.sources.purchase.CommercePolicy
 import android.graphics.Bitmap
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -58,7 +59,7 @@ internal class DownpourNativeUi(private val app: AudiobookApp, private val repos
                 SourceLogo(sourceId, Modifier.size(32.dp))
                 Text("Downpour", style = MaterialTheme.typography.headlineSmall)
             }
-            Text("Open your Downpour library to manage purchases. Find new audiobooks in Explore.", style = MaterialTheme.typography.bodyMedium)
+            Text(if (CommercePolicy.allowsPurchases) "Open your Downpour library to manage purchases. Find new audiobooks in Explore." else "Open your Downpour library to access audiobooks you already own.", style = MaterialTheme.typography.bodyMedium)
             Button(onClick = {
                 runCatching { uri.openUri(DownpourAccessStore.LIBRARY_URL) }.onFailure { message = "No browser could open your library." }
             }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.downpour_open_library)) }
@@ -82,7 +83,7 @@ internal class DownpourNativeUi(private val app: AudiobookApp, private val repos
         fun open(url: String) { onDismiss(); runCatching { uri.openUri(url) }.onFailure {
             android.widget.Toast.makeText(app, "No browser could open Downpour.", android.widget.Toast.LENGTH_SHORT).show()
         } }
-        DropdownMenuItem(text = { Text("Open edition on Downpour") }, onClick = { open(productUrl) })
+        if (CommercePolicy.allowsPurchases) DropdownMenuItem(text = { Text("Open edition on Downpour") }, onClick = { open(productUrl) })
         DropdownMenuItem(text = { Text("Open my Downpour library") }, onClick = { open(DownpourAccessStore.LIBRARY_URL) })
     }
 
@@ -136,7 +137,7 @@ internal class DownpourNativeUi(private val app: AudiobookApp, private val repos
                 }
                 if (access.status == DownpourAccessStatus.DOWNLOADABLE && access.providerEntryUrl != null) {
                     FilledTonalButton(onClick = { browserEntry = access.providerEntryUrl }) { Text("Download") }
-                } else if (access.status !in setOf(DownpourAccessStatus.OWNED, DownpourAccessStatus.APP_ONLY)) {
+                } else if (CommercePolicy.allowsPurchases && access.status !in setOf(DownpourAccessStatus.OWNED, DownpourAccessStatus.APP_ONLY)) {
                     FilledTonalButton(onClick = {
                         runCatching { uri.openUri(productUrl) }.onFailure { error = app.getString(R.string.book_support_browser_error) }
                     }) { Text("Buy") }
@@ -144,7 +145,7 @@ internal class DownpourNativeUi(private val app: AudiobookApp, private val repos
             }
             if (access.status == DownpourAccessStatus.DOWNLOADABLE) Text(stringResource(R.string.downpour_provider_download), style = MaterialTheme.typography.bodySmall)
         } else {
-        OutlinedButton(onClick = {
+        if (CommercePolicy.allowsPurchases) OutlinedButton(onClick = {
             runCatching { uri.openUri(productUrl) }.onFailure { error = app.getString(R.string.book_support_browser_error) }
         }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.downpour_open_edition)) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -240,7 +241,7 @@ internal class DownpourNativeUi(private val app: AudiobookApp, private val repos
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { webView?.loadUrl(DownpourAccessStore.LIBRARY_URL) }) { Text(stringResource(R.string.downpour_open_library)) }
-                    TextButton(onClick = { webView?.loadUrl(productUrl) }) { Text(stringResource(R.string.downpour_check_edition)) }
+                    if (CommercePolicy.allowsPurchases) TextButton(onClick = { webView?.loadUrl(productUrl) }) { Text(stringResource(R.string.downpour_check_edition)) }
                 }
                 note?.let { Text(it, Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall) }
                 AndroidView(modifier = Modifier.weight(1f).fillMaxWidth(), factory = { context -> WebView(context).apply {
@@ -255,9 +256,9 @@ internal class DownpourNativeUi(private val app: AudiobookApp, private val repos
                             val target = request.url.toString().toHttpUrlOrNull()
                             val official = target?.isHttps == true && target.host in setOf("downpour.com", "www.downpour.com", "account.downpour.com") && target.username.isEmpty() && target.password.isEmpty() && target.port == 443
                             val checkout = target?.pathSegments?.any { it in setOf("cart", "checkout", "checkouts") } == true
-                            if (!official || checkout) {
+                            if (!official || checkout || !CommercePolicy.allowsNavigation(request.url.toString())) {
                                 store.invalidate(session)
-                                if (target?.isHttps == true) runCatching { uri.openUri(target.toString()) }
+                                if (target?.isHttps == true && CommercePolicy.allowsNavigation(target.toString())) runCatching { uri.openUri(target.toString()) }
                                 return true
                             }
                             return false
@@ -273,6 +274,7 @@ internal class DownpourNativeUi(private val app: AudiobookApp, private val repos
 
 /** A bounded, noninteractive official-page check reuses only WebView's own session. It never signs in or checks out. */
 @Composable private fun DownpourAutomaticCheck(store: DownpourAccessStore, book: CatalogBook) {
+    if (!CommercePolicy.allowsPurchases) return
     val productUrl = DownpourSource.productUrlOrNull(book.id) ?: return
     val session = remember(book.id, book.isbn) { store.beginAutomaticCheck(book) } ?: return
     var view by remember { mutableStateOf<WebView?>(null) }
