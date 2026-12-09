@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="about_privacy_stored">Your library, listening positions and settings stay on this phone. Credentials Kvekk stores for connections, such as access tokens and API keys, are encrypted using Android Keystore. Provider sign-in cookies are managed separately by the browser or Android WebView. Disconnect services in Sources. Uninstalling removes app-private data; keep backups and audio separately before changing phones. Delete exported backups using your file manager.</string>
+    <string name="about_privacy_third_parties">The bundled sources you enable contact their providers. Each provider has its own terms and data practices, including how it handles searches, accounts and downloads.</string>
     <string name="about_privacy_network_search">Searching and browsing sends your search words to the bundled catalog sources you enable, such as Open Library, LibriVox and Internet Archive. Cover images load from those providers too.</string>
     <string name="about_privacy_network_accounts">Public catalog browsing can contact enabled audiobook catalogs without signing in. Connecting a service also sends authentication and library requests to that service. Audible sign-in uses Amazon’s official sign-in page; the app stores session credentials, not your Amazon password.</string>
     <string name="about_privacy_network_downloads">Downloads contact the file host, which receives your network address and applies its own privacy practices.</string>
