@@ -45,5 +45,7 @@ Kvekk DownloadCoordinator → User's SAF Folder → Media3 Player (progress stay
 
 A future direct-APK protocol could let addon authors host `/manifest.json`, `/search`, `/book/{id}` and `/resolve/{id}` endpoints that return Kvekk JSON metadata and audio links. Authors or service operators would cover hosting costs, and listeners would not need to run a server.
 Play could consider a fixed, audited catalog results service using only pre-reviewed provider endpoints. Provider adapters would run on the server, while Kvekk would consume validated JSON results without downloading executable plugin code.
+A separate direct-APK option is opt-in GitHub repository discovery by topic. Authors could publish source JSON and an existing `marketplace.json` manifest with checksums, consumed by Kvekk's declarative client. This would require no listener-run or operator-run server. Play could retain reviewed or bundled sources. Arbitrary GitHub search would neither restore torrent functionality nor resolve content rights. This discovery proposal is not implemented.
+
 No such service is implemented. Play currently uses bundled source definitions and connects directly to providers, while the direct APK also supports installed source plugins.
 Moving adapters to a server does not establish Google Play or iOS compliance. Catalog rights, acquisition behavior and presentation still matter under [Google Play's intellectual property policy](https://support.google.com/googleplay/android-developer/answer/9888072?hl=en), which prohibits infringement and apps that encourage it.
