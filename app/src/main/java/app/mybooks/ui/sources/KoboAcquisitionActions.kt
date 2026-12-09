@@ -1,5 +1,6 @@
 package app.mybooks.ui.sources
 
+import app.mybooks.sources.purchase.CommercePolicy
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -55,7 +56,7 @@ internal fun KoboAcquisitionActions(repository: KoboLibraryRepository, offer: Ca
                     TextButton(onClick = { runCatching { uri.openUri(KoboSource.LIBRARY_URL) }.onFailure { notice = "No browser could open your Kobo library." } }) {
                         Text("Check library", style = MaterialTheme.typography.labelMedium)
                     }
-                    if (!checking && !libraryUnavailable && exactOwned == null && targetBook?.hasAudio != true) KoboSource.productUrl(offer.sourceUrl.orEmpty())?.let { url ->
+                    if (CommercePolicy.allowsPurchases && !checking && !libraryUnavailable && exactOwned == null && targetBook?.hasAudio != true) KoboSource.productUrl(offer.sourceUrl.orEmpty())?.let { url ->
                         FilledTonalButton(onClick = { runCatching { uri.openUri(url) }.onFailure { notice = "No browser could open this edition." } }) { Text("Buy") }
                     }
                 }

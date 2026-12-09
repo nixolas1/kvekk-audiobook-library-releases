@@ -97,7 +97,7 @@ internal class DrivingCatalog(
 }
 
 /** Every chapter must work locally; a partly downloaded book is not an offline book. */
-internal fun drivingBookEligible(book: Book): Boolean = book.tracks.isNotEmpty() && book.tracks.all { track ->
+internal fun drivingBookEligible(book: Book): Boolean = !blocksManagedLibbyPlayback(book) && book.tracks.isNotEmpty() && book.tracks.all { track ->
     !track.offlinePackage && (track.uri.startsWith('/') || runCatching {
         val uri = URI(track.uri)
         when (uri.scheme?.lowercase(Locale.ROOT)) {

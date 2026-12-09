@@ -17,7 +17,7 @@ const config = {
   routes: [
     {src:'/backend(?:/.*)?',status:404},
     {src:'/package[.]json',status:404},
-    {src:'/(?:index|about|privacy|features|faq)[.]md',headers:{'Content-Type':'text/markdown; charset=utf-8','X-Robots-Tag':'noindex, follow'},continue:true},
+    {src:'/(?:index|about|privacy|play-privacy|features|faq)[.]md',headers:{'Content-Type':'text/markdown; charset=utf-8','X-Robots-Tag':'noindex, follow'},continue:true},
     {src:'/llms(?:-full)?[.]txt',headers:{'Content-Type':'text/plain; charset=utf-8'},continue:true},
     {handle:'filesystem'},
   ],

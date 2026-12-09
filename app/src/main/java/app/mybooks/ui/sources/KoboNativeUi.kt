@@ -1,5 +1,6 @@
 package app.mybooks.ui.sources
 
+import app.mybooks.sources.purchase.CommercePolicy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -57,7 +58,7 @@ internal class KoboNativeUi(
             android.widget.Toast.makeText(context, "No browser could open this link.", android.widget.Toast.LENGTH_SHORT).show()
         } }
         val product = book.sourceBookId?.takeUnless { runCatching { java.util.UUID.fromString(it) }.isSuccess }?.let { "https://www.kobo.com/audiobook/$it" }
-        KoboSource.productUrl(product.orEmpty())?.let { url ->
+        if (CommercePolicy.allowsPurchases) KoboSource.productUrl(product.orEmpty())?.let { url ->
             DropdownMenuItem(text = { Text("Open edition on Kobo") }, onClick = { open(url) })
         }
         DropdownMenuItem(text = { Text("Open my Kobo library") }, onClick = { open(KoboSource.LIBRARY_URL) })
@@ -68,7 +69,7 @@ internal class KoboNativeUi(
         var error by remember { mutableStateOf<String?>(null) }
         fun open(url: String) { runCatching { uri.openUri(url) }.onFailure { error = "No browser could open this link." } }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            KoboSource.productUrl(product.orEmpty())?.let { url ->
+            if (CommercePolicy.allowsPurchases) KoboSource.productUrl(product.orEmpty())?.let { url ->
                 OutlinedButton(onClick = { open(url) }) { Text("Open edition on Kobo") }
             }
             TextButton(onClick = { open(KoboSource.LIBRARY_URL) }) { Text("Open my Kobo library") }
@@ -87,6 +88,7 @@ internal class KoboNativeUi(
     }
 
     @Composable private fun BrowserSearch(query: String) {
+        if (!CommercePolicy.allowsPurchases) return
         val uri = LocalUriHandler.current
         var message by remember { mutableStateOf<String?>(null) }
         OutlinedButton(enabled = query.isNotBlank(), onClick = {
@@ -113,7 +115,7 @@ internal class KoboNativeUi(
                     finally { busy = false }
                 }
             }) { Text(if (busy) "Loading…" else "Look up edition") }
-            KoboSource.productUrl(link)?.let { productUrl ->
+            if (CommercePolicy.allowsPurchases) KoboSource.productUrl(link)?.let { productUrl ->
                 TextButton(onClick = {
                     runCatching { uri.openUri(productUrl) }.onFailure { message = "No browser could open this edition." }
                 }) { Text("Open edition in browser") }

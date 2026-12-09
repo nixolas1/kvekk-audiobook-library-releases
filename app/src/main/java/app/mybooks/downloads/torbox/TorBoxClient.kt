@@ -266,9 +266,6 @@ class TorBoxClient(
         return url.fragment == null && url.username.isEmpty() && url.password.isEmpty()
     }
 
-    private fun isTorBoxDownloadHost(host: String): Boolean =
-        DOWNLOAD_DOMAINS.any { host == it || host.endsWith(".$it") }
-
     private fun clean(s: String?, max: Int): String? =
         s?.filterNot { it.isISOControl() }?.trim()?.take(max)?.takeIf { it.isNotEmpty() }
 
@@ -287,6 +284,11 @@ class TorBoxClient(
             "torbox.app", "tb-cdn.cx", "tb-cdn.io", "tb-cdn.pw", "tb-cdn.sh",
             "tb-cdn.st", "tb-cdn.to", "tb-cdn.earth",
         )
+        internal fun isTorBoxDownloadHost(host: String): Boolean {
+            val normalized = host.removeSuffix(".").lowercase()
+            return DOWNLOAD_DOMAINS.any { normalized == it || normalized.endsWith(".$it") }
+        }
+
         const val KEY_NAME = "torbox.api.v1"
         const val DEFAULT_BASE_URL = "https://api.torbox.app/"
         /** Documented `seed` value: 1 auto, 2 seed, 3 don't seed. */

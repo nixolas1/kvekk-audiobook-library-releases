@@ -240,6 +240,7 @@ internal class HttpDownloader(
             if (!allowCleartext && UrlRules.httpsUrl(current.toString()) == null) {
                 throw TransferFailure("The server returned an insecure or invalid download address.")
             }
+            TransferAvailability.problem(current.toString(), TransferKind.HTTP)?.let { throw TransferFailure(it) }
             val call = client.newCall(Request.Builder().url(current).headers(headers).build())
             val resp = call.await()
             if (!resp.isRedirect) return resp to call

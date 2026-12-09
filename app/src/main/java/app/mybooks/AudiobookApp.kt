@@ -79,8 +79,9 @@ class AudiobookApp : CompanionApplication(), coil.ImageLoaderFactory {
             library.add(app.mybooks.data.Book(title = book.title, author = book.author, description = book.description, coverUrl = book.coverUrl,
                 sourceId = book.sourceId, sourceBookId = book.id, narrator = book.narrator, durationMs = book.durationMs, releaseDate = book.releaseDate))
         }),
-        NativeBinding(hoopla.integration, app.mybooks.sources.hoopla.HooplaNativeUi(this, hoopla.repository, hoopla.account)),
-        NativeBinding(soulseek.integration, app.mybooks.sources.soulseek.SoulseekNativeUi(this, soulseek.repository, soulseek.account))) }
+        NativeBinding(hoopla.integration, app.mybooks.sources.hoopla.HooplaNativeUi(this, hoopla.repository, hoopla.account))) +
+        if (DistributionChannel.isPlayDistribution) emptyList() else listOf(
+            NativeBinding(soulseek.integration, app.mybooks.sources.soulseek.SoulseekNativeUi(this, soulseek.repository, soulseek.account))) }
     val nativeSources by lazy { app.mybooks.sources.NativeSourceRegistry(nativeBindings.map { it.integration }) }
     internal val nativeSourceUi by lazy { nativeBindings.mapNotNull { binding -> binding.ui?.let { binding.integration.sourceId to it } }.toMap() }
     val libby by lazy { app.mybooks.sources.libby.LibbyClient(this) }
@@ -128,7 +129,8 @@ class AudiobookApp : CompanionApplication(), coil.ImageLoaderFactory {
                     HttpFileInput(file.url, file.displayName.orEmpty(), file.expectedBytes, file.sha256, sequence = index)
                 }
             }
-        }, nativeOfflineDownload = nativeSources::downloadOffline, nativeOfflineRemove = nativeSources::removeOffline, soulseekEngine = soulseek.downloadEngine) { job, assets ->
+        }, nativeOfflineDownload = nativeSources::downloadOffline, nativeOfflineRemove = nativeSources::removeOffline, soulseekEngine = if (DistributionChannel.isPlayDistribution) null else soulseek.downloadEngine,
+            isSourceAvailable = sources::isSourceAvailable) { job, assets ->
             val asset = assets.singleOrNull()
             if (asset?.offlinePackage == true && nativeSources.attachOffline(job.source, asset, job.id)) return@DownloadCoordinator
             if (!nativeSources.attachDownloaded(job.source, assets, job.id)) library.acceptDownload(job.id, job.title, job.source, job.kind.name,
