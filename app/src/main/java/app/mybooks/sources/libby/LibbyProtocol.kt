@@ -1,6 +1,7 @@
 package app.mybooks.sources.libby
 
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.parser.Parser
@@ -114,6 +115,16 @@ internal object LibbyProtocol {
         book.optJSONObject("nav")?.optJSONArray("toc")?.let { visit(it) }
         return LibbyAudioPlan(parts, chapters.distinctBy { it.title to it.startMs }.sortedBy { it.startMs })
     }
+
+    /** Part sizes from the shell's roster session, keyed by signed media path so each spine part can be checked against it. */
+    fun rosterSizes(roster: JSONArray): Map<String, Long> = (0 until roster.length()).flatMap { index ->
+        val entries = roster.optJSONObject(index)?.optJSONArray("entries") ?: return@flatMap emptyList()
+        (0 until entries.length()).mapNotNull { entryIndex ->
+            val entry = entries.optJSONObject(entryIndex) ?: return@mapNotNull null
+            val path = entry.optString("url").toHttpUrlOrNull()?.takeIf { it.isHttps }?.encodedPath ?: return@mapNotNull null
+            path to entry.optLong("bytes")
+        }
+    }.filter { it.second > 0L }.toMap()
 
     fun decodePlayer(html: String, buid: String): JSONObject {
         // Parse only a JSON string array, never execute fetched JavaScript.

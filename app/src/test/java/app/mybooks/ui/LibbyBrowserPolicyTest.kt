@@ -30,7 +30,13 @@ class LibbyBrowserPolicyTest {
         org.junit.Assert.assertEquals(actual, selectOfficialLibbyReaderFrame(parent, listOf(actual))?.toString())
         org.junit.Assert.assertEquals(bootstrap, selectOfficialLibbyReaderFrame(parent, listOf(bootstrap))?.toString())
         org.junit.Assert.assertEquals(differentSignature, selectOfficialLibbyReaderFrame(parent, listOf(differentSignature))?.toString())
-        org.junit.Assert.assertNull(selectOfficialLibbyReaderFrame(parent, listOf("https://untrusted.example/reader")))
+        val shelf = "https://fixture.listen.libbyshelf.com/player"
+        assertEquals(shelf, selectOfficialLibbyReaderFrame(parent, listOf(shelf))?.toString())
+        listOf("https://untrusted.example/reader", "https://libbyshelf.com.evil.example/",
+            "https://listen.libbyshelf.com.evil.example/", "https://libbyshelf.com/",
+            "http://fixture.listen.libbyshelf.com/").forEach {
+            assertNull(it, selectOfficialLibbyReaderFrame(parent, listOf(it)))
+        }
         org.junit.Assert.assertNull(selectOfficialLibbyReaderFrame("https://identity.example/".toHttpUrl(), listOf(actual)))
         org.junit.Assert.assertNull(selectOfficialLibbyReaderFrame(parent, listOf(actual, "https://other.listen.libbyapp.com/?d=two&p=two")))
     }

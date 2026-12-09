@@ -20,10 +20,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.Cookie
 import okhttp3.CookieJar
-import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -95,11 +95,21 @@ private class NonRetryableAudioFailure(message: String) : IOException(message)
 class LibbyLendingRejection(val action: LibbyLendingAction, val status: Int?, val result: String?, cause: Throwable?) :
     IOException("Libby rejected the ${action.name.lowercase()} request" + (status?.let { " ($it" + (result?.let { r -> " $r" } ?: "") + ")" } ?: "") + ".", cause)
 private data class DownloadedPartResult(val file: File, val bytes: Long, val sha256Hex: String, val part: LibbyPart)
-class LibbyDownloadFailure(val stage: String, cause: Throwable) : IOException("Libby could not complete $stage. Open the loan in Libby, then try again.", cause) {
+class LibbyDownloadFailure(val stage: String, cause: Throwable, val incompletePart: Int? = null, val partCount: Int? = null) : IOException("Libby could not complete $stage. Open the loan in Libby, then try again.", cause) {
     val authorizationDenied: Boolean = stage == "loan authorization" && (cause as? LibbyHttpFailure)?.status in listOf(401, 403)
 }
 
-internal class LibbyPreparationRequired : IOException("Prepare this loan in Libby to continue the download.")
+/** A setup code this device displays; the listener enters it on a device where Libby is already signed in. */
+data class LibbyPairingCode(val code: String, val expiresAtEpochMs: Long)
+
+/**
+ * Two characters the official client derives from its identity and sends as Accept-Language on each /chip request,
+ * the only request that carries them. Without them Libby keeps the chip on probation and refuses to clone onto it.
+ */
+internal fun libbyChipProof(identity: String?, chip: String?): String {
+    val source = identity?.takeIf(String::isNotBlank) ?: chip?.takeIf(String::isNotBlank)?.let { "xxxxxx$it" } ?: "cudlkahllcnsjxhbmddl"
+    return source.filter { it in 'a'..'z' }.reversed().drop("chip".length).take(2)
+}
 
 /** Native, account-scoped Libby transport. Pairing codes are never persisted. */
 class LibbyClient internal constructor(
@@ -111,6 +121,7 @@ class LibbyClient internal constructor(
     private val context: Context? = null,
     private val catalogApi: HttpUrl = "https://thunder.api.overdrive.com/v2/".toHttpUrl(),
     private val probeDurationMs: (suspend (File) -> Long)? = null,
+    private val pairingPollMs: Long = SETUP_CODE_POLL_MS,
 ) {
     constructor(context: Context) : this(AndroidSecretStore(context), transport(),
         "https://sentry.libbyapp.com/".toHttpUrl(),
@@ -235,82 +246,123 @@ class LibbyClient internal constructor(
         if (context != null && app.mybooks.BuildConfig.DEBUG) android.util.Log.d("LibbyPairing", message)
     }
 
-    /** The signed-in Libby device generates the code; Kvekk receives it once, in memory. */
-    suspend fun connectWithCode(rawCode: String) = withContext(Dispatchers.IO) {
-        val code = rawCode.filterNot(Char::isWhitespace)
-        require(code.matches(Regex("[0-9]{8}"))) { "Enter the eight-digit setup code from Libby." }
+    /**
+     * Links the listener's Libby account the way the official shell does: this device displays a setup code, the
+     * listener enters it in Libby's Copy To Another Device screen, and the approving device is then cloned here.
+     */
+    suspend fun connectWithLibbyApp(onCode: suspend (LibbyPairingCode) -> Unit) = withContext(Dispatchers.IO) {
+        val version = clientVersion()
+        val created = acquireChip(version, null, null)
+        val chip = created.getString("chip").takeIf(String::isNotBlank) ?: throw IOException("Libby did not confirm this device.")
+        val identity = acquireChip(version, created.getString("identity"), chip).getString("identity")
+        val blessing = awaitSetupCodeApproval(identity, onCode)
         mutation.withLock {
-            val version = clientVersion()
-            val chipResponse = json(Request.Builder().url(chipUrl(version).build()).post(ByteArray(0).toRequestBody()).build())
-            val chipId = chipResponse.getString("chip").takeIf { it.isNotBlank() }
-                ?: throw IOException("Libby did not confirm this device.")
-            val initialIdentity = chipResponse.getString("identity")
-            json(auth(api.resolve("chip/clone/code")!!, initialIdentity)
-                .post(FormBody.Builder().add("code", code).build()).build())
-            val refreshedIdentity = json(auth(chipUrl(version).addQueryParameter("v", chipId.take(8)).build(), initialIdentity)
-                .post(ByteArray(0).toRequestBody()).build()).getString("identity")
-            val state = json(auth(api.resolve("chip/sync")!!, refreshedIdentity).build())
-            if (state.getJSONArray("cards").length() == 0) throw IOException("No library card was shared. Get a new setup code on your signed-in Libby device.")
+            val payload = JSONObject().put("blessing", blessing).toString().toByteArray(Charsets.UTF_8)
+            val cloned = json(auth(api.resolve("chip/clone")!!, identity).post(jsonBody(payload)).build(), once())
+            check(cloned.optString("result") == "cloned") { "Libby did not link this device." }
+            val account = StoredAccount(id = chip, identity = acquireChip(version, identity, chip).getString("identity"), chip = chip)
+            val state = json(auth(api.resolve("chip/sync")!!, account.identity).build())
+            if (state.getJSONArray("cards").length() == 0) throw IOException("No library card was shared. Enter the code on a device where Libby is signed in.")
+            adoptAccount(account, LibbyProtocol.cards(state, account.id), LibbyProtocol.loans(state, account.id))
+        }
+    }
 
-            val newAccount = StoredAccount(id = chipId, identity = refreshedIdentity, chip = chipId)
-            val newCards = LibbyProtocol.cards(state, newAccount.id)
-            val newLoans = LibbyProtocol.loans(state, newAccount.id)
-            val newCardIds = newCards.map { it.cardId }.toSet()
+    /** A fresh shell chip. Each call proves the caller's identity; Libby never replaces a known chip. */
+    private fun acquireChip(version: String, identity: String?, chip: String?): JSONObject {
+        val url = chipUrl(version).apply { chip?.let { addQueryParameter("v", it.substringBefore('-')) } }.build()
+        val request = (if (identity == null) Request.Builder().url(url) else auth(url, identity))
+            .header("Accept-Language", libbyChipProof(identity, chip)).post(ByteArray(0).toRequestBody()).build()
+        val response = json(request)
+        if (chip != null) check(response.getString("chip") == chip) { "Libby returned a different device." }
+        return response
+    }
 
-            val existingAccounts = readAccounts()
-            val survivingAccounts = mutableListOf<StoredAccount>()
-            val otherCards = mutableListOf<LibbyCard>()
-            val otherLoans = mutableListOf<LibbyLoan>()
-            var allOtherSynced = true
-            var insertAt: Int? = null
+    /** The signed-in device approves the displayed code on its own screen; polling only reads and replaces an expired code. */
+    private suspend fun awaitSetupCodeApproval(identity: String, onCode: suspend (LibbyPairingCode) -> Unit): String {
+        fun approval(code: String?) = auth(api.resolve("chip/clone/code")!!.newBuilder().addQueryParameter("role", "pointer")
+            .apply { code?.let { addQueryParameter("code", it) } }.build(), identity).build()
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val generated = json(approval(null))
+            var code = generated.getString("code")
+            var deadline = code.expiry(generated)
+            onCode(LibbyPairingCode(code, deadline))
+            while (System.currentTimeMillis() < deadline) {
+                delay(pairingPollMs)
+                currentCoroutineContext().ensureActive()
+                val poll = json(approval(code))
+                if (poll.optString("result") == "fulfilled") {
+                    val blessing = poll.getString("blessing")
+                    if (blessing == "failure") throw IOException("Libby did not approve this code. Try again with a new code.")
+                    return blessing
+                }
+                val renewed = poll.optString("code").takeIf { it.isNotBlank() && it != code } ?: continue
+                code = renewed; deadline = code.expiry(poll)
+                onCode(LibbyPairingCode(code, deadline))
+            }
+        }
+    }
 
-            for (existing in existingAccounts) {
-                if (existing.id == newAccount.id || (existing.chip.isNotBlank() && existing.chip == newAccount.chip)) {
+    private fun String.expiry(response: JSONObject): Long = response.optLong("expiry").takeIf { it > 0L }?.times(1000L)
+        ?: System.currentTimeMillis() + 60_000L
+
+    /** A new chip joins the saved accounts; an older chip that shares its cards is replaced in place. */
+    private suspend fun adoptAccount(newAccount: StoredAccount, newCards: List<LibbyCard>, newLoans: List<LibbyLoan>) {
+        val newCardIds = newCards.map { it.cardId }.toSet()
+
+        val existingAccounts = readAccounts()
+        val survivingAccounts = mutableListOf<StoredAccount>()
+        val otherCards = mutableListOf<LibbyCard>()
+        val otherLoans = mutableListOf<LibbyLoan>()
+        var allOtherSynced = true
+        var insertAt: Int? = null
+
+        for (existing in existingAccounts) {
+            if (existing.id == newAccount.id || (existing.chip.isNotBlank() && existing.chip == newAccount.chip)) {
+                if (insertAt == null) insertAt = survivingAccounts.size
+                continue
+            }
+            val synced = try {
+                val existingState = json(auth(api.resolve("chip/sync")!!, existing.identity).build())
+                LibbyProtocol.cards(existingState, existing.id) to LibbyProtocol.loans(existingState, existing.id)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: IOException) {
+                allOtherSynced = false
+                null
+            }
+            if (synced != null) {
+                val (cardsForExisting, loansForExisting) = synced
+                if (cardsForExisting.any { it.cardId in newCardIds }) {
                     if (insertAt == null) insertAt = survivingAccounts.size
                     continue
                 }
-                val synced = try {
-                    val existingState = json(auth(api.resolve("chip/sync")!!, existing.identity).build())
-                    LibbyProtocol.cards(existingState, existing.id) to LibbyProtocol.loans(existingState, existing.id)
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (_: IOException) {
-                    allOtherSynced = false
-                    null
+                survivingAccounts += existing
+                otherCards += cardsForExisting
+                otherLoans += loansForExisting
+            } else {
+                val cachedForExisting = cachedCards.filter { it.accountId == existing.id }
+                val cachedLoansForExisting = cachedLoans.filter { it.accountId == existing.id }
+                if (cachedForExisting.any { it.cardId in newCardIds } || cachedLoansForExisting.any { it.cardId in newCardIds }) {
+                    if (insertAt == null) insertAt = survivingAccounts.size
+                    continue
                 }
-                if (synced != null) {
-                    val (cardsForExisting, loansForExisting) = synced
-                    if (cardsForExisting.any { it.cardId in newCardIds }) {
-                        if (insertAt == null) insertAt = survivingAccounts.size
-                        continue
-                    }
-                    survivingAccounts += existing
-                    otherCards += cardsForExisting
-                    otherLoans += loansForExisting
-                } else {
-                    val cachedForExisting = cachedCards.filter { it.accountId == existing.id }
-                    val cachedLoansForExisting = cachedLoans.filter { it.accountId == existing.id }
-                    if (cachedForExisting.any { it.cardId in newCardIds } || cachedLoansForExisting.any { it.cardId in newCardIds }) {
-                        if (insertAt == null) insertAt = survivingAccounts.size
-                        continue
-                    }
-                    survivingAccounts += existing
-                    otherCards += cachedForExisting
-                    otherLoans += cachedLoansForExisting
-                }
+                survivingAccounts += existing
+                otherCards += cachedForExisting
+                otherLoans += cachedLoansForExisting
             }
-
-            val updatedAccounts = survivingAccounts.toMutableList().apply {
-                add(insertAt ?: size, newAccount)
-            }.toList()
-            val dedupedCards = (newCards + otherCards).distinctBy { it.cardId }
-            val dedupedLoans = (newLoans + otherLoans).distinctBy { it.cardId to it.id }
-
-            writeAccounts(updatedAccounts)
-            hasSyncedInMemory = true
-            cacheSyncMetadata(dedupedCards, dedupedLoans, updatedAccounts)
-            if (allOtherSynced) LibbyBrowserTransfer.retainLoans(dedupedLoans)
         }
+
+        val updatedAccounts = survivingAccounts.toMutableList().apply {
+            add(insertAt ?: size, newAccount)
+        }.toList()
+        val dedupedCards = (newCards + otherCards).distinctBy { it.cardId }
+        val dedupedLoans = (newLoans + otherLoans).distinctBy { it.cardId to it.id }
+
+        writeAccounts(updatedAccounts)
+        hasSyncedInMemory = true
+        cacheSyncMetadata(dedupedCards, dedupedLoans, updatedAccounts)
+        if (allOtherSynced) LibbyBrowserTransfer.retainLoans(dedupedLoans)
     }
 
     /** Approves a pointer code generated by the visible official browser for this exact active loan. */
@@ -326,13 +378,8 @@ class LibbyClient internal constructor(
                 val account = resolveAccountForCard(matched.cardId, matched.accountId ?: loan.accountId)
                 currentCoroutineContext().ensureActive()
                 val payload = JSONObject().put("code", code).put("role", "primary").toString().toByteArray(Charsets.UTF_8)
-                val body = object : okhttp3.RequestBody() {
-                    override fun contentType() = "application/json".toMediaType()
-                    override fun contentLength() = payload.size.toLong()
-                    override fun isOneShot() = true
-                    override fun writeTo(sink: okio.BufferedSink) { sink.write(payload) }
-                }
-                val session = http.newBuilder().retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false).build()
+                val body = jsonBody(payload)
+                val session = once()
                 check(trustedDocument()) { "The official Libby page changed." }
                 json(auth(api.resolve("chip/clone/code")!!, account.identity).post(body).build(), session)
                 currentCoroutineContext().ensureActive()
@@ -341,7 +388,7 @@ class LibbyClient internal constructor(
         }
     }
 
-    private fun chipUrl(version: String) = api.newBuilder().addPathSegment("chip").addQueryParameter("c", "d:$version").addQueryParameter("s", "0")
+    private fun chipUrl(version: String) = api.newBuilder().addPathSegment("chip").addQueryParameter("c", "d:$version").addQueryParameter("s", SHELL_PLATFORM)
     @Volatile private var cachedClientVersion: String? = null
     private fun clientVersion(): String {
         val html = text(Request.Builder().url(appUrl).build())
@@ -469,13 +516,8 @@ class LibbyClient internal constructor(
                     clientVersion?.let { put("reporting_context", JSONObject().put("clientName", "Dewey").put("clientVersion", it).put("environment", "charlie")) }
                 } else put("days_to_suspend", 0)
             }.toString().toByteArray()
-            val body = object : okhttp3.RequestBody() {
-                override fun contentType() = "application/json".toMediaType()
-                override fun contentLength() = payload.size.toLong()
-                override fun isOneShot() = true
-                override fun writeTo(sink: okio.BufferedSink) { sink.write(payload) }
-            }
-            val circulation = http.newBuilder().retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false).build()
+            val body = jsonBody(payload)
+            val circulation = once()
             try { json(auth(api.resolve("card/${option.cardId}/${if (borrow) "loan" else "hold"}/${option.titleId}")!!, account.identity)
                 .header("Accept", "application/json").post(body).build(), circulation) }
             catch (error: Exception) {
@@ -547,6 +589,7 @@ class LibbyClient internal constructor(
     internal suspend fun download(loan: LibbyLoan, directory: File, progress: (Int) -> Unit): LibbyAudio =
         downloadInternal(loan, null, directory, progress, null)
 
+    /** Audio the official browser staged for this exact job is used when present; otherwise the shell's own chain downloads. */
     internal suspend fun downloadPrepared(loan: LibbyLoan, jobId: String, directory: File, progress: (Int) -> Unit): LibbyAudio =
         downloadInternal(loan, jobId, directory, progress, null)
 
@@ -570,7 +613,6 @@ class LibbyClient internal constructor(
     ): LibbyAudio = withContext(Dispatchers.IO) {
         require(loan.id.matches(Regex("[0-9]+")) && loan.cardId.matches(Regex("[A-Za-z0-9_-]+"))) { "Invalid Libby loan." }
         val prepared = LibbyBrowserTransfer.consume(loan, preparedJobId)
-        if (preparedJobId != null && prepared == null) throw LibbyPreparationRequired()
         var stage = "loan authorization"
         try {
         val web: HttpUrl
@@ -595,30 +637,45 @@ class LibbyClient internal constructor(
             .put("title", JSONObject().put("titleId", loan.id).put("slug", loan.id))
             .put("loan", JSONObject().put("psnKey", "${loan.cardId}-${loan.id}").put("slug", "${loan.cardId}-${loan.id}"))
             .put("library", JSONObject().put("key", loan.libraryKey.orEmpty()).put("name", loan.libraryKey.orEmpty())))
-            .put("dewey-url", "https://libbyapp.com").put("spec", "V31")
+            .put("dewey-url", "https://libbyapp.com").put("spec", "V32")
         openUrl.addQueryParameter("t", java.util.Base64.getEncoder().encodeToString(codex.toString().toByteArray(Charsets.UTF_8)))
-        fun passport(identity: String) = json(auth(openUrl.build(), identity).header("Accept", "application/json")
+        fun authorized(identity: String) = json(auth(openUrl.build(), identity).header("Accept", "application/json")
             .header("Accept-Language", java.util.Locale.getDefault().toLanguageTag()).build())
-        val passport = try { passport(account.identity) } catch (error: LibbyHttpFailure) {
+        var passport = try { authorized(account.identity) } catch (error: LibbyHttpFailure) {
             if (error.result != "missing_chip") throw error
             pairingDiagnostic("download recovery=refresh-same-chip")
-            passport(refreshIdentityForLoan(loan, account))
+            authorized(refreshIdentityForLoan(loan, account))
+        }
+        // A chip last proven as a web client is only offered the player page; proving it as the shell admits the roster.
+        if (passport.optJSONObject("urls")?.has("rosters") != true) {
+            pairingDiagnostic("download recovery=native-shell-session")
+            passport = authorized(refreshIdentityForLoan(loan, account))
         }
         stage = "opening the loan player"
         pairingDiagnostic("download stage=player")
         val urls = passport.getJSONObject("urls")
+        val message = passport.getString("message")
         web = urls.getString("web").toHttpUrl()
-        require(web.isHttps && (web.host.endsWith(".libbyapp.com") || web.host.endsWith(".overdrive.com"))) { "Invalid Libby playback host." }
-        text(Request.Builder().url(web.newBuilder().encodedQuery(passport.getString("message")).build()).build(), session)
-        val direct = urls.optString("openbook").takeIf { it.isNotBlank() }?.toHttpUrl()?.takeIf {
-            it.isHttps && (it.host == web.host || it.host == gateway.host)
-        }
+        require(LibbyBrowserTransfer.shelfHost(web)) { "Invalid Libby playback host." }
+        // The shell chain: the roster session admits this loan and issues the cookie that authorizes its openbook and audio.
+        val roster = urls.optString("rosters").toHttpUrlOrNull()?.takeIf { it.isHttps && it.host == web.host }
+        val direct = urls.optString("openbook").toHttpUrlOrNull()?.takeIf { it.isHttps && (it.host == web.host || it.host == gateway.host) }
         stage = "reading chapter metadata"
         pairingDiagnostic("download stage=metadata")
+        val sizes = if (roster == null || direct == null) null else try {
+            LibbyProtocol.rosterSizes(jsonArray(Request.Builder().url(roster.newBuilder().encodedQuery(message).build()).build(), session))
+        } catch (error: IOException) {
+            pairingDiagnostic("roster unavailable type=${error.javaClass.simpleName}")
+            null
+        }
         val openbook = direct?.let { url ->
+            // Without a roster session, loading the player page is what admits the loan and issues the cookie.
+            if (sizes == null) text(Request.Builder().url(web.newBuilder().encodedQuery(message).build()).build(), session)
             try { json(Request.Builder().url(url).build(), session) } catch (_: IOException) { null }
         } ?: LibbyProtocol.decodePlayer(text(Request.Builder().url(web).build(), session), web.host.substringBefore('.').substringAfter('-'))
-        plan = LibbyProtocol.audio(openbook, web)
+        plan = LibbyProtocol.audio(openbook, web).let { audio ->
+            audio.copy(parts = audio.parts.map { part -> if (part.bytes > 0L) part else sizes?.get(part.url.encodedPath)?.let { bytes -> part.copy(bytes = bytes) } ?: part })
+        }
         val needsPlayer = plan.parts.filter { it.url.query.isNullOrBlank() }.any { part ->
             session.newCall(Request.Builder().url(part.url).header("Range", "bytes=0-0").header("Referer", web.toString()).build()).execute().use {
                 !it.isSuccessful || it.body?.contentType()?.toString().orEmpty().let { type -> type.contains("html") || type.contains("json") }
@@ -713,7 +770,8 @@ class LibbyClient internal constructor(
                                                 }
                                             } }
                                             pairingDiagnostic("audio received actualBytes=$count expectedBytes=${part.bytes}")
-                                            if (count == 0L || (part.bytes > 0 && count != part.bytes)) throw IOException("Libby audio download was incomplete.")
+                                            validateLibbyAudioLength(response.code, response.header("Content-Range"), body.contentLength(),
+                                                type, count, part.bytes, part.browserVerified)
                                         }
                                         downloadedCount = count
                                         sha256Hex = digest.digest().joinToString("") { "%02x".format(it) }
@@ -733,6 +791,7 @@ class LibbyClient internal constructor(
                                             delay(retryDelaysMs[attempt])
                                             currentCoroutineContext().ensureActive()
                                         } else {
+                                            if (error is LibbyIncompleteAudioFailure) throw LibbyDownloadFailure("saving audio files", error, index + 1, plan.parts.size)
                                             throw error
                                         }
                                     } catch (error: Throwable) {
@@ -771,6 +830,7 @@ class LibbyClient internal constructor(
         } catch (error: kotlinx.coroutines.CancellationException) { throw error }
         catch (error: Exception) {
             pairingDiagnostic("download failed stage=$stage type=${error.javaClass.simpleName}")
+            if (error is LibbyDownloadFailure) throw error
             throw LibbyDownloadFailure(stage, error)
         }
     }
@@ -976,11 +1036,9 @@ class LibbyClient internal constructor(
         check(cachedLoans.any { it.cardId == loan.cardId && it.id == loan.id }) { "Refresh your Libby loans before downloading." }
         val account = targetAccount ?: resolveAccountForCard(loan.cardId, loan.accountId)
         val knownChip = account.chip.takeIf(String::isNotBlank)
-        val url = chipUrl(clientVersion()).apply { knownChip?.let { addQueryParameter("v", it.substringBefore('-')) } }.build()
-        val refreshed = json(auth(url, account.identity).post(ByteArray(0).toRequestBody()).build())
-        val chip = refreshed.getString("chip").takeIf(String::isNotBlank) ?: throw IOException("Libby did not confirm this device.")
+        val refreshed = acquireChip(clientVersion(), account.identity, knownChip)
+        val chip = refreshed.getString("chip")
         val identity = refreshed.getString("identity").takeIf(String::isNotBlank) ?: throw IOException("Libby did not confirm this device.")
-        check(knownChip == null || chip == knownChip) { "Libby returned a different device. Reconnect Libby before trying again." }
         val updatedAccountId = if (account.id == "legacy" && account.chip.isBlank()) chip else account.id
         val syncState = json(auth(api.resolve("chip/sync")!!, identity).build())
         val confirmedCards = LibbyProtocol.cards(syncState, updatedAccountId)
@@ -1005,12 +1063,21 @@ class LibbyClient internal constructor(
         return identity
     }
     private fun auth(url: HttpUrl, token: String) = Request.Builder().url(url).header("Authorization", "Bearer $token")
+    /** Single-shot transport: a clone or circulation request is never retried or redirected. */
+    private fun once() = http.newBuilder().retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false).build()
+    private fun jsonBody(payload: ByteArray) = object : okhttp3.RequestBody() {
+        override fun contentType() = "application/json".toMediaType()
+        override fun contentLength() = payload.size.toLong()
+        override fun isOneShot() = true
+        override fun writeTo(sink: okio.BufferedSink) { sink.write(payload) }
+    }
     private fun json(request: Request, client: OkHttpClient = http) = JSONObject(text(request, client))
+    private fun jsonArray(request: Request, client: OkHttpClient = http) = JSONArray(text(request, client))
     private fun text(request: Request, client: OkHttpClient = http): String = client.newCall(request.newBuilder()
         .header("User-Agent", "Mozilla/5.0").header("Origin", "https://libbyapp.com").build()).execute().use {
         val safeStage = when {
             request.url.encodedPath.startsWith("/open/audiobook/") -> "loan-authorization"
-            request.url.host.endsWith(".listen.libbyapp.com") -> "playback"
+            request.url.host.endsWith(".listen.libbyapp.com") || request.url.host.endsWith(".listen.libbyshelf.com") -> "playback"
             else -> "provider"
         }
         pairingDiagnostic("request stage=$safeStage method=${request.method} status=${it.code} setCookiePresent=${it.headers.values("Set-Cookie").isNotEmpty()}")
@@ -1038,6 +1105,9 @@ class LibbyClient internal constructor(
     }
     companion object {
         private const val SECRET = "libby.identity"
+        /** The Android shell's platform tag: sentry admits the roster and openbook session only to a chip proven with it. */
+        internal const val SHELL_PLATFORM = "n-a:9.6.0"
+        private const val SETUP_CODE_POLL_MS = 3_000L
         private fun transport() = OkHttpClient.Builder().connectTimeout(30, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS)
             .followSslRedirects(false).build()
     }
@@ -1057,3 +1127,36 @@ enum class LibbyLendingDenial { ALREADY_BORROWED, ON_HOLD, CARD_EXPIRED, CARD_SU
 data class LibbyLendingOption(val cardId: String, val cardLabel: String, val libraryKey: String, val titleId: String,
     val action: LibbyLendingAction, val period: Int? = null, val units: String? = null, val held: Boolean = false,
     val denial: LibbyLendingDenial? = null, val confirmedTitle: String? = null, val confirmedLibrary: String? = null)
+
+/** Metadata can describe a different packaging; a complete HTTP audio representation declares its own size. */
+internal fun validateLibbyAudioLength(
+    status: Int, contentRange: String?, contentLength: Long, contentType: String,
+    actualBytes: Long, metadataBytes: Long, browserVerified: Boolean,
+) {
+    val range = contentRange?.let { Regex("bytes ([0-9]+)-([0-9]+)/([0-9]+)").matchEntire(it.trim()) }
+    val rangeStart = range?.groupValues?.get(1)?.toLongOrNull()
+    val rangeEnd = range?.groupValues?.get(2)?.toLongOrNull()
+    val rangeTotal = range?.groupValues?.get(3)?.toLongOrNull()
+    if (status == 206 || contentRange != null) {
+        if (status != 206 || rangeStart != 0L || rangeTotal == null || rangeTotal <= 0L ||
+            rangeEnd != rangeTotal - 1L || actualBytes != rangeTotal ||
+            (contentLength >= 0L && contentLength != rangeTotal)) {
+            throw LibbyIncompleteAudioFailure()
+        }
+    }
+    val mediaType = contentType.substringBefore(';').trim().lowercase(java.util.Locale.ROOT)
+    val audioRepresentation = mediaType.startsWith("audio/") || mediaType == "application/octet-stream"
+    val representationBytes = when {
+        !audioRepresentation -> null
+        status == 206 -> rangeTotal
+        status == 200 && contentRange == null && contentLength > 0L -> contentLength
+        else -> null
+    }
+    if (actualBytes <= 0L || (contentLength >= 0L && actualBytes != contentLength) ||
+        (browserVerified && metadataBytes > 0L && actualBytes != metadataBytes) ||
+        (representationBytes == null && metadataBytes > 0L && actualBytes != metadataBytes)) {
+        throw LibbyIncompleteAudioFailure()
+    }
+}
+
+internal class LibbyIncompleteAudioFailure : IOException("Libby audio download was incomplete.")

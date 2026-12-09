@@ -136,8 +136,10 @@ internal object LibbyBrowserTransfer {
         if (System.currentTimeMillis() - saved.createdAt !in 0..AUDIO_TTL || !sameLoan(saved.loan, loan) || !loanCurrent(loan)) return null
         return saved
     }
-    fun playerHost(url: HttpUrl) = url.isHttps && url.username.isEmpty() && url.password.isEmpty() && url.port == 443 &&
-        (url.host.endsWith(".listen.libbyapp.com") || url.host.endsWith(".listen.overdrive.com"))
+    fun playerHost(url: HttpUrl) = shelfHost(url)
+    /** The per-loan media shelf; Libby moved its banks from the app shelf domain to libbyshelf.com. */
+    fun shelfHost(url: HttpUrl) = url.isHttps && url.username.isEmpty() && url.password.isEmpty() && url.port == 443 &&
+        (url.host.endsWith(".listen.libbyapp.com") || url.host.endsWith(".listen.libbyshelf.com") || url.host.endsWith(".listen.overdrive.com"))
     fun mediaHost(url: HttpUrl, player: HttpUrl) = url.isHttps && url.username.isEmpty() && url.password.isEmpty() && url.port == 443 &&
         (url.host == player.host || url.host == "audioclips.cdn.overdrive.com" || url.host.endsWith(".cdn.overdrive.com"))
     fun sameObservedPart(actual: HttpUrl, expected: HttpUrl, player: HttpUrl): Boolean {

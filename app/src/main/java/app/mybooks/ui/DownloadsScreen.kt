@@ -160,7 +160,6 @@ import app.mybooks.downloads.*
     val stage = if (job.isStartingTransfer()) "Starting…" else job.pipelineStep()?.let {
         "$it/4 · ${job.bookWorkLabel()}"
     } ?: job.bookWorkLabel()
-    val workStage = job.bookWorkStage()
     val phaseProgress = job.measuredWorkProgress().takeUnless { job.isStartingTransfer() }
     Surface(
         modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
@@ -191,7 +190,6 @@ import app.mybooks.downloads.*
                     leadingIcon = { Icon(Icons.Rounded.Close, null) }, onClick = { dismiss(); onCancel() })
             }
             ProviderDownloadLabel(job.originSourceId ?: job.source.substringBefore(':'))
-            if (workStage != null) AudioPreparationScene(workStage, phaseProgress, animationEnabled = false)
             if (running) DownloadProgressIndicator(
                 (if (job.kind == TransferKind.LIBBY) job.pipelineProgress else phaseProgress).takeIf {
                     !job.isStartingTransfer() && (job.progressKnown || job.kind == TransferKind.LIBBY && job.state != TransferStates.RESOLVING)

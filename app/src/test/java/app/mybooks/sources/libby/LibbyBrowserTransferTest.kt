@@ -54,6 +54,17 @@ class LibbyBrowserTransferTest {
         assertFalse(LibbyBrowserTransfer.mediaHost("https://untrusted.example/part.mp3".toHttpUrl(), web))
     }
 
+    @Test fun shelfHostAdmitsOnlyOfficialLoanBanksOverHttps() {
+        listOf("https://dewey-e8702da18217b3ebe7ceaaba3643417b.listen.libbyshelf.com/".toHttpUrl(),
+            "https://fixture.listen.libbyapp.com/player".toHttpUrl(), "https://bank.listen.overdrive.com/".toHttpUrl()).forEach {
+            assertTrue(LibbyBrowserTransfer.shelfHost(it)); assertTrue(LibbyBrowserTransfer.playerHost(it))
+        }
+        listOf("http://dewey-fixture.listen.libbyshelf.com/one.mp3", "https://dewey-fixture.listen.libbyshelf.com:8443/one.mp3",
+            "https://user@dewey-fixture.listen.libbyshelf.com/one.mp3", "https://libbyshelf.com/one.mp3",
+            "https://listen.libbyshelf.com.evil.example/one.mp3", "https://dewey-fixture.listen.overdrive.com.evil.example/").forEach {
+            assertFalse(it, LibbyBrowserTransfer.shelfHost(it.toHttpUrl())); assertFalse(it, LibbyBrowserTransfer.playerHost(it.toHttpUrl()))
+        }
+    }
     @Test fun untrustedTopLevelCannotForgeOfficialPlayerSnapshot() {
         assertThrows(java.io.IOException::class.java) { LibbyBrowserTransfer.parse(snapshot(), loan, "https://identity.example/sign-in".toHttpUrl()) }
         assertThrows(java.io.IOException::class.java) { LibbyBrowserTransfer.parse(snapshot(), loan, "https://libbyapp.com/shelf".toHttpUrl()) }

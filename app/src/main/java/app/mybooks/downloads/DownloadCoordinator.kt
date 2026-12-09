@@ -156,9 +156,6 @@ class DownloadCoordinator internal constructor(
                     r.state = TransferStates.PAUSED
                     r.detail = "Ready to download"
                 }
-                if (r.kind == TransferKind.LIBBY && r.phase == JobRecord.PHASE_DOWNLOAD && r.state != TransferStates.READY && r.state != TransferStates.CANCELLED) {
-                    waitForLibby(r)
-                }
                 records[r.id] = r
             }
         }
@@ -186,8 +183,8 @@ class DownloadCoordinator internal constructor(
                     throw TransferFailure("Another audio format is already queued. Open Downloads to finish or cancel it before choosing a different format.")
                 }
                 id = dup.id
-                if (dup.kind == TransferKind.LIBBY && dup.phase == JobRecord.PHASE_DOWNLOAD && dup.state !in TransferStates.active && dup.state != TransferStates.QUEUED) waitForLibby(dup)
-                else if (dup.state == TransferStates.PAUSED) { markQueued(dup); startNow = true }
+                if (dup.state == TransferStates.PAUSED || dup.kind == TransferKind.LIBBY && dup.phase == JobRecord.PHASE_DOWNLOAD &&
+                    dup.state in setOf(TransferStates.WAITING_LIBBY, TransferStates.FAILED)) { markQueued(dup); startNow = true }
             } else {
                 id = UUID.randomUUID().toString()
                 val rec = JobRecord(id, title.trim().take(200).ifEmpty { "Audiobook" }, cleanSource, kind, System.currentTimeMillis())
@@ -195,8 +192,7 @@ class DownloadCoordinator internal constructor(
                 if (kind == TransferKind.LIBBY) rec.libbySingleM4b = libbySingleM4b()
                 rec.bookDir = FileNames.sanitize(rec.title)
                 val problem = validate(cleanSource, kind)
-                if (problem == null && kind == TransferKind.LIBBY) waitForLibby(rec)
-                else if (problem == null) { rec.state = TransferStates.QUEUED; startNow = true }
+                if (problem == null) { rec.state = TransferStates.QUEUED; startNow = true }
                 else { rec.state = TransferStates.FAILED; rec.error = problem }
                 records[id] = rec
             }
@@ -225,8 +221,7 @@ class DownloadCoordinator internal constructor(
         synchronized(lock) {
             val r = records[id] ?: return
             if (r.state !in RESUMABLE && r.state != TransferStates.WAITING_LIBBY) return
-            if (r.kind == TransferKind.LIBBY && r.phase == JobRecord.PHASE_DOWNLOAD) waitForLibby(r)
-            else { markQueued(r); start = true }
+            markQueued(r); start = true
         }
         afterUserChange(start)
     }
@@ -399,14 +394,6 @@ class DownloadCoordinator internal constructor(
         r.selected = setOf(only.index)
         r.totalBytes = only.bytes; r.downloadedBytes = 0
         return true
-    }
-
-    private fun waitForLibby(r: JobRecord) {
-        r.state = TransferStates.WAITING_LIBBY
-        r.detail = "Open Libby to prepare this loan"
-        r.error = null; r.errorCode = null
-        r.fraction = -1f; r.downloadedBytes = 0L; r.totalBytes = 0L
-        r.remainingTime.reset(); r.estimatedRemainingSeconds = null; r.preparation = null
     }
 
     private fun markQueued(r: JobRecord) {
@@ -602,12 +589,7 @@ class DownloadCoordinator internal constructor(
         }
         try {
         val audio = if (local != null) client.acceptVerifiedBrowserParts(local, onProgress)
-            else try { client.downloadPrepared(loan, r.id, partsDir, onProgress, onTransferProgress) }
-            catch (_: app.mybooks.sources.libby.LibbyPreparationRequired) {
-                synchronized(lock) { waitForLibby(r) }
-                publish(); saveNow()
-                return
-            }
+            else client.downloadPrepared(loan, r.id, partsDir, onProgress, onTransferProgress)
         setState(r, TransferStates.PROCESSING, "Preparing library tracks")
         val staged = if (r.libbySingleM4b) {
             val output = File(dir, "libby.m4b")

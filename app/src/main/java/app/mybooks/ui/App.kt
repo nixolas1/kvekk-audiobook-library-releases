@@ -347,12 +347,11 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
             tab = 0
         }
         val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+        /** The official web player remains the fallback for a loan the native download could not authorize. */
         fun downloadLibbyWithWebPlayer(job: TransferJob) {
             if (job.id in preparingLibbyWeb) return
-            if (job.state in setOf(TransferStates.FAILED, TransferStates.PAUSED)) app.transfers.resume(job.id)
-            val waiting = app.transfers.jobs.value.firstOrNull { it.id == job.id && it.state == TransferStates.WAITING_LIBBY }
-                ?: return
-            val reference = LibbyReference.decode(waiting.source) ?: return
+            if (job.state !in setOf(TransferStates.WAITING_LIBBY, TransferStates.FAILED, TransferStates.PAUSED)) return
+            val reference = LibbyReference.decode(job.source) ?: return
             preparingLibbyWeb = preparingLibbyWeb + job.id
             scope.launch {
                 try {
@@ -361,8 +360,6 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                         message("Refresh your Libby loans before opening this title.")
                         return@launch
                     }
-                    val current = app.transfers.jobs.value.firstOrNull { it.id == job.id }
-                    if (current == null || current.kind != TransferKind.LIBBY || current.state != TransferStates.WAITING_LIBBY || current.source != job.source) return@launch
                     LibbyBrowserActivity.openForLoan(context, loan, job.id)
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { message("Could not open this Libby loan. Check your connection and try again.") }
@@ -379,11 +376,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                 return
             }
             check(kind != TransferKind.TORBOX || app.torBox.isAuthenticated()) { "Connect TorBox in Profile first." }
-            val jobId = app.transfers.enqueue(title, reference, kind, sourceId)
-            if (kind == TransferKind.LIBBY) {
-                app.transfers.jobs.value.firstOrNull { it.id == jobId && it.state == TransferStates.WAITING_LIBBY }
-                    ?.let(::downloadLibbyWithWebPlayer)
-            }
+            app.transfers.enqueue(title, reference, kind, sourceId)
             if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
             downloadOpen = false
             showDownloads()
@@ -741,9 +734,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                         if (libraryDownloads) TransferJobsHost(app.transfers.jobs) { transfers -> DownloadsScreen(transfers, books, onPlay = { playback.play(it); playerOpen = true }, onDiscover = { tab = 1 },
                             onPause = app.transfers::pause, onResume = { id ->
                                 if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                val job = app.transfers.jobs.value.firstOrNull { it.id == id }
-                                if (job?.kind == TransferKind.LIBBY && job.state in setOf(TransferStates.WAITING_LIBBY, TransferStates.FAILED, TransferStates.PAUSED)) downloadLibbyWithWebPlayer(job)
-                                else app.transfers.resume(id)
+                                app.transfers.resume(id)
                             },
                             onCancel = app.transfers::cancel, onSelection = app.transfers::selectFiles, onChangeCover = changeCoverArt, onDeleteDownload = ::deleteDownloadedAudio,
                             libbyRecoveryUrl = { libbyRecoveryUrls[it.source] },
