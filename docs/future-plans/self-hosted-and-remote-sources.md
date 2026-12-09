@@ -41,9 +41,9 @@ Kvekk DownloadCoordinator → User's SAF Folder → Media3 Player (progress stay
 - **Auth, covers & multi-catalog UI:** Reuse `ScopedHttpTransport` + `AndroidSecretStore` for Basic/Bearer auth (never persisting secrets in Room/backups), an authenticated Coil cover fetcher, and a multi-catalog "Add OPDS Catalog" `NativeSourceUi` screen with connection/audio-count preview.
 - **Play & App Store safety:** Read-only HTTPS standard feed parsing with zero executable plugin code.
 
-## 3. Stremio-Style Remote HTTP Provider Protocol
+## 3. Optional remote HTTP providers and catalog results service
 
-Extend the plugin ecosystem beyond static JSON/HTML manifests by defining a stateless **Remote HTTP Provider Protocol (v2)**:
-- A community plugin is an HTTPS endpoint (`GET /manifest.json`, `/search`, `/book/{id}`, `/resolve/{id}`) hosted by the addon author (e.g. Cloudflare Worker / home Docker) that returns standardized Kvekk JSON metadata and direct/HLS/DASH audio links.
-- **Play Store & iOS compliant:** Kvekk never downloads or executes third-party JS/DEX/WASM code; the app remains a strict HTTP JSON client.
-- **Zero Kvekk-operated server cost:** Addon authors or self-hosters operate their own endpoints; Kvekk only specifies and validates the HTTPS contract.
+A future direct-APK protocol could let addon authors host `/manifest.json`, `/search`, `/book/{id}` and `/resolve/{id}` endpoints that return Kvekk JSON metadata and audio links. Authors or service operators would cover hosting costs, and listeners would not need to run a server.
+Play could consider a fixed, audited catalog results service using only pre-reviewed provider endpoints. Provider adapters would run on the server, while Kvekk would consume validated JSON results without downloading executable plugin code.
+No such service is implemented. Play currently uses bundled source definitions and connects directly to providers, while the direct APK also supports installed source plugins.
+Moving adapters to a server does not establish Google Play or iOS compliance. Catalog rights, acquisition behavior and presentation still matter under [Google Play's intellectual property policy](https://support.google.com/googleplay/android-developer/answer/9888072?hl=en), which prohibits infringement and apps that encourage it.

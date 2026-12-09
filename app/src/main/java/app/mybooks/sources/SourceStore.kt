@@ -13,6 +13,7 @@ import kotlinx.serialization.json.jsonPrimitive
  * testable; [SourceRegistry] wraps it with a filesDir location.
  */
 class SourceStore(private val dir: File, private val fetcher: HttpFetcher, extraBuiltIns: List<CatalogSource> = emptyList(),
+    private val bundledPackages: List<String>? = null,
     private val packageFactory: (String) -> CatalogSource = { DeclarativeSource(SourcePackage.parse(it), fetcher) },
 ) {
     private val lock = Any()
@@ -29,7 +30,15 @@ class SourceStore(private val dir: File, private val fetcher: HttpFetcher, extra
     val sources: kotlinx.coroutines.flow.StateFlow<List<SourceInfo>> get() = _list
 
     init {
-        dir.listFiles { f -> f.isFile && f.name.endsWith(EXT) }?.sortedBy { it.name }?.forEach { f ->
+        // Restricted distributions never parse cached packages, even if they use a shipped id.
+        // Keep their files untouched so returning to the direct distribution preserves sources.
+        bundledPackages?.forEach { json ->
+            val source = checkedPackage(json)
+            require(source.info.id !in protectedIds) { "Bundled source replaces a native provider" }
+            installed[source.info.id] = source
+            origins[source.info.id] = ORIGIN_BUNDLED
+        }
+        if (bundledPackages == null) dir.listFiles { f -> f.isFile && f.name.endsWith(EXT) }?.sortedBy { it.name }?.forEach { f ->
             try {
                 // Retire the adapter only. Saved books, listening state and audio live elsewhere.
                 if (f.name == fileName(RETIRED_GUILD_ID)) return@forEach
@@ -44,7 +53,7 @@ class SourceStore(private val dir: File, private val fetcher: HttpFetcher, extra
                 loadProblems += "${f.name}: ${e.message}"
             }
         }
-        loadOrigins()
+        if (bundledPackages == null) loadOrigins()
         publish()
     }
 
@@ -80,14 +89,19 @@ class SourceStore(private val dir: File, private val fetcher: HttpFetcher, extra
         return synchronized(lock) {
             val source = installed[id] ?: return null
             val version = runCatching {
-                app.mybooks.sources.SourceJson.parse(File(dir, fileName(id)).readText()).jsonObject["version"]?.jsonPrimitive?.content
+                app.mybooks.sources.SourceJson.parse(if (bundledPackages != null) json else File(dir, fileName(id)).readText()).jsonObject["version"]?.jsonPrimitive?.content
             }.getOrNull().orEmpty()
             InstalledSummary(id, source.info.name, version, origins[id] ?: ORIGIN_UNKNOWN)
         }
     }
 
-    private fun checkedPackage(json: String): CatalogSource = packageFactory(json).also {
-        if (it.info.id == RETIRED_GUILD_ID) throw SourceException.InvalidPackage("This source is no longer supported.")
+    private fun checkedPackage(json: String): CatalogSource {
+        if (bundledPackages != null && json !in bundledPackages) {
+            throw SourceException.InvalidPackage("Only sources included with this app are available.")
+        }
+        return packageFactory(json).also {
+            if (it.info.id == RETIRED_GUILD_ID) throw SourceException.InvalidPackage("This source is no longer supported.")
+        }
     }
 
     fun preview(json: String): SourcePermissions = checkedPackage(json).permissions
@@ -96,6 +110,7 @@ class SourceStore(private val dir: File, private val fetcher: HttpFetcher, extra
         val source = checkedPackage(json)
         val pkg = source.info
         synchronized(lock) {
+            if (bundledPackages != null) return pkg
             if (pkg.id in protectedIds) throw SourceException.ProtectedSource(pkg.id)
             if (installed.size >= MAX_INSTALLED && pkg.id !in installed) {
                 throw SourceException.InvalidPackage("too many sources installed (max $MAX_INSTALLED)")
@@ -119,7 +134,7 @@ class SourceStore(private val dir: File, private val fetcher: HttpFetcher, extra
 
     fun remove(id: String) {
         synchronized(lock) {
-            if (id in protectedIds) throw SourceException.ProtectedSource(id)
+            if (bundledPackages != null || id in protectedIds) throw SourceException.ProtectedSource(id)
             if (id !in installed) throw SourceException.SourceNotFound(id)
             val file = File(dir, fileName(id))
             if (file.exists() && !file.delete()) throw IOException("Cannot remove the source package. Try again.")
