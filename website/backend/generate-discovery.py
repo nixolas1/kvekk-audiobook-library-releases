@@ -7,7 +7,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = 'https://kvekk.no'
-PAGES = [('index', '/', 'index.html'), ('about', '/about/', 'about/index.html'), ('privacy', '/privacy/', 'privacy/index.html')]
+PAGES = [('index', '/', 'index.html'), ('about', '/about/', 'about/index.html'), ('privacy', '/privacy/', 'privacy/index.html'), ('play-privacy', '/play-privacy/', 'play-privacy/index.html')]
 VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'}
 IGNORE = {'script', 'style', 'svg', 'dialog', 'canvas', 'noscript'}
 

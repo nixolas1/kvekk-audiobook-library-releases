@@ -9,6 +9,7 @@ Series shelves, source search, chapters, playback speed, sleep timer and output-
 - [Home](https://kvekk.no/): app overview, screenshots, current Android release and iOS interest form.
 - [About](https://kvekk.no/about/): project, licensing, updates and contribution information.
 - [Privacy](https://kvekk.no/privacy/): app storage, provider requests and website interest/download-count privacy.
+- [Google Play privacy](https://kvekk.no/play-privacy/): the Play app policy and developer privacy contact.
 
 ## Markdown mirrors
 
@@ -16,10 +17,11 @@ These mirror rendered page content and are marked noindex for search engines. Th
 
 - [Features](https://kvekk.no/features.md): grouped Android feature catalog from the homepage.
 - [FAQ](https://kvekk.no/faq.md): practical Android beta questions and answers from the homepage.
-- [Full website text](https://kvekk.no/llms-full.txt): combined Home, About and Privacy content.
+- [Full website text](https://kvekk.no/llms-full.txt): combined Home, About and both privacy policies.
 - [Home Markdown](https://kvekk.no/index.md)
 - [About Markdown](https://kvekk.no/about.md)
 - [Privacy Markdown](https://kvekk.no/privacy.md)
+- [Google Play privacy Markdown](https://kvekk.no/play-privacy.md)
 
 ## Releases and plugins
 
