@@ -13,6 +13,7 @@ class TransferAvailabilityTest {
             "https://books.example/book.TORRENT?download=1",
             "https://books.example/book%2Etorrent#download",
             "https://api.torbox.app/book.mp3", "https://x.tb-cdn.io/book.mp3",
+            "https://API.TORBOX.APP./book.mp3", "https://x.tb-cdn.io./book.mp3",
         )) assertNotNull(reference, TransferAvailability.problem(reference, TransferKind.HTTP, isPlayDistribution = true))
     }
 
