@@ -48,7 +48,7 @@ internal class LibbyPlayerResolver(private val context: Context) {
                 if (!url.isHttps) return blocked()
                 if (url.host == web.host && url.encodedPath in expected && !url.query.isNullOrBlank()) found[url.encodedPath] = url
                 // The isolated player needs only its publisher's trusted web assets.
-                if (!(url.host == "libbyapp.com" || url.host.endsWith(".libbyapp.com") || url.host.endsWith(".overdrive.com"))) return blocked()
+                if (!(url.host == "libbyapp.com" || url.host.endsWith(".libbyapp.com") || url.host.endsWith(".overdrive.com") || url.host.endsWith(".listen.libbyshelf.com"))) return blocked()
                 return null
             }
             override fun onPageFinished(view: WebView, url: String) {
@@ -56,7 +56,7 @@ internal class LibbyPlayerResolver(private val context: Context) {
             }
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest): Boolean {
                 val url = request.url.toString().toHttpUrlOrNull() ?: return true
-                return !url.isHttps || !(url.host == web.host || url.host.endsWith(".libbyapp.com") || url.host.endsWith(".overdrive.com"))
+                return !url.isHttps || !(url.host == web.host || url.host.endsWith(".libbyapp.com") || url.host.endsWith(".overdrive.com") || url.host.endsWith(".listen.libbyshelf.com"))
             }
         }
         try {

@@ -96,6 +96,21 @@ test('startup override permits up to three delayed exact-route reassertions and 
   f.APP.router.route.path = '/open/loan/card/42/listen';
   assert.equal(f.run().state, 'ready');
 });
+test('only a secure per-loan shelf frame makes the exact route ready', () => {
+  const f = openingFixture();
+  assert.equal(f.run().state, 'opening');
+  f.APP.router.route.path = 'open/loan/card/42';
+  const frame = { src: 'https://fixture.listen.libbyshelf.com/player',
+    style: { display: 'block', visibility: 'visible' },
+    getBoundingClientRect: () => ({ width: 100, height: 100, top: 0, left: 0, bottom: 100, right: 100 }) };
+  f.document.querySelectorAll = () => [frame];
+  assert.equal(f.run().state, 'ready');
+  for (const url of ['https://libbyshelf.com.evil.example/', 'https://listen.libbyshelf.com.evil.example/',
+    'https://libbyshelf.com/', 'http://fixture.listen.libbyshelf.com/']) {
+    frame.src = url;
+    assert.equal(f.run().state, 'opening', url);
+  }
+});
 test('wrong card cannot trigger any exact-loan navigation', () => {
   const f = openingFixture();
   f.loan.card.cardId = 'another-card';

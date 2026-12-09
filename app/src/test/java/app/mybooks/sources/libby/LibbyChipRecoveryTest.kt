@@ -47,10 +47,10 @@ class LibbyChipRecoveryTest {
                         opens++
                         if (opens == 1 || mode == "repeated") return MockResponse().setResponseCode(403).setBody("""{"result":"missing_chip"}""")
                         assertEquals("Bearer renewed", request.getHeader("Authorization"))
-                        """{"message":"session=fixture","urls":{"web":"https://fixture.libbyapp.com/player","openbook":"https://fixture.libbyapp.com/openbook"}}"""
+                        """{"message":"session=fixture","urls":{"web":"https://fixture.listen.libbyshelf.com/","openbook":"https://fixture.listen.libbyshelf.com/_d/openbook.json","rosters":"https://fixture.listen.libbyshelf.com/_d/roster.json"}}"""
                     }
-                    "/player" -> "player"
-                    "/openbook" -> """{"spine":[{"path":"one.mp3?sig=fixture","-odread-original-path":"one.mp3","audio-duration":1,"-odread-spine-position":0,"-odread-file-bytes":3}]}"""
+                    "/_d/roster.json" -> return MockResponse().setHeader("Set-Cookie", "d=fixture; Path=/").setBody("""[{"id":"title-content","group":"title-content","entries":[{"url":"https://fixture.listen.libbyshelf.com/one.mp3?sig=fixture","bytes":3}]}]""")
+                    "/_d/openbook.json" -> """{"spine":[{"path":"one.mp3?sig=fixture","-odread-original-path":"one.mp3","audio-duration":1,"-odread-spine-position":0,"-odread-file-bytes":3}]}"""
                     "/one.mp3" -> "one"
                     else -> return MockResponse().setResponseCode(404)
                 }
@@ -111,10 +111,10 @@ class LibbyChipRecoveryTest {
                             return MockResponse().setResponseCode(403).setBody("""{"result":"missing_chip"}""")
                         }
                         assertEquals("Bearer renewed-2", auth)
-                        """{"message":"session=fixture","urls":{"web":"https://fixture.libbyapp.com/player","openbook":"https://fixture.libbyapp.com/openbook"}}"""
+                        """{"message":"session=fixture","urls":{"web":"https://fixture.listen.libbyshelf.com/","openbook":"https://fixture.listen.libbyshelf.com/_d/openbook.json","rosters":"https://fixture.listen.libbyshelf.com/_d/roster.json"}}"""
                     }
-                    "/player" -> "player"
-                    "/openbook" -> """{"spine":[{"path":"one.mp3?sig=fixture","-odread-original-path":"one.mp3","audio-duration":1,"-odread-spine-position":0,"-odread-file-bytes":3}]}"""
+                    "/_d/roster.json" -> return MockResponse().setHeader("Set-Cookie", "d=fixture; Path=/").setBody("""[{"id":"title-content","group":"title-content","entries":[{"url":"https://fixture.listen.libbyshelf.com/one.mp3?sig=fixture","bytes":3}]}]""")
+                    "/_d/openbook.json" -> """{"spine":[{"path":"one.mp3?sig=fixture","-odread-original-path":"one.mp3","audio-duration":1,"-odread-spine-position":0,"-odread-file-bytes":3}]}"""
                     "/one.mp3" -> "one"
                     else -> return MockResponse().setResponseCode(404)
                 }
