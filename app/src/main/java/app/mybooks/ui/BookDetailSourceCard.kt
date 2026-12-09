@@ -206,7 +206,7 @@ internal fun detailLoanStatusLabel(offer: CatalogBook): String =
         ModalBottomSheet(onDismissRequest = { lending?.clear(scope.first, scope.second) }) {
             Text("Choose a library card", Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.titleMedium)
             state.options.forEach { option ->
-                TextButton(onClick = { lending?.submit(option) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp)) { Text(listOfNotNull(option.confirmedTitle, option.confirmedLibrary, option.cardLabel, if (option.action == LibbyLendingAction.HOLD) "Place hold" else "Borrow and download").joinToString(" · ")) }
+                TextButton(onClick = { lending?.submit(option) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp)) { Text(listOfNotNull(option.confirmedTitle, option.confirmedLibrary, option.cardLabel, if (option.action == LibbyLendingAction.HOLD) "Place hold" else if (app.mybooks.DistributionChannel.isPlayDistribution) "Borrow and open in Libby" else "Borrow and download").joinToString(" · ")) }
             }
             Spacer(Modifier.height(24.dp))
         }
