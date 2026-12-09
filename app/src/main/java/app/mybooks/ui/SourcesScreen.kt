@@ -148,7 +148,7 @@ internal enum class SourcesLayout(val label: String) { DIRECTORY("Rows"), CARDS(
                             TextButton(onClick = { close(); onSignIn(source.id) }) { Text("Reconnect") }
                         }
                     }
-                    if (source.id == "no.deichman.libby") LibbyDownloadOption(libbySingleM4b, onLibbySingleM4b)
+                    if (source.id == "no.deichman.libby" && !app.mybooks.DistributionChannel.isPlayDistribution) LibbyDownloadOption(libbySingleM4b, onLibbySingleM4b)
                     if (libraryChoice) TextButton(onClick = { close(); onChooseLibbyLibrary() }) { Text(if (libbyLibraryCount > 1) "Manage libraries" else "Change library") }
                     if (account?.signedIn == true && (source.id == "audible" || publicImport)) TextButton(onClick = { close(); onSignOut(source.id) }) { Text("Sign out") }
                     if (!source.builtIn && !DistributionChannel.isPlayDistribution) TextButton(onClick = { close(); onRemove(source.id) }, modifier = Modifier.semantics { contentDescription = "Remove ${source.name}" }) {

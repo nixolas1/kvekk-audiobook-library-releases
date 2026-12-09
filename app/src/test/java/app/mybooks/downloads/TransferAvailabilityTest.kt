@@ -25,6 +25,13 @@ class TransferAvailabilityTest {
         assertNotNull(TransferAvailability.problem("https://books.example/book.mp3", TransferKind.HTTP, "soulseek", true))
     }
 
+    @Test fun playRejectsLibbyPermanentTransfersIncludingMislabeledSources() {
+        assertNotNull(TransferAvailability.problem("libby:card:42", TransferKind.LIBBY, isPlayDistribution = true))
+        assertNotNull(TransferAvailability.problem("libby:card:42", TransferKind.HTTP, isPlayDistribution = true))
+        assertNotNull(TransferAvailability.problem("https://books.example/part.mp3", TransferKind.HTTP, "no.deichman.libby", true))
+        assertNull(TransferAvailability.problem("libby:card:42", TransferKind.LIBBY, "no.deichman.libby", false))
+    }
+
     @Test fun directDistributionRetainsAllTransportKinds() {
         TransferKind.entries.forEach { kind ->
             assertNull(TransferAvailability.problem("magnet:?xt=urn:btih:abc", kind, "soulseek", false))

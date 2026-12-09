@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.mybooks.BuildConfig
+import app.mybooks.DistributionChannel
 import app.mybooks.R
 import app.mybooks.support.*
 import app.mybooks.updates.UpdateSection
@@ -67,6 +68,9 @@ import app.mybooks.updates.UpdateSection
         AboutActionRow(Icons.Rounded.Description, "App license", "GNU GPL v3.0", onClick = { licenseOpen = true })
         AboutActionRow(Icons.Rounded.LibraryBooks, "Third-party notices", onClick = { open(SupportLinks.NOTICES_URL) })
 
+        if (DistributionChannel.isPlayDistribution) {
+            AboutActionRow(Icons.Rounded.PrivacyTip, "Privacy policy", onClick = { open(SupportLinks.PLAY_PRIVACY_URL) })
+        }
         Heading(R.string.about_privacy_heading)
         Body(R.string.about_privacy_no_account)
         Body(R.string.about_privacy_stored)
@@ -79,13 +83,15 @@ import app.mybooks.updates.UpdateSection
 
         Heading(R.string.about_help_heading)
         Body(R.string.about_help_body)
-        FilledTonalButton(onClick = { open(SupportLinks.PROJECT_URL + "/issues") }) { Text(stringResource(R.string.about_help_open_project)) }
-        TextButton(onClick = { open(SupportLinks.SOURCES_URL) }) { Text(stringResource(R.string.about_help_open_sources)) }
-        if (linkFailed) Text(stringResource(R.string.about_link_failed, SupportLinks.PROJECT_URL), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        FilledTonalButton(onClick = { open(SupportLinks.helpUrl()) }) { Text(if (DistributionChannel.isPlayDistribution) "Contact support" else stringResource(R.string.about_help_open_project)) }
+        if (!DistributionChannel.isPlayDistribution) TextButton(onClick = { open(SupportLinks.SOURCES_URL) }) { Text(stringResource(R.string.about_help_open_sources)) }
+        if (linkFailed) Text(stringResource(R.string.about_link_failed, if (DistributionChannel.isPlayDistribution) SupportLinks.PLAY_SUPPORT_URL else SupportLinks.PROJECT_URL), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
 
-        Heading(R.string.about_contribute_heading)
-        Body(R.string.about_contribute_body)
-        TextButton(onClick = { open(SupportLinks.PROJECT_URL + "/blob/main/CONTRIBUTING.md") }) { Text(stringResource(R.string.about_contribute_open)) }
+        if (!DistributionChannel.isPlayDistribution) {
+            Heading(R.string.about_contribute_heading)
+            Body(R.string.about_contribute_body)
+            TextButton(onClick = { open(SupportLinks.PROJECT_URL + "/blob/main/CONTRIBUTING.md") }) { Text(stringResource(R.string.about_contribute_open)) }
+        }
 
         Heading(R.string.about_limits_heading)
         Body(R.string.about_limit_autoplay)

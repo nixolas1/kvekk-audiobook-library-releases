@@ -32,6 +32,7 @@ import com.google.android.gms.cast.MediaQueueItem
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.channels.Channel
+import app.mybooks.DistributionChannel
 import app.mybooks.AudiobookApp
 import app.mybooks.MainActivity
 import app.mybooks.sources.NativePlaybackEvent
@@ -335,7 +336,10 @@ class AudioService : MediaLibraryService() {
                 mediaItems: List<MediaItem>): ListenableFuture<List<MediaItem>> {
                 if (!controllerAccess(controller).canSetMediaItems)
                     return Futures.immediateFailedFuture(SecurityException("Controller cannot select library items"))
-                if (controller.uid == applicationInfo.uid && !isDrivingBridge(controller)) return resolveMediaItems(mediaItems)
+                if (controller.uid == applicationInfo.uid && !isDrivingBridge(controller)) return serviceFuture {
+                    checkLoanPlayback(mediaItems)
+                    resolveMediaItems(mediaItems).get()
+                }
                 return Futures.immediateFailedFuture(SecurityException("Select a driving library book"))
             }
             override fun onSetMediaItems(session: MediaSession, controller: MediaSession.ControllerInfo,
@@ -343,6 +347,7 @@ class AudioService : MediaLibraryService() {
                 if (!controllerAccess(controller).canSetMediaItems)
                     return Futures.immediateFailedFuture(SecurityException("Controller cannot select library items"))
                 if (controller.uid == applicationInfo.uid && !isDrivingBridge(controller)) return serviceFuture {
+                    checkLoanPlayback(mediaItems)
                     MediaSession.MediaItemsWithStartPosition(resolveMediaItems(mediaItems).get(), startIndex, startPositionMs)
                 }
                 return serviceFuture {
@@ -582,6 +587,7 @@ class AudioService : MediaLibraryService() {
     }
 
     private suspend fun validateDrivingBook(book: app.mybooks.data.Book) = withContext(Dispatchers.IO) {
+        check(!blocksManagedLibbyPlayback(book)) { "Open this title in Libby to choose your loan and listen." }
         check(book.tracks.all { track ->
             runCatching {
                 val uri = Uri.parse(track.uri)
@@ -615,6 +621,16 @@ class AudioService : MediaLibraryService() {
         block: (DrivingCatalog) -> LibraryResult<T>): ListenableFuture<LibraryResult<T>> = serviceFuture {
         if (!isCarController(controller)) LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
         else block(drivingCatalog())
+    }
+
+    private suspend fun checkLoanPlayback(mediaItems: List<MediaItem>) {
+        if (!DistributionChannel.isPlayDistribution) return
+        withContext(Dispatchers.IO) {
+            for (id in mediaItems.map { it.mediaId.substringBefore('/') }.distinct()) {
+                val book = app.library.dao.book(id) ?: continue
+                check(!blocksManagedLibbyPlayback(book)) { "Open this title in Libby to choose your loan and listen." }
+            }
+        }
     }
 
     private fun resolveMediaItems(mediaItems: List<MediaItem>): ListenableFuture<List<MediaItem>> {

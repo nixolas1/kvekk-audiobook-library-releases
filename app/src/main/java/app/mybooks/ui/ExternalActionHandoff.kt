@@ -1,5 +1,6 @@
 package app.mybooks.ui
 
+import app.mybooks.sources.purchase.CommercePolicy
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -19,6 +20,7 @@ internal fun libbyLibraryUrl(sourceId: String, url: String): String? {
 }
 
 internal fun openExternalAction(sourceId: String, url: String, startActivity: (Intent) -> Unit) {
+    if (!CommercePolicy.allowsExternalAcquisition(sourceId, url)) return
     val libbyUrl = libbyLibraryUrl(sourceId, url)
     if (libbyUrl != null) {
         try {
@@ -31,13 +33,14 @@ internal fun openExternalAction(sourceId: String, url: String, startActivity: (I
     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(libbyUrl ?: url)))
 }
 
-/** The official app gets the same scoped destination as the embedded web fallback. */
+/** App-first handoff preserves the title scope. Play uses an external browser fallback. */
 internal fun openLibbyApp(url: String, startActivity: (Intent) -> Unit, openWeb: (String) -> Unit) {
     require(isOfficialLibbyDestination(url)) { "Invalid Libby destination." }
     try {
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(LIBBY_PACKAGE))
     } catch (_: ActivityNotFoundException) {
-        openWeb(url)
+        if (app.mybooks.DistributionChannel.isPlayDistribution) startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        else openWeb(url)
     }
 }
 

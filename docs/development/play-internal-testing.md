@@ -47,3 +47,11 @@ Use a compatible physical phone and car while parked. Keep a backup and retain t
 4. Disconnect/reconnect and verify saved position and phone playback remain correct. Record phone/car/Android Auto versions, Play versionCode, screenshots and failures. Leave playback paused and restore any changed test settings.
 
 Report each gate separately: local artifact checks, Console rollout, Play installation/update, and actual car behavior. None substitutes for the next.
+
+## Libby playback boundary and feasibility
+
+Play keeps catalog discovery, cards, borrowing, holds and loan management. It hands a verified library/title page to the official Libby app, with an external-browser fallback. This opens title details rather than selecting an exact card's loan or starting playback. Libby handles playback access, returns and expiry. Kvekk does not prepare, export or publish Libby loan audio in Play, including retries of older jobs. Identified Kvekk-managed loan exports remain on disk with their book records and progress, but Play does not replay them. Separately imported files remain available.
+
+OverDrive documents `audiobook-overdrive` as OverDrive Listen, which [opens in the browser](https://developer.overdrive.com/resources/overdrive-information/content-formats). Its APIs [stopped returning MP3 formats in November 2024](https://developer.overdrive.com/blog/18-nov-2024-format-changes-now-live-in-the-overdrive-apis). [Libby's mobile app manages offline downloads](https://help.libbyapp.com/en-us/6022.htm), while libbyapp.com requires an internet connection. [API access and production circulation integration require OverDrive review](https://developer.overdrive.com/getting-started/application-process).
+
+Kvekk's Thunder catalog requests, Sentry lending/session requests and web openbook/session-cookie handling do not establish access to Libby's native encrypted cache. No public third-party offline audiobook license or SDK was identified in the reviewed official documentation, and no official native file cipher was verified. Adding local AES encryption would not supply a content license or provider-managed expiry. Provider permission and store review remain separate requirements. This handoff does not claim OverDrive or Google Play approval.

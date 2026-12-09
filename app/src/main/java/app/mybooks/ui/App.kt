@@ -349,6 +349,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
         }
         val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
         fun downloadLibbyWithWebPlayer(job: TransferJob) {
+            if (DistributionChannel.isPlayDistribution) return
             if (job.id in preparingLibbyWeb) return
             if (job.state in setOf(TransferStates.FAILED, TransferStates.PAUSED)) app.transfers.resume(job.id)
             val waiting = app.transfers.jobs.value.firstOrNull { it.id == job.id && it.state == TransferStates.WAITING_LIBBY }
@@ -394,9 +395,19 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
             showDownloads()
         }
         fun browseLibby(url: String = "https://libbyapp.com/library/${libbyLibrary.key}") {
+            if (DistributionChannel.isPlayDistribution) {
+                openLibbyApp(url, context::startActivity) { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(it))) }
+                return
+            }
             context.startActivity(Intent(context, LibbyBrowserActivity::class.java).putExtra("url", url))
         }
         fun downloadLibbyLoan(loan: LibbyLoan, candidate: CatalogBook? = null) { task {
+            if (DistributionChannel.isPlayDistribution) {
+                val url = libbyDownloadRecoveryUrl(LibbyReference.encode(loan.cardId, loan.id), emptyList(), loan.libraryKey)
+                if (url == null) message("Refresh your Libby loans before opening this title.")
+                else openLibbyApp(url, context::startActivity) { browseLibby(it) }
+                return@task
+            }
             val acquisition = libbyLoanAcquisition(loan, app.library.dao.allBooks(), app.transfers.jobs.value)
             acquisition.book?.takeIf { it.hasAudio }?.let { playback.play(it); playerOpen = true; return@task }
             if (acquisition.transfer != null) { showDownloads(); return@task }
@@ -472,7 +483,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                 owned = app.sources.audible.libraryOwnershipConfirmed(candidate)
                 if (!owned) {
                     sourceNotice = if (app.sources.audible.libraryAbsenceConfirmed(candidate))
-                        "This book is not in your Audible library. Buy it on Audible, then return here to download it."
+                        if (DistributionChannel.isPlayDistribution) "This book is not in your Audible library. Sync your library to check your owned audiobooks." else "This book is not in your Audible library. Buy it on Audible, then return here to download it."
                     else "Audible ownership could not be verified for this recording and region. Refresh your Audible library and try again."
                     return@task
                 }
@@ -752,7 +763,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                             onCancel = app.transfers::cancel, onSelection = app.transfers::selectFiles, onChangeCover = changeCoverArt, onDeleteDownload = ::deleteDownloadedAudio,
                             libbyRecoveryUrl = { libbyRecoveryUrls[it.source] },
                             onOpenLibby = { url -> openLibbyApp(url, { context.startActivity(it) }, { browseLibby(it) }) },
-                            onLibbyWebDownload = ::downloadLibbyWithWebPlayer, libbyWebPreparing = preparingLibbyWeb,
+                            onLibbyWebDownload = if (DistributionChannel.isPlayDistribution) null else ::downloadLibbyWithWebPlayer, libbyWebPreparing = preparingLibbyWeb,
                             bookActions = { book, dismiss -> app.nativeSourceUi.values.forEach { it.BookMenuItems(book, { prepareDownload(book.discoveryBook()) }, dismiss) } }, bookStatus = { book -> app.nativeSourceUi.values.forEach { it.BookStatus(book) } }) }
                         else LibraryScreen(books, follows, settings.librarySort, onSort = { app.preferences.update(settings.copy(librarySort = it, librarySortDescending = it.defaultDescending)) }, onBook = { detail = it },
                             selectedListId = selectedListId, memberships = libraryMemberships, onManageBookLists = { listsBook = it },
