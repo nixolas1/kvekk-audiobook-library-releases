@@ -14,7 +14,7 @@ class PlayTransferBoundaryTest {
     private fun coordinator(root: File, complete: suspend (TransferJob, List<DownloadedAudio>) -> Unit = { _, _ -> },
         resolver: (suspend (String) -> List<HttpFileInput>)? = null) = DownloadCoordinator(
         destination = { "out" }, onComplete = complete, root = root, publisher = DirPublisher(tmp.newFolder()),
-        http = HttpDownloader(), validate = { _, _ -> null }, startService = {},
+        http = HttpDownloader(), validate = UrlRules::problem, startService = {},
         torrentFactory = { error("Must never initialize torrent engine in Play") },
         streamFactory = { error("No stream fixture") }, httpFilesResolver = resolver, isPlayDistribution = true,
         isSourceAvailable = { it == "librivox" },
@@ -25,8 +25,21 @@ class PlayTransferBoundaryTest {
         try {
             assertThrows(TransferFailure::class.java) { c.enqueue("Book", "soulseek:abc", TransferKind.SOULSEEK) }
             assertThrows(TransferFailure::class.java) { c.enqueue("Book", "custom:42", TransferKind.HTTP_SET) }
+            assertThrows(TransferFailure::class.java) { c.enqueue("Book", "magnet:?xt=urn:btih:" + "a".repeat(40), TransferKind.HTTP_SET) }
             assertThrows(TransferFailure::class.java) { c.enqueue("Book", "https://books.example/book.mp3", TransferKind.HTTP, "custom") }
             assertTrue(c.jobs.value.isEmpty())
+        } finally { c.shutdown() }
+    }
+
+    @Test fun ordinaryMalformedFileSetReferencesRetainFailedJobSemanticsInPlay() {
+        val c = coordinator(tmp.newFolder())
+        try {
+            for (bad in listOf("https://books.example/book.mp3", "librivox:book/with/slash", "nocolon", "librivox:", "UP:case")) {
+                val id = c.enqueue("Book", bad, TransferKind.HTTP_SET)
+                val job = c.jobs.value.single { it.id == id }
+                assertEquals(bad, TransferStates.FAILED, job.state)
+                assertEquals("This audiobook has no valid source reference.", job.error)
+            }
         } finally { c.shutdown() }
     }
 

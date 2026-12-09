@@ -526,7 +526,9 @@ class DownloadCoordinator internal constructor(
 
     private fun transferProblem(source: String, kind: TransferKind, originSourceId: String? = null): String? {
         TransferAvailability.problem(source, kind, originSourceId, isPlayDistribution)?.let { return it }
-        val sourceId = originSourceId ?: if (kind == TransferKind.HTTP_SET) source.substringBefore(':') else null
+        val sourceId = originSourceId ?: if (kind == TransferKind.HTTP_SET && UrlRules.problem(source, kind) == null) {
+            source.substringBefore(':')
+        } else null
         return if (isPlayDistribution && sourceId != null && !isSourceAvailable(sourceId)) {
             "This source is not available in the Google Play version."
         } else null
