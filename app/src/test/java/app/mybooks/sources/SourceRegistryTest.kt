@@ -51,7 +51,18 @@ class SourceRegistryTest {
             override fun getNoBackupFilesDir(): File = files
             override fun getAssets(): AssetManager = throw IOException("No assets in this test")
         }
-        return SourceRegistry(context, native)
+        val repoRoot = sequenceOf(File("."), File("..")).first { File(it, "marketplace/marketplace.json").isFile }
+        return SourceRegistry(context, native, readAsset = { path ->
+            val playAsset = File(repoRoot, "app/src/play/assets/$path")
+            val asset = if (app.mybooks.DistributionChannel.isPlayDistribution && playAsset.isFile) playAsset
+                else File(repoRoot, "marketplace/$path")
+            asset.readText()
+        })
+    }
+
+    @Test fun shippedLibbyDefinitionKeepsNativeLibrarySelection() {
+        val registry = registry(MemoryPrefs())
+        assertTrue(registry.supportsLibbyLibrarySelection())
     }
 
     private fun card(id: String, key: String, name: String) =

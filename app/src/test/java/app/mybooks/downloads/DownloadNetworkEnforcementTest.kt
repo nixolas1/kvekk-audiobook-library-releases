@@ -28,7 +28,7 @@ class DownloadNetworkEnforcementTest {
     @Before fun setUp() { server.start() }
     @After fun tearDown() { made.forEach { it.shutdown() }; server.shutdown() }
 
-    private fun coordinator(policy: DownloadNetworkPolicy?) = DownloadCoordinator(
+    private fun coordinator(policy: DownloadNetworkPolicy?) = DownloadCoordinator(isPlayDistribution = false,
         destination = { "dest" }, onComplete = { _, _ -> }, root = tmp.newFolder("transfers"), publisher = DirPublisher(tmp.newFolder("out")),
         http = HttpDownloader(allowCleartext = true, maxAttempts = 2, backoffMs = { 0 }, spaceReserve = 0),
         validate = { _, _ -> null }, startService = { serviceStarts.incrementAndGet() },

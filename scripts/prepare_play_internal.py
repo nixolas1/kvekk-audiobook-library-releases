@@ -140,6 +140,8 @@ def forbidden_play_descriptors(mapping_text):
 def inspect_play_bundle_policy(bundle_path):
     with zipfile.ZipFile(bundle_path) as archive:
         names = set(archive.namelist())
+        if any(name.startswith('base/lib/') and name.endswith('.so') and 'libtorrent' in name.lower() for name in names):
+            raise ValueError('Play bundle still includes libtorrent native libraries.')
         mapping_entry = 'BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map'
         if mapping_entry not in names:
             raise ValueError('Play bundle is missing the embedded R8 mapping needed to verify class exclusions.')

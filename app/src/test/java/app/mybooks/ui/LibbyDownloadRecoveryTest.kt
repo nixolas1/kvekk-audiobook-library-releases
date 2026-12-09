@@ -14,6 +14,13 @@ class LibbyDownloadRecoveryTest {
         val book = Book(title = "Loan", sourceId = "no.deichman.libby", sourceBookId = "deichman:42", acquisitionUri = ref)
         assertEquals("https://libbyapp.com/library/deichman/everything/page-1/42", libbyDownloadRecoveryUrl(ref, listOf(book)))
     }
+    @Test fun twoCardsUseTheSamePublicTitlePageWithoutExposingTheirLoanIdentity() {
+        val first = libbyDownloadRecoveryUrl(LibbyReference.encode("private-card-one", "42"), emptyList(), "bergen")
+        val second = libbyDownloadRecoveryUrl(LibbyReference.encode("private-card-two", "42"), emptyList(), "bergen")
+        assertEquals(first, second)
+        assertEquals("https://libbyapp.com/library/bergen/everything/page-1/42", first)
+        assertFalse(first!!.contains("private-card"))
+    }
     @Test fun missingOrMismatchedScopeDoesNotGuessSelectedLibraryOrTitle() {
         assertNull(libbyDownloadRecoveryUrl(ref, emptyList()))
         assertNull(libbyDownloadRecoveryUrl(ref, listOf(Book(title = "Same title", sourceId = "no.deichman.libby", sourceBookId = "bergen:43", acquisitionUri = ref))))

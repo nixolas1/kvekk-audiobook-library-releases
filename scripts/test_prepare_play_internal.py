@@ -25,6 +25,16 @@ class PlayBundlePolicyTest(unittest.TestCase):
             self._write_bundle(bundle)
             ppi.inspect_play_bundle_policy(bundle)
 
+    def test_rejects_libtorrent_native_library_for_each_abi(self):
+        with TemporaryDirectory() as tmp:
+            for abi in ('arm64-v8a', 'x86_64'):
+                bundle = Path(tmp) / f'play-{abi}.aab'
+                self._write_bundle(bundle)
+                with zipfile.ZipFile(bundle, 'a') as archive:
+                    archive.writestr(f'base/lib/{abi}/libtorrent4j.so', b'ELF')
+                with self.assertRaisesRegex(ValueError, 'libtorrent native'):
+                    ppi.inspect_play_bundle_policy(bundle)
+
     def test_rejects_abb_asset_and_catalog_entry(self):
         with TemporaryDirectory() as tmp:
             bundle = Path(tmp) / "play-abb.aab"
