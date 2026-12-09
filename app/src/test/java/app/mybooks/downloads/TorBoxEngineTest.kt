@@ -268,7 +268,7 @@ class TorBoxCoordinatorTest {
 
     @After fun tearDown() { made.forEach { it.shutdown() }; server.shutdown() }
 
-    private fun coordinator(sign: Boolean = true) = DownloadCoordinator(
+    private fun coordinator(sign: Boolean = true) = DownloadCoordinator(isPlayDistribution = false,
         destination = { "dest" }, onComplete = { _, a -> completed += a }, root = root, publisher = DirPublisher(out),
         http = HttpDownloader(allowCleartext = true, maxAttempts = 2, backoffMs = { 0 }, spaceReserve = 0),
         validate = UrlRules::problem, startService = {}, torrentFactory = { throw IllegalStateException("no native") },

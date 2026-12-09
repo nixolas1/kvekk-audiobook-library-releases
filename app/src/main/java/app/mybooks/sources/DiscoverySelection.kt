@@ -15,6 +15,10 @@ internal fun sourceEnabled(selected: Set<String>?, id: String): Boolean = if (se
 /** A bundled source installed for the first time joins an explicit selection, unless it is opt-in; a null selection already covers it. */
 internal fun selectionAfterBundledInstall(selected: Set<String>?, id: String): Set<String>? =
     if (selected == null || id in OFF_BY_DEFAULT_SOURCES) selected else selected + id
+/** Visible controls in a restricted distribution must not erase selections for hidden direct sources. */
+internal fun selectionAfterVisibleEdit(previous: Set<String>?, requested: Set<String>, visibleIds: Set<String>): Set<String> =
+    requested + previous.orEmpty().filterNot { it in visibleIds }
+
 internal class DiscoverySelection(context: Context, private val prefs: android.content.SharedPreferences = context.getSharedPreferences("discovery-sources", Context.MODE_PRIVATE)) {
     private val mutable = MutableStateFlow(prefs.getStringSet("enabled", null)?.toSet())
     val state = mutable.asStateFlow()

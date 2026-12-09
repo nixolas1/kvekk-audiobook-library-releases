@@ -21,12 +21,20 @@ import java.security.MessageDigest
 data class SourceAccount(val sourceId: String, val signedIn: Boolean)
 
 /** Account-independent plugins use the same discovery/acquisition boundary as the native Audible client. */
-class SourceRegistry(context: Context, private val nativeSources: NativeSourceRegistry = NativeSourceRegistry(emptyList())) {
+class SourceRegistry(
+    context: Context,
+    private val nativeSources: NativeSourceRegistry = NativeSourceRegistry(emptyList()),
+    private val readAsset: (String) -> String = { path -> context.assets.open(path).bufferedReader().use { it.readText() } },
+) {
     private val context = context.applicationContext
     private val selection = DiscoverySelection(this.context)
     val discoverySelection = selection.state
     fun discoveryEnabled(id: String) = sourceEnabled(discoverySelection.value, id)
-    fun selectDiscoverySources(ids: Set<String>) = selection.update(ids)
+    fun selectDiscoverySources(ids: Set<String>) = selection.update(
+        if (app.mybooks.DistributionChannel.isPlayDistribution) {
+            selectionAfterVisibleEdit(discoverySelection.value, ids, sources.value.map { it.id }.toSet())
+        } else ids
+    )
     /** True when turning [id] on for discovery must first show its one-time usage terms. */
     fun needsSourceTerms(id: String) = !selection.termsAccepted(id)
     fun acceptSourceTerms(id: String) = selection.acceptTerms(id)
@@ -184,7 +192,7 @@ class SourceRegistry(context: Context, private val nativeSources: NativeSourceRe
         return when (app.mybooks.sources.SourceJson.parse(json).jsonObject["execution"]?.jsonPrimitive?.content) {
             SourcePackage.EXECUTION -> {
                 val pkg = SourcePackage.parse(json)
-                val bundled = if (pkg.id == LIBBY_SOURCE_ID) runCatching { context.assets.open("plugins/deichman-libby.source.json").bufferedReader().use { it.readText() } }.getOrNull() else null
+                val bundled = if (pkg.id == LIBBY_SOURCE_ID) runCatching { readAsset("plugins/deichman-libby.source.json") }.getOrNull() else null
                 if (bundled != null && app.mybooks.sources.SourceJson.parse(json) == app.mybooks.sources.SourceJson.parse(bundled))
                     LibbyCatalogSource(json, fetcher) { _libbyLibraries.value }
                 else DeclarativeSource(pkg, fetcher)
@@ -192,9 +200,9 @@ class SourceRegistry(context: Context, private val nativeSources: NativeSourceRe
             HtmlSourcePackage.EXECUTION -> {
                 val pkg = HtmlSourcePackage.parse(json)
                 if (pkg.id == "audiobookbay") {
-                    val catalog = Marketplace.parse(context.assets.open("marketplace.json").bufferedReader().use { it.readText() }, OFFICIAL_CATALOG_BASE)
+                    val catalog = Marketplace.parse(readAsset("marketplace.json"), OFFICIAL_CATALOG_BASE)
                     val entry = catalog.entries.singleOrNull { it.id == pkg.id } ?: throw SourceException.ProtectedSource(pkg.id)
-                    val bundled = context.assets.open(bundledPackageAssetPath(entry.packageUrl)).bufferedReader().use { it.readText() }
+                    val bundled = readAsset(bundledPackageAssetPath(entry.packageUrl))
                     requireBundledAbbPackage(json, bundled, entry)
                 }
                 HtmlCatalogSource(pkg, secrets)
@@ -203,15 +211,24 @@ class SourceRegistry(context: Context, private val nativeSources: NativeSourceRe
         }
     }
     private val includedSourceKinds: Map<String, String> by lazy {
-        runCatching { Marketplace.parse(context.assets.open("marketplace.json").bufferedReader().use { it.readText() },
+        runCatching { Marketplace.parse(readAsset("marketplace.json"),
             OFFICIAL_CATALOG_BASE)
             .entries.associate { it.id to it.kind } }.getOrDefault(emptyMap())
     }
     /** Same semantic kinds displayed by the included marketplace; unknown community sources stay unclassified. */
     fun sourceKindLabels(): Map<String, String> = includedSourceKinds + mapOf(
         "audible" to "Owned audiobooks", "audiobookdb" to "Metadata only", "soulseek" to "Peer-to-peer downloads")
-    private val store = SourceStore(dir, fetcher, listOf(audible) + nativeSources.all.mapNotNull { it.catalog }, ::createPackage)
-    init { installIncludedOnce() }
+    private val bundledPackages: List<String>? = if (app.mybooks.DistributionChannel.isPlayDistribution) {
+        val catalog = Marketplace.parse(readAsset("marketplace.json"), OFFICIAL_CATALOG_BASE)
+        catalog.entries.map { entry ->
+            readAsset(bundledPackageAssetPath(entry.packageUrl)).also {
+                Marketplace.verify(it, entry)
+            }
+        }
+    } else null
+    private val store = SourceStore(dir, fetcher, listOf(audible) + nativeSources.all.mapNotNull { it.catalog },
+        bundledPackages = bundledPackages, packageFactory = ::createPackage)
+    init { if (!app.mybooks.DistributionChannel.isPlayDistribution) installIncludedOnce() }
     private val _accounts = MutableStateFlow(accountSnapshot())
     val accounts: StateFlow<List<SourceAccount>> get() = _accounts
     val sources: StateFlow<List<SourceInfo>> get() = store.sources
@@ -221,12 +238,15 @@ class SourceRegistry(context: Context, private val nativeSources: NativeSourceRe
         app.mybooks.support.PluginDiagnostic(source.id, signedIn = account?.signedIn)
     }
     val loadProblems: List<String> get() = store.loadProblems
+    fun isSourceAvailable(id: String): Boolean =
+        sources.value.any { it.id == id } || nativeSources[id] != null ||
+            (id == AudibleSource.LIBRARY_SOURCE_ID && sources.value.any { it.id == AudibleSource.CATALOG_SOURCE_ID })
 
     /** Seed trusted bundled packages once; deleting one is permanent until the user reinstalls it. */
     private fun installIncludedOnce() {
         val prefs = context.getSharedPreferences("source-plugin-bootstrap", 0)
         installBundledMarketplace(
-            readAsset = { path -> context.assets.open(path).bufferedReader().use { it.readText() } },
+            readAsset = readAsset,
             dir = dir,
             store = store,
             prefs = prefs,
@@ -370,6 +390,7 @@ class SourceRegistry(context: Context, private val nativeSources: NativeSourceRe
             "https://${(audible.signedInMarket() ?: AudibleMarkets.US).storeHost}/pd/${book.id}"
         } else null
     suspend fun install(json: String, origin: String = SourceStore.ORIGIN_UNKNOWN): SourceInfo = withContext(Dispatchers.IO) {
+        if (app.mybooks.DistributionChannel.isPlayDistribution) return@withContext store.install(json, origin)
         // Validate first. A package changing its account boundaries must not inherit old session cookies.
         val incoming = createPackage(json)
         val oldFile = File(dir, SourceStore.fileName(incoming.info.id))
@@ -386,6 +407,7 @@ class SourceRegistry(context: Context, private val nativeSources: NativeSourceRe
         store.preview(json)
     }
     suspend fun remove(id: String) {
+        if (app.mybooks.DistributionChannel.isPlayDistribution) throw SourceException.ProtectedSource(id)
         val source = store.source(id)
         require(!source.info.builtIn) { "Included native sources cannot be removed." }
         (source as? HtmlCatalogSource)?.logout()

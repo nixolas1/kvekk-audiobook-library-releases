@@ -3,6 +3,7 @@
 package app.mybooks.ui
 
 import app.mybooks.DistributionChannel
+import app.mybooks.downloads.TransferAvailability
 import app.mybooks.updates.LocalUpdateScreenUncovered
 import app.mybooks.updates.ProfileUpdateNotice
 import app.mybooks.downloads.LibbyReference
@@ -162,7 +163,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
         var libbyLibraryOpen by rememberSaveable { mutableStateOf(false) }
         var publicLibrarySource by rememberSaveable { mutableStateOf<String?>(null) }
         var marketplaceOpen by rememberSaveable { mutableStateOf(false) }
-        LaunchedEffect(installUrl) { if (installUrl != null) marketplaceOpen = true }
+        LaunchedEffect(installUrl) { if (installUrl != null && !DistributionChannel.isPlayDistribution) marketplaceOpen = true }
         val pageState = rememberSaveableStateHolder()
         val pageKey = "$tab:${when (tab) { 0 -> libraryRoot; 1 -> discoveryRoot; else -> profileRoot }}"
         val exploreSearchSession = rememberExploreSearchSession()
@@ -370,6 +371,10 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
             }
         }
         fun startDownload(title: String, reference: String, kind: TransferKind, sourceId: String? = null) {
+            if (!TransferAvailability.allows(kind, reference, sourceId)) {
+                message("This download is not available in the Google Play version.")
+                return
+            }
             if (kind == TransferKind.TORRENT && !app.preferences.state.value.torrentChoiceMade && !app.torBox.isAuthenticated()) {
                 torrentChoice = PendingBookDownload(title, reference, kind, sourceId)
                 return
@@ -864,7 +869,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
             onDismiss = { libbyLibraryOpen = false },
         )
         publicLibrarySource?.let { sourceId -> PublicLibrarySheet(app, sourceId, sources.firstOrNull { it.id == sourceId }?.name ?: sourceId, onDismiss = { publicLibrarySource = null }) }
-        torrentChoice?.let { waiting ->
+        torrentChoice?.takeUnless { DistributionChannel.isPlayDistribution }?.let { waiting ->
             AlertDialog(onDismissRequest = { torrentChoice = null }, title = { Text(stringResource(R.string.ui_how_would_you_like_to_download_6c9757)) },
                 text = { Text(stringResource(R.string.ui_download_torrents_directly_on_this_phone_or_c_d64470)) },
                 confirmButton = { TextButton(onClick = { torrentChoice = null; afterTorBox = waiting; torBoxSignIn = true }) { Text(stringResource(R.string.ui_connect_torbox_8df1d9)) } },
@@ -874,7 +879,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                     startDownload(waiting.title, waiting.reference, waiting.kind, waiting.sourceId)
                 }) { Text(stringResource(R.string.ui_download_on_this_phone_6fed9f)) } })
         }
-        if (torBoxSignIn) TorBoxSignIn(onDismiss = { torBoxSignIn = false; afterTorBox = null }, onSignIn = { key ->
+        if (torBoxSignIn && !DistributionChannel.isPlayDistribution) TorBoxSignIn(onDismiss = { torBoxSignIn = false; afterTorBox = null }, onSignIn = { key ->
             app.torBox.signIn(key)
             torBoxConnected = true
             app.preferences.update(app.preferences.state.value.copy(useTorBox = true, torrentChoiceMade = true))
@@ -885,7 +890,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
         termsSource?.let { id -> SourceTermsDialog(sources.firstOrNull { it.id == id }?.name ?: id, onDismiss = { termsSource = null }, onAccept = {
             app.sources.acceptSourceTerms(id); app.sources.selectDiscoverySources(discoverySources.map { it.id }.toSet() + id); termsSource = null }) }
         passwordSource?.let { source -> SourcePasswordSignIn(source.name, app.sources.allowedHosts(source.id).joinToString(), onDismiss = { passwordSource = null }, onSignIn = { username, password -> app.sources.signIn(source.id, username, password); message("Signed in to ${source.name}") }) }
-        if (marketplaceOpen) MarketplaceScreen(sources, onInstall = { json, origin ->
+        if (marketplaceOpen && !DistributionChannel.isPlayDistribution) MarketplaceScreen(sources, onInstall = { json, origin ->
             task { sourceInstall = SourceInstallRequest(json, app.sources.preview(json), origin, app.sources.replacementOf(json)) }
         }, onDismiss = { marketplaceOpen = false }, initialUrl = installUrl, onInitialUrlConsumed = onInstallUrlConsumed,
             onImport = { sourcePicker.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) })
@@ -1097,7 +1102,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
             if (initialKind == TransferKind.AAXC) {
                 Text(stringResource(R.string.ui_download_from_your_audible_library_the_app_pr_ad2791))
             } else {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) { TransferKind.entries.filter { it != TransferKind.UPLOAD && it != TransferKind.AAXC && it != TransferKind.HTTP_SET && it != TransferKind.LIBBY && it != TransferKind.OFFLINE_DRM && it != TransferKind.SOULSEEK && (it != TransferKind.TORBOX || torBoxConnected) }.forEach { value -> FilterChip(selected = kind == value, onClick = { kind = value }, label = { Text(value.name) }) } }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) { TransferKind.entries.filter { it != TransferKind.UPLOAD && it != TransferKind.AAXC && it != TransferKind.HTTP_SET && it != TransferKind.LIBBY && it != TransferKind.OFFLINE_DRM && it != TransferKind.SOULSEEK && TransferAvailability.allows(it) && (it != TransferKind.TORBOX || torBoxConnected) }.forEach { value -> FilterChip(selected = kind == value, onClick = { kind = value }, label = { Text(value.name) }) } }
                 OutlinedTextField(source, { source = it }, label = { Text(if (kind in setOf(TransferKind.TORRENT, TransferKind.TORBOX)) "Magnet link" else "Audio or stream URL") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }), maxLines = 4)
@@ -1106,7 +1111,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
             if (!hasFolder) Text(stringResource(R.string.ui_choose_your_audio_folder_on_the_next_step_it__f668ff), color = Muted, fontSize = 12.sp)
             if (kind == TransferKind.HLS || kind == TransferKind.DASH) Text(stringResource(R.string.ui_streaming_downloads_may_use_an_offline_packag_fef2e0), color = Muted, fontSize = 12.sp)
         }
-    }, confirmButton = { TextButton(onClick = { onStart(title.trim().ifBlank { suggestedDownloadTitle(source) }, source.trim(), kind) }, enabled = source.isNotBlank()) { Text(stringResource(R.string.ui_download_d6eafe)) } }, dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_cancel_19766e)) } })
+    }, confirmButton = { TextButton(onClick = { onStart(title.trim().ifBlank { suggestedDownloadTitle(source) }, source.trim(), kind) }, enabled = source.isNotBlank() && TransferAvailability.allows(kind, source)) { Text(stringResource(R.string.ui_download_d6eafe)) } }, dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_cancel_19766e)) } })
 }
 
 @Composable internal fun BookDetail(app: AudiobookApp, book: Book, registeredSources: List<SourceInfo>, saved: List<Book>, follows: List<Follow>, taste: List<Taste>, onTaste: (CatalogBook, String?) -> Unit, onBrowseTarget: (DiscoveryTarget) -> Unit, onSimilar: (CatalogBook) -> Unit, onPlay: () -> Unit, onFinish: () -> Unit, onFollow: (Follow) -> Unit, onRemove: () -> Unit, onUnlink: () -> Unit, onRemoveBook: () -> Unit, onDownload: () -> Unit,
@@ -1232,6 +1237,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
             HorizontalDivider()
             NativeAudibleSettings()
         }
+        if (!DistributionChannel.isPlayDistribution) {
         HorizontalDivider()
         Text(stringResource(R.string.ui_torrent_downloads_671324), fontWeight = FontWeight.SemiBold)
         Text(stringResource(R.string.ui_download_on_this_phone_or_let_your_torbox_acc_5a6ab6), color = Muted, style = MaterialTheme.typography.bodySmall)
@@ -1242,6 +1248,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
             OutlinedButton(onClick = onTorBoxConnect, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.ui_connect_torbox_8df1d9)) }
         }
         HorizontalDivider()
+        }
         }
         if (section == "Playback") {
         PlaybackPreferences(settings, onUpdate)

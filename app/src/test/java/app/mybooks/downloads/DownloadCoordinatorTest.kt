@@ -76,7 +76,7 @@ class DownloadCoordinatorTest {
         upload: (suspend (String, (Int, Long, Long) -> Unit) -> Unit)? = null,
         libby: (() -> app.mybooks.sources.libby.LibbyClient)? = null,
         singleM4b: () -> Boolean = { false },
-    ) = DownloadCoordinator(
+    ) = DownloadCoordinator(isPlayDistribution = false,
         destination = { dest }, onComplete = { t, a -> completed += t.title to a }, root = root, publisher = publisher,
         http = HttpDownloader(allowCleartext = true, maxAttempts = 2, backoffMs = { 0 }, spaceReserve = 0),
         validate = validate, startService = { serviceStarts.incrementAndGet() },
@@ -273,7 +273,7 @@ class DownloadCoordinatorTest {
         val legacy = ProtectedAudioEngine(secrets, HttpDownloader(), resolve = {
             legacyCalls.incrementAndGet(); throw TransferFailure("Legacy fixture reached")
         }, convert = { _, _, _, _, _ -> error("unused") })
-        return DownloadCoordinator(destination = { null }, onComplete = { t, a -> completed += t.title to a }, root = root,
+        return DownloadCoordinator(isPlayDistribution = false, destination = { null }, onComplete = { t, a -> completed += t.title to a }, root = root,
             publisher = publisher, http = HttpDownloader(), validate = { _, _ -> null }, startService = {},
             torrentFactory = { error("unused") }, streamFactory = { error("unused") },
             protectedAudioFactory = { legacy }, nativeAudioFactory = { native }).also { made += it } to legacyCalls
@@ -380,7 +380,7 @@ class DownloadCoordinatorTest {
                 releaseVerification.await()
                 output.writeText("playable fixture")
             }, spaceReserve = 0, validUrl = { true })
-        val coordinator = DownloadCoordinator(
+        val coordinator = DownloadCoordinator(isPlayDistribution = false,
             destination = { dest }, onComplete = { _, _ -> }, root = root, publisher = publisher,
             http = HttpDownloader(), validate = { _, _ -> null }, startService = {},
             torrentFactory = { error("unused") }, streamFactory = { error("unused") }, protectedAudioFactory = { engine },
@@ -680,7 +680,7 @@ class DownloadCoordinatorTest {
                 DownloadedAudio("audible-offline://$id", "Book", "audio/mp4", offlinePackage = true, durationMs = 5000, sizeBytes = 400)
             override suspend fun remove(id: String) { removed += id }
         }
-        val playCoordinator = DownloadCoordinator(
+        val playCoordinator = DownloadCoordinator(isPlayDistribution = false,
             destination = { null },
             onComplete = { t, a -> completed += t.title to a },
             root = root,
@@ -702,7 +702,7 @@ class DownloadCoordinatorTest {
             override suspend fun tryDownload(id: String, locator: String, title: String, onStatus: (String, String?) -> Unit, onProgress: (Long, Long) -> Unit): DownloadedAudio? = null
             override suspend fun remove(id: String) { removed += id }
         }
-        val playUnsupported = DownloadCoordinator(
+        val playUnsupported = DownloadCoordinator(isPlayDistribution = false,
             destination = { null },
             onComplete = { t, a -> completed += t.title to a },
             root = root,
