@@ -40,6 +40,16 @@ class BackupCodecInteropTest {
         output.writeText(encoded)
     }
 
+    @Test fun artworkGradientPreferenceRestoresAndOlderBackupsKeepDefault() {
+        val backup = fixture()
+        val encoded = BackupCodec.encode(backup.copy(settings = backup.settings.copy(playerArtworkGradient = false)))
+        assertFalse(BackupCodec.decode(encoded).settings.playerArtworkGradient)
+        val oldBackup = encoded.replace(",\"playerArtworkGradient\":false", "")
+            .replace("\"playerArtworkGradient\":false,", "")
+        assertFalse(oldBackup.contains("playerArtworkGradient"))
+        assertTrue(BackupCodec.decode(oldBackup).settings.playerArtworkGradient)
+    }
+
     @Test fun decodeSwiftExportWhenExplicitlyRequested() {
         val path = System.getProperty("myaudiobooks.swiftBackup") ?: System.getenv("MYAUDIOBOOKS_SWIFT_BACKUP_FIXTURE") ?: return
         val restored = BackupCodec.decode(File(path).readText())

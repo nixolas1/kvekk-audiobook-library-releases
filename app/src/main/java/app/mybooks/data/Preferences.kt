@@ -37,6 +37,7 @@ data class ListeningSettings(
     val showUpdateNotice: Boolean = true,
     val autoSleepOnlyWhileCharging: Boolean = false,
     val libbySingleM4b: Boolean = false,
+    val playerArtworkGradient: Boolean = true,
 )
 class Preferences(context: Context) {
     private val prefs = context.getSharedPreferences("preferences", Context.MODE_PRIVATE)
@@ -61,7 +62,8 @@ class Preferences(context: Context) {
         hideNowPlayingMetadata = prefs.getBoolean("hideNowPlayingMetadata", false),
         showUpdateNotice = prefs.getBoolean("showUpdateNotice", true),
         autoSleepOnlyWhileCharging = prefs.getBoolean("autoSleepOnlyWhileCharging", false),
-        libbySingleM4b = prefs.getBoolean("libbySingleM4b", false)))
+        libbySingleM4b = prefs.getBoolean("libbySingleM4b", false),
+        playerArtworkGradient = prefs.getBoolean("playerArtworkGradient", true)))
     private fun readTime(key: String, fallback: PlayerTime) =
         PlayerTime.entries.firstOrNull { it.name == prefs.getString(key, null) } ?: fallback
     val state = mutable.asStateFlow()
@@ -89,6 +91,7 @@ class Preferences(context: Context) {
             .putBoolean("showUpdateNotice", value.showUpdateNotice)
             .putBoolean("autoSleepOnlyWhileCharging", value.autoSleepOnlyWhileCharging)
             .putBoolean("libbySingleM4b", value.libbySingleM4b)
+            .putBoolean("playerArtworkGradient", value.playerArtworkGradient)
             .putFloat("playbackSpeed", value.playbackSpeed.coerceIn(.5f, 2f)).apply()
         mutable.value = value
         listeners.removeAll { it.get() == null }

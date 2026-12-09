@@ -139,7 +139,7 @@ internal fun Modifier.playerMiniSheetDrag(state: PlayerSheetState, onExpand: () 
 /** Fullscreen at rest; Library stays mounted underneath throughout the gesture. */
 @Composable
 internal fun PlayerSheet(open: Boolean, onClose: () -> Unit,
-    miniBounds: androidx.compose.ui.geometry.Rect?, miniContainerBounds: androidx.compose.ui.geometry.Rect? = null, bottomNavigation: @Composable () -> Unit = {}, compactContent: @Composable () -> Unit = {}, artworkTint: Color? = null, state: PlayerSheetState = remember { PlayerSheetState() }, content: @Composable (PlayerEntranceMotion, Modifier) -> Unit) {
+    miniBounds: androidx.compose.ui.geometry.Rect?, miniContainerBounds: androidx.compose.ui.geometry.Rect? = null, bottomNavigation: @Composable () -> Unit = {}, compactContent: @Composable () -> Unit = {}, artworkTint: Color? = null, artworkGradientEnabled: Boolean = true, state: PlayerSheetState = remember { PlayerSheetState() }, content: @Composable (PlayerEntranceMotion, Modifier) -> Unit) {
     var expansion by state.expansion
     val scope = rememberCoroutineScope()
     val close = rememberUpdatedState(onClose)
@@ -161,7 +161,7 @@ internal fun PlayerSheet(open: Boolean, onClose: () -> Unit,
         // replace the sheet color halfway through a swipe.
         val journeyTint = remember(open || state.visible) { artworkTint }
         val tint = journeyTint ?: MaterialTheme.colorScheme.primary
-        val topColor = if (background == Color.Black) background else
+        val topColor = if (!artworkGradientEnabled || background == Color.Black) sheetColor else
             lerp(sheetColor, tint, .38f * expansion)
         val sheetBrush = Brush.verticalGradient(listOf(topColor, sheetColor), endY = height * .8f)
         fun settle(target: Float) = state.settle(scope, target)
