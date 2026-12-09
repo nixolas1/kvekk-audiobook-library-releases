@@ -4,20 +4,6 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DiscoverySelectionTest {
-    @Test fun visibleEditPreservesHiddenExplicitSelectionsAndAppliesVisibleToggles() {
-        val previous = setOf("community.private", "soulseek", "goodreads")
-        val visible = setOf("goodreads", "org.archive.librivox")
-        val updated = selectionAfterVisibleEdit(previous, setOf("org.archive.librivox"), visible)
-        assertEquals(setOf("community.private", "soulseek", "org.archive.librivox"), updated)
-        assertFalse(sourceEnabled(updated, "goodreads"))
-        assertTrue(sourceEnabled(updated, "org.archive.librivox"))
-        assertFalse(sourceEnabled(updated, "community.disabled"))
-    }
-    @Test fun visibleEditKeepsExplicitEmptyAndNullTransitionsPredictable() {
-        val visible = setOf("goodreads", "org.archive.librivox")
-        assertEquals(emptySet<String>(), selectionAfterVisibleEdit(emptySet(), emptySet(), visible))
-        assertEquals(setOf("goodreads"), selectionAfterVisibleEdit(null, setOf("goodreads"), visible))
-    }
     @Test fun legacyInstallKeepsAllInstalledSources() { assertTrue(sourceEnabled(null, "audible")); assertTrue(sourceEnabled(null, "community.new")) }
     @Test fun audiobookBayIsOffByDefaultButHonorsExplicitChoice() {
         assertFalse(sourceEnabled(null, "audiobookbay"))

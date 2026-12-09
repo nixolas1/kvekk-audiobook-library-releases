@@ -1,6 +1,5 @@
 package app.mybooks.ui
 
-import app.mybooks.sources.purchase.CommercePolicy
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -117,7 +116,7 @@ internal fun detailLoanStatusLabel(offer: CatalogBook): String =
                             onClick = { more = false; onMoreResults() })
                         if (release != null || language != null) DropdownMenuItem(text = { Text("Recording details") },
                             onClick = { more = false; details = true })
-                        if (landingPage != null && CommercePolicy.allowsEditionLink(offer.sourceId) && CommercePolicy.allowsNavigation(landingPage)) DropdownMenuItem(text = { Text("Open in $sourceName") },
+                        if (landingPage != null) DropdownMenuItem(text = { Text("Open in $sourceName") },
                             leadingIcon = { Icon(Icons.AutoMirrored.Rounded.OpenInNew, null) }, onClick = { more = false; onOpenSource() })
                     }
                 }
@@ -153,7 +152,7 @@ internal fun detailLoanStatusLabel(offer: CatalogBook): String =
                     if (matchingLoanCount > 0) TextButton(onClick = onManageLoan) {
                         Text(if (matchingLoanCount == 1) "Manage loan" else "Manage loans", style = MaterialTheme.typography.labelMedium)
                     }
-                    if ((CommercePolicy.allowsEditionLink(offer.sourceId) || isOwned || CommercePolicy.allowsPurchases) && !suppressAcquisition && matchingLoanCount <= 1 && !(isAudible && downloadable && downloadAction != null) && !(isAudible && isOwned && releasePending)) {
+                    if (!suppressAcquisition && matchingLoanCount <= 1 && !(isAudible && downloadable && downloadAction != null) && !(isAudible && isOwned && releasePending)) {
                         FilledTonalButton(onClick = if (isAudible && !isOwned) onOpenSource else onAcquire,
                             enabled = !isAudible || isOwned || landingPage != null) {
                             Text(when {
@@ -206,7 +205,7 @@ internal fun detailLoanStatusLabel(offer: CatalogBook): String =
         ModalBottomSheet(onDismissRequest = { lending?.clear(scope.first, scope.second) }) {
             Text("Choose a library card", Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.titleMedium)
             state.options.forEach { option ->
-                TextButton(onClick = { lending?.submit(option) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp)) { Text(listOfNotNull(option.confirmedTitle, option.confirmedLibrary, option.cardLabel, if (option.action == LibbyLendingAction.HOLD) "Place hold" else if (app.mybooks.DistributionChannel.isPlayDistribution) "Borrow and open in Libby" else "Borrow and download").joinToString(" · ")) }
+                TextButton(onClick = { lending?.submit(option) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp)) { Text(listOfNotNull(option.confirmedTitle, option.confirmedLibrary, option.cardLabel, if (option.action == LibbyLendingAction.HOLD) "Place hold" else "Borrow and download").joinToString(" · ")) }
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -255,7 +254,7 @@ internal fun detailLoanStatusLabel(offer: CatalogBook): String =
                     })
                 }
                 rowLoans.size > 1 -> TextButton(onClick = onManageLoan) { Text("Manage loans") }
-                rowLoans.isNotEmpty() -> if (!suppressAcquisition) FilledTonalButton(onClick = acquire, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (app.mybooks.DistributionChannel.isPlayDistribution) "Open title in Libby" else "Download") }
+                rowLoans.isNotEmpty() -> if (!suppressAcquisition) FilledTonalButton(onClick = acquire, modifier = Modifier.heightIn(min = 48.dp)) { Text("Download") }
                 hold != null || placed?.action == LibbyLendingAction.HOLD -> TextButton(onClick = openInLibby) { Text("Open in Libby") }
                 !connected -> FilledTonalButton(onClick = { onConnect(rowOffer) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Connect") }
                 libbyOfferAvailability(rowOffer) == null -> TextButton(onClick = openInLibby) { Text("Check in Libby") }

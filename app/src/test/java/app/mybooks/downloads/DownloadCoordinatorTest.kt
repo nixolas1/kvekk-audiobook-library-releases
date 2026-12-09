@@ -76,7 +76,7 @@ class DownloadCoordinatorTest {
         upload: (suspend (String, (Int, Long, Long) -> Unit) -> Unit)? = null,
         libby: (() -> app.mybooks.sources.libby.LibbyClient)? = null,
         singleM4b: () -> Boolean = { false },
-    ) = DownloadCoordinator(isPlayDistribution = false,
+    ) = DownloadCoordinator(
         destination = { dest }, onComplete = { t, a -> completed += t.title to a }, root = root, publisher = publisher,
         http = HttpDownloader(allowCleartext = true, maxAttempts = 2, backoffMs = { 0 }, spaceReserve = 0),
         validate = validate, startService = { serviceStarts.incrementAndGet() },
@@ -90,40 +90,6 @@ class DownloadCoordinatorTest {
             delay(25)
         }
         throw AssertionError("job $id never reached $state; is ${jobs.value.firstOrNull { it.id == id }}")
-    }
-
-    @Test fun playRejectsNewAndRestoredLibbyJobsBeforeAnyPreparationOrPublishing() {
-        val reference = LibbyReference.encode("private-card", "42")
-        val id = "00000000-0000-0000-0000-000000000042"
-        val record = JobRecord(id, "Loan", reference, TransferKind.LIBBY, 1L).apply {
-            state = TransferStates.WAITING_LIBBY
-            originSourceId = "no.deichman.libby"
-        }
-        val libraryPhase = JobRecord("00000000-0000-0000-0000-000000000043", "Older loan", reference, TransferKind.LIBBY, 2L).apply {
-            state = TransferStates.PAUSED
-            phase = JobRecord.PHASE_LIBRARY
-        }
-        JobStore(File(root, "jobs-v${JobStore.SCHEMA}.json")).save(listOf(record, libraryPhase))
-        val play = DownloadCoordinator(isPlayDistribution = true,
-            destination = { dest }, root = root, publisher = publisher,
-            http = HttpDownloader(allowCleartext = true, spaceReserve = 0),
-            validate = { _, _ -> null },
-            torrentFactory = { throw AssertionError("Play Libby job must not initialize torrents") },
-            streamFactory = { throw AssertionError("Play Libby job must not initialize streams") },
-            onComplete = { _, _ -> throw AssertionError("Play must not publish loan audio") },
-            startService = { serviceStarts.incrementAndGet() },
-            libbyFactory = { throw AssertionError("Play must not initialize loan extraction") },
-        ).also { made += it }
-        assertEquals(TransferStates.FAILED, play.jobs.value.single { it.id == id }.state)
-        assertFalse(play.resumePreparedLibby(id))
-        assertEquals(TransferStates.FAILED, play.jobs.value.single { it.id == libraryPhase.id }.state)
-        play.resume(libraryPhase.id)
-        assertEquals(TransferStates.FAILED, play.jobs.value.single { it.id == libraryPhase.id }.state)
-        play.resume(id)
-        assertEquals(TransferStates.FAILED, play.jobs.value.single { it.id == id }.state)
-        assertThrows(TransferFailure::class.java) { play.enqueue("Loan", reference, TransferKind.LIBBY) }
-        assertEquals(0, serviceStarts.get())
-        assertTrue(out.listFiles().orEmpty().isEmpty())
     }
 
     @Test fun libbyDownloadWaitsWithoutWorkerAndDeduplicatesResume() {
@@ -307,7 +273,7 @@ class DownloadCoordinatorTest {
         val legacy = ProtectedAudioEngine(secrets, HttpDownloader(), resolve = {
             legacyCalls.incrementAndGet(); throw TransferFailure("Legacy fixture reached")
         }, convert = { _, _, _, _, _ -> error("unused") })
-        return DownloadCoordinator(isPlayDistribution = false, destination = { null }, onComplete = { t, a -> completed += t.title to a }, root = root,
+        return DownloadCoordinator(destination = { null }, onComplete = { t, a -> completed += t.title to a }, root = root,
             publisher = publisher, http = HttpDownloader(), validate = { _, _ -> null }, startService = {},
             torrentFactory = { error("unused") }, streamFactory = { error("unused") },
             protectedAudioFactory = { legacy }, nativeAudioFactory = { native }).also { made += it } to legacyCalls
@@ -414,7 +380,7 @@ class DownloadCoordinatorTest {
                 releaseVerification.await()
                 output.writeText("playable fixture")
             }, spaceReserve = 0, validUrl = { true })
-        val coordinator = DownloadCoordinator(isPlayDistribution = false,
+        val coordinator = DownloadCoordinator(
             destination = { dest }, onComplete = { _, _ -> }, root = root, publisher = publisher,
             http = HttpDownloader(), validate = { _, _ -> null }, startService = {},
             torrentFactory = { error("unused") }, streamFactory = { error("unused") }, protectedAudioFactory = { engine },
@@ -714,7 +680,7 @@ class DownloadCoordinatorTest {
                 DownloadedAudio("audible-offline://$id", "Book", "audio/mp4", offlinePackage = true, durationMs = 5000, sizeBytes = 400)
             override suspend fun remove(id: String) { removed += id }
         }
-        val playCoordinator = DownloadCoordinator(isPlayDistribution = false,
+        val playCoordinator = DownloadCoordinator(
             destination = { null },
             onComplete = { t, a -> completed += t.title to a },
             root = root,
@@ -736,7 +702,7 @@ class DownloadCoordinatorTest {
             override suspend fun tryDownload(id: String, locator: String, title: String, onStatus: (String, String?) -> Unit, onProgress: (Long, Long) -> Unit): DownloadedAudio? = null
             override suspend fun remove(id: String) { removed += id }
         }
-        val playUnsupported = DownloadCoordinator(isPlayDistribution = false,
+        val playUnsupported = DownloadCoordinator(
             destination = { null },
             onComplete = { t, a -> completed += t.title to a },
             root = root,

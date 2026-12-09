@@ -77,7 +77,6 @@ class MainActivity : ComponentActivity() {
         }
     }
     private fun handleInstallIntent(intent: Intent?) {
-        if (DistributionChannel.isPlayDistribution) return
         // Only our own VIEW links; the data is validated and only ever opens a preview.
         val data = intent?.takeIf { it.action == Intent.ACTION_VIEW }?.dataString ?: return
         pendingInstall = when (val r = InstallLink.parse(data)) {
@@ -100,7 +99,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // On recreation (rotation) restore what is still pending; never replay an already consumed launch intent.
         if (savedInstanceState != null) {
-            pendingInstall = savedInstanceState.getString(STATE_PENDING).takeUnless { DistributionChannel.isPlayDistribution }
+            pendingInstall = savedInstanceState.getString(STATE_PENDING)
             pendingRelease = savedInstanceState.getString("pending-release")
         } else if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
             handleInstallIntent(intent)

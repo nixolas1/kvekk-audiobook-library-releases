@@ -16,46 +16,6 @@ class SourceStoreTest {
     private val fetcher = FakeFetcher { ok("""{"items":[{"id":"1","title":"Hit"}]}""") }
     private fun store(dir: File = File(tmp.root, "sources")) = SourceStore(dir, fetcher)
 
-    @Test fun bundledOnlyIgnoresCachedPackagesAndKeepsFilesUntouched() {
-        val dir = File(tmp.root, "sources").apply { mkdirs() }
-        val shipped = packageJson()
-        val old = shipped.replace("Example", "Untrusted cached source")
-        val cached = File(dir, SourceStore.fileName("org.example.books")).apply { writeText(old) }
-        val custom = File(dir, SourceStore.fileName("org.custom.books")).apply {
-            writeText(packageJson(id = "org.custom.books"))
-        }
-        val origins = File(dir, "origins.json").apply { writeText("{\"org.example.books\":\"file\"}") }
-        val parsed = mutableListOf<String>()
-        val restricted = SourceStore(dir, fetcher, packageFactory = {
-            parsed += it
-            DeclarativeSource(SourcePackage.parse(it), fetcher)
-        }, bundledPackages = listOf(shipped))
-
-        assertEquals(listOf(shipped), parsed)
-        assertEquals(listOf("audiobookdb", "org.example.books"), restricted.sources.value.map { it.id })
-        assertEquals(SourceStore.ORIGIN_BUNDLED, restricted.originOf("org.example.books"))
-        assertEquals(old, cached.readText())
-        assertTrue(custom.isFile)
-        assertEquals("{\"org.example.books\":\"file\"}", origins.readText())
-        assertThrows(SourceException.SourceNotFound::class.java) { restricted.source("org.custom.books") }
-        assertThrows(SourceException.InvalidPackage::class.java) { restricted.preview(old) }
-        assertThrows(SourceException.InvalidPackage::class.java) { restricted.install(old) }
-        assertEquals(listOf(shipped), parsed)
-        restricted.install(shipped)
-        assertEquals(old, cached.readText())
-        assertThrows(SourceException.ProtectedSource::class.java) { restricted.remove("org.example.books") }
-        assertEquals(old, cached.readText())
-    }
-
-    @Test fun bundledOnlyUsesShippedPackageWithoutCreatingSourceDirectory() {
-        val dir = File(tmp.root, "fresh-sources")
-        val shipped = packageJson()
-        val restricted = SourceStore(dir, fetcher, bundledPackages = listOf(shipped))
-        assertTrue(restricted.sources.value.any { it.id == "org.example.books" })
-        assertEquals(SourceStore.ORIGIN_BUNDLED, restricted.originOf("org.example.books"))
-        assertFalse(dir.exists())
-    }
-
     @Test fun startsWithBuiltInOnly() {
         val s = store()
         assertEquals(listOf("audiobookdb"), s.sources.value.map { it.id })

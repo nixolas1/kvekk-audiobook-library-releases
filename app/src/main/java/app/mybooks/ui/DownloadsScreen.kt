@@ -169,9 +169,7 @@ import app.mybooks.downloads.*
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             DownloadRowHeader(title, stage, primaryAction = {
-                if (job.kind == TransferKind.LIBBY && app.mybooks.DistributionChannel.isPlayDistribution) {
-                    if (libbyUrl != null) TextButton(onClick = { onOpenLibby(libbyUrl) }) { Text("Open title in Libby") }
-                } else when (job.state) {
+                when (job.state) {
                     TransferStates.SELECTING_FILES -> FilledTonalIconButton(onClick = onChooseFiles, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Rounded.PlaylistAddCheck, "Choose files for $title")
                     }
@@ -219,7 +217,7 @@ import app.mybooks.downloads.*
             if (progress.isNotEmpty()) Text(progress, color = Muted, style = MaterialTheme.typography.bodySmall)
             job.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             if (job.kind == TransferKind.LIBBY && job.state in setOf(TransferStates.WAITING_LIBBY, TransferStates.FAILED) && libbyUrl != null) {
-                onLibbyWebDownload?.takeUnless { app.mybooks.DistributionChannel.isPlayDistribution }?.let { start ->
+                onLibbyWebDownload?.let { start ->
                     Text("Kvekk will connect to Libby and prepare this loan automatically.",
                         color = Muted, style = MaterialTheme.typography.bodySmall)
                     Button(onClick = start, enabled = !libbyWebPreparing, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -229,7 +227,7 @@ import app.mybooks.downloads.*
                 TextButton(onClick = { onOpenLibby(libbyUrl) }, enabled = !libbyWebPreparing, modifier = Modifier.heightIn(min = 48.dp)) {
                     Icon(Icons.Rounded.OpenInNew, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(if (app.mybooks.DistributionChannel.isPlayDistribution) "Open title in Libby" else "Open in Libby")
+                    Text("Open in Libby")
                 }
             }
             if (job.kind == TransferKind.LIBBY && job.state in setOf(TransferStates.WAITING_LIBBY, TransferStates.FAILED) && libbyUrl == null) {

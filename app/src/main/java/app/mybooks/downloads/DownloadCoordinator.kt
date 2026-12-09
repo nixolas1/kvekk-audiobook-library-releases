@@ -70,8 +70,6 @@ class DownloadCoordinator internal constructor(
     private val nativeOfflineDownload: (suspend (String, String, String, (String, String?) -> Unit, (Long, Long) -> Unit) -> DownloadedAudio)? = null,
     private val nativeOfflineRemove: (suspend (String) -> Boolean)? = null,
     private val soulseekFactory: (() -> app.mybooks.sources.soulseek.SoulseekDownloadEngine)? = null,
-    private val isPlayDistribution: Boolean = DistributionChannel.isPlayDistribution,
-    private val isSourceAvailable: (String) -> Boolean = { true },
 ) {
     constructor(
         context: Context,
@@ -86,7 +84,6 @@ class DownloadCoordinator internal constructor(
         nativeOfflineDownload: (suspend (String, String, String, (String, String?) -> Unit, (Long, Long) -> Unit) -> DownloadedAudio)? = null,
         nativeOfflineRemove: (suspend (String) -> Boolean)? = null,
         soulseekEngine: app.mybooks.sources.soulseek.SoulseekDownloadEngine? = null,
-        isSourceAvailable: (String) -> Boolean = { true },
         onComplete: suspend (job: TransferJob, assets: List<DownloadedAudio>) -> Unit,
     ) : this(
         destination = { destination()?.toString() },
@@ -113,7 +110,6 @@ class DownloadCoordinator internal constructor(
         nativeOfflineDownload = nativeOfflineDownload,
         nativeOfflineRemove = nativeOfflineRemove,
         soulseekFactory = soulseekEngine?.let { engine -> { engine } },
-        isSourceAvailable = isSourceAvailable,
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -163,13 +159,6 @@ class DownloadCoordinator internal constructor(
                 if (r.kind == TransferKind.LIBBY && r.phase == JobRecord.PHASE_DOWNLOAD && r.state != TransferStates.READY && r.state != TransferStates.CANCELLED) {
                     waitForLibby(r)
                 }
-                if (r.state != TransferStates.READY && r.state != TransferStates.CANCELLED && (r.kind == TransferKind.LIBBY || r.phase != JobRecord.PHASE_LIBRARY)) {
-                    transferProblem(r.source, r.kind, r.originSourceId)?.let { problem ->
-                        r.state = TransferStates.FAILED
-                        r.error = problem
-                        r.detail = null
-                    }
-                }
                 records[r.id] = r
             }
         }
@@ -181,7 +170,6 @@ class DownloadCoordinator internal constructor(
     // ---- public API -------------------------------------------------------------------------
 
     fun enqueue(title: String, source: String, kind: TransferKind, originSourceId: String? = null): String {
-        transferProblem(source, kind, originSourceId)?.let { throw TransferFailure(it) }
         val cleanSource = if (kind == TransferKind.TORRENT || kind == TransferKind.TORBOX) {
             TorrentNetworkPolicy.sanitizedMagnet(source.trim()) ?: throw TransferFailure("The magnet link is not valid.")
         } else source.trim()
@@ -237,9 +225,7 @@ class DownloadCoordinator internal constructor(
         synchronized(lock) {
             val r = records[id] ?: return
             if (r.state !in RESUMABLE && r.state != TransferStates.WAITING_LIBBY) return
-            val problem = if (r.kind == TransferKind.LIBBY || r.phase != JobRecord.PHASE_LIBRARY) transferProblem(r.source, r.kind, r.originSourceId) else null
-            if (problem != null) { r.state = TransferStates.FAILED; r.error = problem; r.detail = null }
-            else if (r.kind == TransferKind.LIBBY && r.phase == JobRecord.PHASE_DOWNLOAD) waitForLibby(r)
+            if (r.kind == TransferKind.LIBBY && r.phase == JobRecord.PHASE_DOWNLOAD) waitForLibby(r)
             else { markQueued(r); start = true }
         }
         afterUserChange(start)
@@ -247,7 +233,6 @@ class DownloadCoordinator internal constructor(
 
     /** The visible official browser has staged a one-shot, exact-job preparation. */
     fun resumePreparedLibby(id: String): Boolean {
-        if (isPlayDistribution) return false
         synchronized(lock) {
             val r = records[id] ?: return false
             if (r.kind != TransferKind.LIBBY || r.phase != JobRecord.PHASE_DOWNLOAD ||
@@ -425,14 +410,6 @@ class DownloadCoordinator internal constructor(
     }
 
     private fun markQueued(r: JobRecord) {
-        if (r.kind == TransferKind.LIBBY || r.phase != JobRecord.PHASE_LIBRARY) {
-            transferProblem(r.source, r.kind, r.originSourceId)?.let { problem ->
-                r.state = TransferStates.FAILED
-                r.error = problem
-                r.detail = null
-                return
-            }
-        }
         autoSelectSingle(r)
         r.state = if ((r.kind == TransferKind.TORRENT || r.kind == TransferKind.TORBOX) && r.files.isNotEmpty() && r.selected == null) TransferStates.SELECTING_FILES
         else TransferStates.QUEUED
@@ -484,9 +461,6 @@ class DownloadCoordinator internal constructor(
 
     private suspend fun supervise(r: JobRecord) {
         try {
-            if (r.kind == TransferKind.LIBBY || r.phase != JobRecord.PHASE_LIBRARY) {
-                transferProblem(r.source, r.kind, r.originSourceId)?.let { throw TransferFailure(it) }
-            }
             when {
                 r.phase == JobRecord.PHASE_LIBRARY -> libraryPhase(r)
                 r.phase == JobRecord.PHASE_PUBLISH -> publishPhase(r)
@@ -525,16 +499,6 @@ class DownloadCoordinator internal constructor(
             log("job ${r.id} failed: ${e.javaClass.simpleName}")
             fail(r, "Unexpected error (${e.javaClass.simpleName}).")
         }
-    }
-
-    private fun transferProblem(source: String, kind: TransferKind, originSourceId: String? = null): String? {
-        TransferAvailability.problem(source, kind, originSourceId, isPlayDistribution)?.let { return it }
-        val sourceId = originSourceId ?: if (kind == TransferKind.HTTP_SET && UrlRules.problem(source, kind) == null) {
-            source.substringBefore(':')
-        } else null
-        return if (isPlayDistribution && sourceId != null && !isSourceAvailable(sourceId)) {
-            "This source is not available in the Google Play version."
-        } else null
     }
 
     private suspend fun runUpload(r: JobRecord) {
@@ -603,7 +567,6 @@ class DownloadCoordinator internal constructor(
     }
 
     private suspend fun runLibby(r: JobRecord) {
-        if (isPlayDistribution) throw TransferFailure("Listen to this loan in Libby.")
         val client = libbyFactory?.invoke() ?: throw TransferFailure("Libby downloads are unavailable.")
         val reference = LibbyReference.decode(r.source) ?: throw TransferFailure("Invalid Libby loan reference.")
         setState(r, TransferStates.RESOLVING, "Refreshing the Libby loan")
@@ -709,9 +672,6 @@ class DownloadCoordinator internal constructor(
         } catch (e: Exception) {
             log("job ${r.id} source resolve failed: ${e.javaClass.simpleName}")
             throw TransferFailure("The source could not list the audio files. Check the connection and tap resume.", retryable = true)
-        }
-        inputs.forEach { input ->
-            transferProblem(input.url, TransferKind.HTTP)?.let { throw TransferFailure(it) }
         }
         synchronized(lock) {
             r.files = inputs.mapIndexed { index, file -> TorrentFileChoice(index, file.name.ifBlank { "Audio file ${index + 1}" }, file.expectedBytes ?: 0) }

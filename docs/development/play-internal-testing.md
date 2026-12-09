@@ -8,12 +8,6 @@ The account owner checks for an existing Play Console account and Kvekk app reco
 
 Use **Kvekk**, the existing Android application ID from Gradle, and the owner's chosen contact, language and pricing. Package names are permanent. Complete the declarations and dashboard requirements actually presented; local builds do not establish policy acceptance. See [create an app](https://support.google.com/googleplay/android-developer/answer/9859152?hl=en).
 
-## Privacy and reviewer access
-
-The intended Play privacy policy is [https://kvekk.no/play-privacy](https://kvekk.no/play-privacy), with the [privacy contact section](https://kvekk.no/play-privacy#contact). Verify the published release and both public destinations before entering them in Play Console. A local page or passing build does not establish that either URL is deployed or accepted by Google.
-
-For review, a fresh install needs no Kvekk account. Open Explore, search LibriVox for a public-domain title such as *Pride and Prejudice*, choose its LibriVox recording, select an audio destination folder when prompted, download and play it from Library. A second account-free path is to import a reviewer-owned MP3 or M4B through Library's folder/file import and play it. Provider-account features are optional and do not gate these paths. Verify both journeys on the submitted build before giving these instructions to reviewers.
-
 ## Preserve APK-to-Play update compatibility
 
 1. Record the established public APK's package and app-signing certificate SHA-256. Coordinate one increasing versionCode across Play and GitHub, including the tester's installed version. Preserve the existing library and grants.
@@ -53,11 +47,3 @@ Use a compatible physical phone and car while parked. Keep a backup and retain t
 4. Disconnect/reconnect and verify saved position and phone playback remain correct. Record phone/car/Android Auto versions, Play versionCode, screenshots and failures. Leave playback paused and restore any changed test settings.
 
 Report each gate separately: local artifact checks, Console rollout, Play installation/update, and actual car behavior. None substitutes for the next.
-
-## Libby playback boundary and feasibility
-
-Play keeps catalog discovery, cards, borrowing, holds and loan management. It hands a verified library/title page to the official Libby app, with an external-browser fallback. This opens title details rather than selecting an exact card's loan or starting playback. Libby handles playback access, returns and expiry. Kvekk does not prepare, export or publish Libby loan audio in Play, including retries of older jobs. Identified Kvekk-managed loan exports remain on disk with their book records and progress, but Play does not replay them. Separately imported files remain available.
-
-OverDrive documents `audiobook-overdrive` as OverDrive Listen, which [opens in the browser](https://developer.overdrive.com/resources/overdrive-information/content-formats). Its APIs [stopped returning MP3 formats in November 2024](https://developer.overdrive.com/blog/18-nov-2024-format-changes-now-live-in-the-overdrive-apis). [Libby's mobile app manages offline downloads](https://help.libbyapp.com/en-us/6022.htm), while libbyapp.com requires an internet connection. [API access and production circulation integration require OverDrive review](https://developer.overdrive.com/getting-started/application-process).
-
-Kvekk's Thunder catalog requests, Sentry lending/session requests and web openbook/session-cookie handling do not establish access to Libby's app-managed offline files or an offline license for another player. No public third-party offline audiobook license or SDK was identified in the reviewed official documentation, and no official native file cipher was verified. Adding local AES encryption would not supply a content license or provider-managed expiry. Provider permission and store review remain separate requirements. This handoff does not claim OverDrive or Google Play approval.

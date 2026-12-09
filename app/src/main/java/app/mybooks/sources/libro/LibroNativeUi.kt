@@ -1,6 +1,5 @@
 package app.mybooks.sources.libro
 
-import app.mybooks.sources.purchase.CommercePolicy
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -85,7 +84,7 @@ internal class LibroNativeUi(private val app: AudiobookApp, private val reposito
         }
     }
     @Composable override fun BookMenuItems(book: Book, onDownload: () -> Unit, onDismiss: () -> Unit) {
-        if (book.sourceId != sourceId || !CommercePolicy.allowsPurchases) return
+        if (book.sourceId != sourceId) return
         val uri = LocalUriHandler.current
         book.sourceBookId?.takeIf { Regex("[0-9]{13}").matches(it) }?.let { isbn ->
             DropdownMenuItem(text = { Text("Open on Libro.fm") }, leadingIcon = { Icon(Icons.Rounded.OpenInNew, contentDescription = null) }, onClick = {
@@ -95,14 +94,12 @@ internal class LibroNativeUi(private val app: AudiobookApp, private val reposito
         }
     }
     @Composable override fun SearchFailure(query: String) {
-        if (!CommercePolicy.allowsPurchases) return
         val uri = LocalUriHandler.current
         var error by remember { mutableStateOf<String?>(null) }
         OutlinedButton(onClick = { runCatching { uri.openUri(LibroSource.searchUrl(query)) }.onFailure { error = "No browser could open Libro.fm." } }) { Text("Search Libro.fm in browser") }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
     @Composable private fun OfficialEdition(book: CatalogBook) {
-        if (!CommercePolicy.allowsPurchases) return
         val uri = LocalUriHandler.current
         var error by remember(book.id) { mutableStateOf<String?>(null) }
         val url = book.sourceUrl?.let(LibroSource::canonicalProduct) ?: book.id.takeIf { Regex("[0-9]{13}").matches(it) }?.let(LibroSource::productUrl)
@@ -153,7 +150,7 @@ internal class LibroNativeUi(private val app: AudiobookApp, private val reposito
                         }, enabled = state != LibroAcquisitionState.CHECKING) {
                             Text(if (state == LibroAcquisitionState.FILES) "Open Files" else "Check library", style = MaterialTheme.typography.labelMedium)
                         }
-                        if (CommercePolicy.allowsPurchases && showPurchase && state.mayOfferPurchase()) FilledTonalButton(onClick = {
+                        if (showPurchase && state.mayOfferPurchase()) FilledTonalButton(onClick = {
                             runCatching { uri.openUri(LibroSource.productUrl(book.id)) }.onFailure { browserError = "No browser could open this edition." }
                         }) { Text("Buy") }
                     }
@@ -184,7 +181,7 @@ internal class LibroNativeUi(private val app: AudiobookApp, private val reposito
                 }
             }
             }
-            if (CommercePolicy.allowsPurchases && showPurchase && state.mayOfferPurchase(target?.hasAudio == true)) OfficialEdition(book)
+            if (showPurchase && state.mayOfferPurchase(target?.hasAudio == true)) OfficialEdition(book)
             browserError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
         }
     }

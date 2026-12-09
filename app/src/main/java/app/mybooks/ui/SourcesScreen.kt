@@ -25,7 +25,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
-import app.mybooks.DistributionChannel
 import app.mybooks.sources.SourceAccount
 import app.mybooks.sources.SourceInfo
 import app.mybooks.support.SupportLinks
@@ -71,7 +70,7 @@ internal enum class SourcesLayout(val label: String) { DIRECTORY("Rows"), CARDS(
             IconButton(onClick = { reordering = true }) { Icon(Icons.Rounded.SwapVert, "Reorder sources") }
         } }
         item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!DistributionChannel.isPlayDistribution) OutlinedButton(onClick = onMarketplace, modifier = Modifier.weight(1f)) {
+            OutlinedButton(onClick = onMarketplace, modifier = Modifier.weight(1f)) {
                 Icon(Icons.Rounded.Explore, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Marketplace")
             }
             TextButton(onClick = onImportFolder, modifier = Modifier.weight(1f)) {
@@ -148,10 +147,10 @@ internal enum class SourcesLayout(val label: String) { DIRECTORY("Rows"), CARDS(
                             TextButton(onClick = { close(); onSignIn(source.id) }) { Text("Reconnect") }
                         }
                     }
-                    if (source.id == "no.deichman.libby" && !app.mybooks.DistributionChannel.isPlayDistribution) LibbyDownloadOption(libbySingleM4b, onLibbySingleM4b)
+                    if (source.id == "no.deichman.libby") LibbyDownloadOption(libbySingleM4b, onLibbySingleM4b)
                     if (libraryChoice) TextButton(onClick = { close(); onChooseLibbyLibrary() }) { Text(if (libbyLibraryCount > 1) "Manage libraries" else "Change library") }
                     if (account?.signedIn == true && (source.id == "audible" || publicImport)) TextButton(onClick = { close(); onSignOut(source.id) }) { Text("Sign out") }
-                    if (!source.builtIn && !DistributionChannel.isPlayDistribution) TextButton(onClick = { close(); onRemove(source.id) }, modifier = Modifier.semantics { contentDescription = "Remove ${source.name}" }) {
+                    if (!source.builtIn) TextButton(onClick = { close(); onRemove(source.id) }, modifier = Modifier.semantics { contentDescription = "Remove ${source.name}" }) {
                         Icon(Icons.Rounded.DeleteOutline, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Remove source")
                     }
                 })
@@ -162,12 +161,10 @@ internal enum class SourcesLayout(val label: String) { DIRECTORY("Rows"), CARDS(
             item("metadata-heading") { Text("Metadata & recommendations", Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             item("librarything-connection") { LibraryThingConnectionCard() }
         }
-        if (!DistributionChannel.isPlayDistribution) {
         item { TextButton(onClick = onInstall) {
             Icon(Icons.Rounded.AddLink, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("Import source JSON")
         } }
         item { Text("Manage torrent downloads in Profile → Downloads.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
-        }
         item("request-source") {
             Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Missing a source?", style = MaterialTheme.typography.titleSmall)

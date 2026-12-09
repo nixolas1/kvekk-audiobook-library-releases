@@ -1,6 +1,5 @@
 package app.mybooks.ui
 
-import app.mybooks.sources.purchase.CommercePolicy
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -34,7 +33,6 @@ internal val LocalPurchaseOffersLoader = staticCompositionLocalOf<PurchaseOffers
 
 /** Persistent and reversible: completion, actual acquisition and saved taste jointly control this insight. */
 @Composable internal fun EnjoyedBookInsight(app: AudiobookApp, book: CatalogBook, local: Book?, taste: List<Taste>, exactOffers: List<CatalogBook>, modifier: Modifier = Modifier) {
-    if (!CommercePolicy.allowsPurchases) return
     val liked = local != null && taste.any { it.verdict == "liked" && catalogWorkKey(it.book) == catalogWorkKey(local.discoveryBook()) }
     if (local == null || !shouldOfferBookSupport(local) || !liked) return
     val loader = LocalPurchaseOffersLoader.current

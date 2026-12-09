@@ -297,7 +297,7 @@ internal fun libbyFilterLoans(
     choosingCard?.let { options -> ModalBottomSheet(onDismissRequest = { choosingCard = null; titleLibrary?.let { key -> titleId?.let { id -> lendingRequests.clear(key, id) } } }) {
         Text("Choose a library card", Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.titleMedium)
         options.forEach { option -> TextButton(onClick = { choosingCard = null; busy = true; lendingRequests.submit(option) },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp)) { Text(listOfNotNull(option.confirmedTitle, option.confirmedLibrary, option.cardLabel, if (option.action == LibbyLendingAction.HOLD) "Place hold" else if (app.mybooks.DistributionChannel.isPlayDistribution) "Borrow and open in Libby" else "Borrow and download").joinToString(" · ")) } }
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp)) { Text(listOfNotNull(option.confirmedTitle, option.confirmedLibrary, option.cardLabel, if (option.action == LibbyLendingAction.HOLD) "Place hold" else "Borrow and download").joinToString(" · ")) } }
         Spacer(Modifier.height(24.dp))
     } }
     fun openSetupWebsite(url: String) {
@@ -417,7 +417,7 @@ internal fun libbyFilterLoans(
                             option.period?.let { Text("Loan period: $it ${option.units.orEmpty()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             when (option.action) {
                                 LibbyLendingAction.BORROW -> {
-                                    Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = { submit(option) }) { Text(if (app.mybooks.DistributionChannel.isPlayDistribution) "Borrow and open in Libby" else "Borrow and download") }
+                                    Button(enabled = !busy, modifier = Modifier.fillMaxWidth(), onClick = { submit(option) }) { Text("Borrow and download") }
                                 }
                                 LibbyLendingAction.HOLD -> Button(enabled = !busy, onClick = { submit(option) }) { Text("Place hold") }
                                 LibbyLendingAction.OFFICIAL -> {
@@ -462,7 +462,7 @@ internal fun libbyFilterLoans(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Bring your loans here", fontFamily = libraryTypeface, style = MaterialTheme.typography.headlineSmall)
-                    Text(if (app.mybooks.DistributionChannel.isPlayDistribution) "Connect your library cards to browse loans, borrow and place holds. Listen in Libby." else "Connect the library cards you already use in Libby to download and listen in Kvekk.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Connect the library cards you already use in Libby to download and listen in Kvekk.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedTextField(value = code, onValueChange = { value -> code = value.filter(Char::isDigit).take(8) },
                         label = { Text("Setup code from Libby") }, singleLine = true, enabled = !busy,
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
@@ -680,11 +680,6 @@ internal fun libbyFilterLoans(
 
 @Composable private fun LibbyOfflineAction(loan: LibbyLoan, enabled: Boolean,
     acquisition: LibbyLoanAcquisition, onDownload: (LibbyLoan) -> Unit, onPlay: (Book) -> Unit, onDownloads: () -> Unit) {
-    if (app.mybooks.DistributionChannel.isPlayDistribution) {
-        Button(enabled = enabled, onClick = { onDownload(loan) }, modifier = Modifier.fillMaxWidth()) { Text("Open title in Libby") }
-        Text("Open this title in Libby to choose your loan and listen. Libby manages returns and expiry.", style = MaterialTheme.typography.bodySmall)
-        return
-    }
     val local = acquisition.book?.takeIf { it.hasAudio }
     when {
         local != null -> Button(onClick = { onPlay(local) }, modifier = Modifier.fillMaxWidth()) { Text("Play") }
@@ -695,7 +690,6 @@ internal fun libbyFilterLoans(
 
 /** Official loan controls stay scoped to the verified library and title, including duplicate cards. */
 @Composable private fun LibbyOfficialLoanAction(loan: LibbyLoan, books: List<Book>) {
-    if (app.mybooks.DistributionChannel.isPlayDistribution) return
     val context = LocalContext.current
     val url = libbyDownloadRecoveryUrl(app.mybooks.downloads.LibbyReference.encode(loan.cardId, loan.id), books, loan.libraryKey) ?: return
     var failed by remember(url) { mutableStateOf(false) }

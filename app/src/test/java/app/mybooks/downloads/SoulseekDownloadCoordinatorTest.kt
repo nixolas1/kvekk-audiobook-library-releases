@@ -40,7 +40,7 @@ class SoulseekDownloadCoordinatorTest {
         made.forEach { it.shutdown() }
     }
 
-    private fun coordinator(engine: SoulseekDownloadEngine) = DownloadCoordinator(isPlayDistribution = false,
+    private fun coordinator(engine: SoulseekDownloadEngine) = DownloadCoordinator(
         destination = { "dest" },
         onComplete = { job, assets -> completed += job to assets },
         root = root,

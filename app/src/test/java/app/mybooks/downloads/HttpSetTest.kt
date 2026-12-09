@@ -167,7 +167,6 @@ class HttpSetCoordinatorTest {
     @After fun tearDown() { made.forEach { it.shutdown() }; server.shutdown() }
 
     private fun coordinator(resolver: (suspend (String) -> List<HttpFileInput>)?) = DownloadCoordinator(
-        isPlayDistribution = false,
         destination = { "dest" }, onComplete = { t, a -> completed += t to a }, root = root, publisher = DirPublisher(out),
         http = HttpDownloader(allowCleartext = true, maxAttempts = 1, backoffMs = { 0 }, spaceReserve = 0),
         validate = UrlRules::problem, startService = {},
