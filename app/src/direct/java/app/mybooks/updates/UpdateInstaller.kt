@@ -31,6 +31,7 @@ internal object UpdateInstaller {
     private var initialized = false
     @Volatile private var generation = 0
     private var confirmationIntent: Intent? = null
+    private var automaticPrompt: FocusedUpdatePrompt? = null
     private class VerificationFailure : Exception()
     private class InstallFailure : Exception()
     private val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
@@ -51,6 +52,7 @@ internal object UpdateInstaller {
     fun cancel(context: Context) {
         generation++
         confirmationIntent = null
+        automaticPrompt = null
         pending = null
         pendingFixture = null
         job?.cancel()
@@ -69,13 +71,17 @@ internal object UpdateInstaller {
         }
     }
 
-    fun start(context: Context, release: UpdateManifest) {
+    fun start(context: Context, release: UpdateManifest, prompt: FocusedUpdatePrompt? = null) {
+        if (mutable.value.busy) return
+        automaticPrompt = prompt
         startDownload(context, release, null)
     }
 
     /** Instrumentation-only byte source; production calls always use the pinned HTTPS transport. */
-    internal fun startFixture(context: Context, release: UpdateManifest, file: java.io.File) {
+    internal fun startFixture(context: Context, release: UpdateManifest, file: java.io.File, prompt: FocusedUpdatePrompt? = null) {
         check(app.mybooks.BuildConfig.DEBUG && context.packageName.endsWith("qa"))
+        if (mutable.value.busy) return
+        automaticPrompt = prompt
         startDownload(context, release) { file.inputStream() }
     }
 
@@ -221,13 +227,20 @@ internal object UpdateInstaller {
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             @Suppress("DEPRECATION")
             val confirmation = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+            // Android can redeliver a pending-action result. Only its first delivery may launch.
+            if (confirmationIntent != null) return
             confirmationIntent = confirmation
-            if (confirmation != null) mutable.value = InstallState(busy = true,
-                message = "Download verified. Continue to Android to approve installation.", confirmation = true)
-            else cancel(context)
+            if (confirmation != null) {
+                mutable.value = InstallState(busy = true,
+                    message = "Download verified. Continue to Android to approve installation.", confirmation = true)
+                val prompt = automaticPrompt
+                automaticPrompt = null
+                prompt?.whenReady { continueInstallation(context) }
+            } else cancel(context)
             return
         }
         confirmationIntent = null
+        automaticPrompt = null
         activeSession = null
         mutable.value = InstallState(message = when (status) {
             PackageInstaller.STATUS_SUCCESS -> "Update installed"

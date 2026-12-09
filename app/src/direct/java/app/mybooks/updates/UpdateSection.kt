@@ -123,16 +123,26 @@ import kotlinx.coroutines.launch
 @Composable private fun rememberUpdateInstallAction(open: (String) -> Unit): (UpdateManifest) -> Unit {
     val context = androidx.compose.ui.platform.LocalContext.current
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    DisposableEffect(owner) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val uncovered by rememberUpdatedState(LocalUpdateScreenUncovered.current)
+    val prompt = remember(owner, view) {
+        FocusedUpdatePrompt {
+            uncovered && owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) && view.hasWindowFocus()
+        }
+    }
+    DisposableEffect(owner, prompt) {
         UpdateInstaller.initialize(context)
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) UpdateInstaller.resume(context)
         }
         owner.lifecycle.addObserver(observer)
-        onDispose { owner.lifecycle.removeObserver(observer) }
+        onDispose {
+            prompt.dispose()
+            owner.lifecycle.removeObserver(observer)
+        }
     }
     return { release ->
-        if (release.artifacts.isEmpty()) open(release.apkUrl) else UpdateInstaller.start(context, release)
+        if (release.artifacts.isEmpty()) open(release.apkUrl) else UpdateInstaller.start(context, release, prompt.newRequest())
     }
 }
 

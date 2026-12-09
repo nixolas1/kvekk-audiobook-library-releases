@@ -3,6 +3,7 @@
 package app.mybooks.ui
 
 import app.mybooks.DistributionChannel
+import app.mybooks.updates.LocalUpdateScreenUncovered
 import app.mybooks.updates.ProfileUpdateNotice
 import app.mybooks.downloads.LibbyReference
 import app.mybooks.sources.libby.LibbyLoan
@@ -686,7 +687,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
             override val onBackPressedDispatcher = OnBackPressedDispatcher()
         } }
         // Keep Library/Discover laid out before exit. Remounting it on minimize delays the first frame.
-        if (launchHandled) CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides
+        if (launchHandled) CompositionLocalProvider(LocalUpdateScreenUncovered provides !playerCovering, LocalOnBackPressedDispatcherOwner provides
             if (playerCovering) backgroundBackOwner else backOwner, LocalDetailSnackbar provides snackbar,
             LocalDetailLibbyLoanDownload provides { loan, candidate -> downloadLibbyLoan(loan, candidate) },
             LocalDetailLoanManagement provides { candidate -> if (app.sources.isTrustedLibby(candidate.sourceId)) { libbyRequested = candidate; libbyLoansOpen = true } }) {
