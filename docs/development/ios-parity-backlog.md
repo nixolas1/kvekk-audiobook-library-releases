@@ -4,7 +4,7 @@ The [native iPhone plan](../future-plans/ios-app.md) owns scope and architecture
 
 ## IOS-PLAYER-MOTION-20261209 — Mini-player expansion
 
-- **Android reference:** `786170f1`; `ui/{App,Player,PlayerSheet,PlaybackMotion}.kt` under `app/src/main/java/app/mybooks/`. Motion reference: the user's 5.9-second video in the task conversation. [Android round-trip recording](./evidence/now-playing-swipe.mp4).
+- **Android reference:** `786170f1`; `ui/{App,Player,PlayerSheet,PlaybackMotion}.kt` under `app/src/main/java/app/mybooks/`. Motion reference: the user's 5.9-second video in the task conversation. [Android round-trip recording](https://github.com/user-attachments/assets/677717be-a908-47e1-90ad-d452d617f084).
 - **Status / owner:** pending / native iOS Player owner. Native equivalence and rendered interaction verification remain pending.
 - [ ] Coordinate mini-player artwork growth into the full cover with the background gradient and bottom navigation movement; delay the title and playback controls until the cover has cleared them. Preserve a continuous reverse transition and drag interruption without duplicate artwork or exposed Library seams.
 - [ ] Verify native expansion, collapse and interrupted gestures against the reference video, including control interaction and accessibility availability during the transition. Android evidence does not establish native iOS equivalence.
