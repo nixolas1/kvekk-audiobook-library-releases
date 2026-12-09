@@ -90,7 +90,7 @@ internal fun miniPlayerShowsFinished(state: PlaybackState, book: Book?): Boolean
     book != null && book.id == state.bookId && book.finished && state.ended &&
         !state.playing && !state.loading && state.error == null
 
-@Composable internal fun MiniPlayer(state: PlaybackState, book: Book?, position: () -> Long = { state.positionMs }, onClick: () -> Unit, onToggle: () -> Unit, onRewind: () -> Unit = {}, onCoverBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {}, hideCover: Boolean = false, onContainerBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {}, dragModifier: Modifier = Modifier) {
+@Composable internal fun MiniPlayer(state: PlaybackState, book: Book?, position: () -> Long = { state.positionMs }, onClick: () -> Unit, onToggle: () -> Unit, onRewind: () -> Unit = {}, onCoverBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {}, hideCover: Boolean = false, onContainerBounds: (androidx.compose.ui.geometry.Rect) -> Unit = {}, dragModifier: Modifier = Modifier, onCoverTint: ((Color?) -> Unit)? = null) {
     val colors = MaterialTheme.colorScheme
     val container = colors.miniPlayerContainer
     val content = colors.onSurface
@@ -116,7 +116,7 @@ internal fun miniPlayerShowsFinished(state: PlaybackState, book: Book?): Boolean
             Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 NaturalCover(book?.title ?: state.title, book?.coverUrl,
                     Modifier.widthIn(max = 56.dp).height(42.dp).graphicsLayer { alpha = if (hideCover) 0f else 1f }.onGloballyPositioned { onCoverBounds(it.boundsInRoot()) }.clearAndSetSemantics { contentDescription = "Current book cover" },
-                    maxHeight = 42.dp)
+                    maxHeight = 42.dp, onImageLoaded = onCoverTint?.let { callback -> { drawable -> callback(playerArtworkTint(drawable)) } })
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(state.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp)
@@ -433,7 +433,7 @@ internal fun miniPlayerShowsFinished(state: PlaybackState, book: Book?): Boolean
         val miniScale = motion?.miniBounds?.height?.let { miniHeight ->
             motion.fullBounds?.height?.takeIf { it > 0f }?.let { miniHeight / it }
         } ?: 1f
-        val scale = miniScale + (1f - miniScale) * expansion
+        val scale = miniScale + (1f - miniScale) * playerArtworkExpansion(expansion)
         val radius = ((8f + 2f * expansion) / scale.coerceAtLeast(.01f)).dp
         val shape = RoundedCornerShape(radius)
         Box(modifier.width(width).height(height).then(if (transparent) Modifier else Modifier.shadow(12.dp * expansion, shape)).clip(shape)) {
