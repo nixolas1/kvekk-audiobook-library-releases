@@ -3,8 +3,20 @@
 # before commits reach GitHub so remote release builds only need packaging and signing.
 #
 # Enable once per repo:   git config core.hooksPath .githooks
-# Emergency bypass:       KVEKK_SKIP_PRE_PUSH=1 git push ...
+# Checks-only bypass:       KVEKK_SKIP_PRE_PUSH=1 git push ...
 set -euo pipefail
+
+# Inspect destinations before the optional checks bypass, including deletions and
+# tag/HEAD refspecs that target main. Git supplies fully qualified remote refs.
+PUSH_REFS="$(cat)"
+if [ -n "${CODEX_THREAD_ID:-}${CODEX_SESSION_ID:-}${CODEX_CI:-}${CLAUDECODE:-}${CLAUDE_CODE_SESSION_ID:-}${GEMINI_CLI:-}${GEMINI_SESSION_ID:-}${ANTIGRAVITY_AGENT:-}${CURSOR_AGENT:-}${CURSOR_TRACE_ID:-}" ]; then
+  while read -r local_ref local_sha remote_ref remote_sha; do
+    if [ "$remote_ref" = "refs/heads/main" ]; then
+      echo "[pre-push] Agents cannot push to main. Push a task branch and request an explicit PR merge." >&2
+      exit 1
+    fi
+  done <<< "$PUSH_REFS"
+fi
 
 if [ "${KVEKK_SKIP_PRE_PUSH:-0}" = "1" ]; then
   echo "[pre-push] Skipped (KVEKK_SKIP_PRE_PUSH=1)."
@@ -51,7 +63,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   if [ -n "$files" ]; then
     CHANGED_FILES="${CHANGED_FILES}"$'\n'"${files}"
   fi
-done
+done <<< "$PUSH_REFS"
 
 CHANGED_FILES="$(printf '%s\n' "$CHANGED_FILES" | sed '/^$/d' | sort -u)"
 if [ -z "$CHANGED_FILES" ]; then

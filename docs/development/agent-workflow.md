@@ -132,8 +132,10 @@ Open the output `index.html` for original PNGs; `manifest.json` records scope/st
 
 ## Pull requests and landing
 
-- Do each change on its own branch and worktree, and open a PR for it. Use a draft while the work is still in progress.
-- When the developer approves the result (every verification item looks right, or they say merge, land or ship), land the PR yourself without asking again. If `main` moved, rebase onto `origin/main` and rerun the affected checks. Then run `gh pr ready <n>` and `gh pr merge <n> --rebase`, which keeps the branch's commits as they are. Don't wait for someone else to press Merge.
+- Before substantive work, inspect the current branch and create or select a task branch in its own worktree. Enable the local hooks with `git config core.hooksPath .githooks`. Agents must never commit or push directly to `main`, including through a refspec targeting `main` from another branch.
+- Finish and verify work on the task branch, and open a draft PR when appropriate. Stop there until the user explicitly requests merging that work into `main`. Approval of verification, "finish", "done", "ship", and release/deploy requests alone do not authorize a merge. An explicit request to merge or land that work does; do not ask again once it is given.
+- After that merge request, rebase onto `origin/main` if needed and rerun affected checks. Then run `gh pr ready <n>` and `gh pr merge <n> --rebase`. Use the PR merge path rather than a direct agent push to `main`.
+- The hooks recognize common Codex, Claude, Gemini/Antigravity, and Cursor session markers. They reject agent commits on `main` and pushes whose destination is `refs/heads/main`; human operations, task branches and release tags remain available. `KVEKK_SKIP_PRE_PUSH=1` skips checks only, never this branch guard. Do not use `--no-verify`, unset agent markers, override `core.hooksPath`, or otherwise bypass the guard. Local hooks are an accident barrier, not tamperproof enforcement, and require installation and a recognized session marker.
 - After merging, fast-forward the main checkout with `git pull --ff-only`. Don't ask the developer to pull.
 - Stop and report instead of merging if checks fail, or if resolving a conflict would change behaviour.
 - Merging never authorizes a release or deploy. Those need the explicit authorization described in [Releases](#releases).

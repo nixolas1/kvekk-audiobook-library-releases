@@ -4,7 +4,7 @@ Native Android: Kotlin, Compose, Room, Media3. Current package, SDK and version 
 
 ## Start here
 
-- Inspect `git status`; preserve unrelated changes and emulator data.
+- Inspect `git status`; preserve unrelated changes and emulator data. Before substantive work, create or select a task branch and enable `.githooks` with `git config core.hooksPath .githooks`. Never commit or push directly to `main` as an agent.
 - Read [repo map & commands](docs/development/repo-map.md) first for constants, verified paths and copy-paste commands. Only read [README.md](README.md) when you need user-facing feature wording; use [docs/README.md](docs/README.md) to browse topic guides.
 - Read the relevant section of [agent workflow](docs/development/agent-workflow.md) before builds, device work, source changes, delegation or releases. It owns detailed procedures and session lessons.
 - Optimize the listener journey: browse → compare → download → play. Follow the canonical [product philosophy](DESIGN.md#product-philosophy) for native flows, discovery and source management. For UI work start with [DESIGN.md](DESIGN.md) and the workflow’s skill routing; inspect both fresh-install and existing-library behavior when affected.
@@ -32,7 +32,7 @@ Native Android: Kotlin, Compose, Room, Media3. Current package, SDK and version 
 
 Batch all received, ongoing changes before a single authorized app release. A Kvekk “deploy” means the signed public Android release, anonymous verification, then the production website with matching version/links and a contextual screenshot. Default to the local [saved pipeline](docs/development/public-distribution.md#saved-deployment-pipeline) (`python3 scripts/deploy.py`) on a real local machine with local signing credentials; use [remote GitHub Actions deployment](docs/development/public-distribution.md#remote-github-actions-deployment) (`.github/workflows/deploy.yml`) on cloud/server environments without local signing keys, or whenever the user explicitly asks to `deploy ci` (for example to close their Mac while CI finishes). Existing explicit deployment authorization covers these steps. For a CI-only request, stop after successful tag push. Do not monitor private CI unless requested. Documentation-only work needs no APK version or release.
 
-Agents land their own approved PRs; see [pull requests and landing](docs/development/agent-workflow.md#pull-requests-and-landing).
+Agents stop on their task branch or draft PR until the user explicitly requests merging that work into `main`; see [pull requests and landing](docs/development/agent-workflow.md#pull-requests-and-landing).
 
 For UI work, complete the [design critique and visual verification](docs/development/agent-workflow.md#design-critique-and-visual-verification), including concrete layout/interaction recommendations and a recheck of adopted changes.
 
