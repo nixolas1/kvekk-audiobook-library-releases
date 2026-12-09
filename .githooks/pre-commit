@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Prevent accidental agent commits on main. Human commits are unchanged.
+set -euo pipefail
+
+if [ -n "${CODEX_THREAD_ID:-}${CODEX_SESSION_ID:-}${CODEX_CI:-}${CLAUDECODE:-}${CLAUDE_CODE_SESSION_ID:-}${GEMINI_CLI:-}${GEMINI_SESSION_ID:-}${ANTIGRAVITY_AGENT:-}${CURSOR_AGENT:-}${CURSOR_TRACE_ID:-}" ] &&
+   [ "$(git symbolic-ref --quiet --short HEAD || true)" = "main" ]; then
+  echo "[pre-commit] Agents cannot commit on main. Create or select a task branch first." >&2
+  exit 1
+fi
