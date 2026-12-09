@@ -106,6 +106,10 @@ class DownloadCoordinatorTest {
         JobStore(File(root, "jobs-v${JobStore.SCHEMA}.json")).save(listOf(record, libraryPhase))
         val play = DownloadCoordinator(isPlayDistribution = true,
             destination = { dest }, root = root, publisher = publisher,
+            http = HttpDownloader(allowCleartext = true, spaceReserve = 0),
+            validate = { _, _ -> null },
+            torrentFactory = { throw AssertionError("Play Libby job must not initialize torrents") },
+            streamFactory = { throw AssertionError("Play Libby job must not initialize streams") },
             onComplete = { _, _ -> throw AssertionError("Play must not publish loan audio") },
             startService = { serviceStarts.incrementAndGet() },
             libbyFactory = { throw AssertionError("Play must not initialize loan extraction") },
