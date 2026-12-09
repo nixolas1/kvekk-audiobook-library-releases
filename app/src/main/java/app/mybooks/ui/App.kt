@@ -1018,6 +1018,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
         if (launchHandled) PlayerSheet(playerOpen, onClose = { playerOpen = false },
             state = playerSheetState, miniBounds = miniCoverBounds, miniContainerBounds = miniPlayerBounds,
             bottomNavigation = { bottomNavigation(Modifier) }, artworkTint = playerArtworkTint,
+            artworkGradientEnabled = settings.playerArtworkGradient,
             compactContent = {
                 MiniPlayer(player, playerBook, { if (playerOpen) frozenMiniPosition else position.value }, onClick = {}, onToggle = {},
                     hideCover = true)
@@ -1221,6 +1222,9 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
         }
         ToggleRow("Display book name and author in player", "Show the book name and author below the cover.", !settings.hideNowPlayingMetadata) {
             onUpdate(settings.copy(hideNowPlayingMetadata = !it))
+        }
+        ToggleRow("Use cover colors in player", "Blend the book cover's colors into the player background.", settings.playerArtworkGradient) {
+            onUpdate(settings.copy(playerArtworkGradient = it))
         }
         if (DistributionChannel.supportsInAppUpdates) ToggleRow("Show app updates", "Show new releases at the top of Profile.", settings.showUpdateNotice) {
             onUpdate(settings.copy(showUpdateNotice = it))
