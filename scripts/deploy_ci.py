@@ -27,8 +27,6 @@ import verify_public_release
 import verify_website_release
 
 ALLOWED_SOURCE_REPOS = frozenset({
-    'nixolas1/myaudiobooks',
-    'nixolas1/kvekk-audiobook-library',
     'nixolas1/kvekk-audiobook-library-releases',
     'nixolas1/kvekk-audiobook-library-app',
 })
