@@ -54,23 +54,74 @@ class UpdateInstallerQaTest {
     @Test fun stageUpgradeForAndroidConfirmation() = runBlocking {
         val allowPermissionPrompt = InstrumentationRegistry.getArguments().getString("allowPermissionPrompt") == "true"
         val (release, file) = fixture(allowPermissionPrompt)
-        ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java)).onActivity { activity ->
+        (context.applicationContext as app.mybooks.AudiobookApp).welcome.finish(skipped = true)
+        val mode = InstrumentationRegistry.getArguments().getString("automaticPrompt")
+        var prompt: FocusedUpdatePrompt? = null
+        val scenario = ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java)).onActivity { activity ->
+            if (mode != null) prompt = FocusedUpdatePrompt {
+                activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) &&
+                    activity.window.decorView.hasWindowFocus()
+            }.newRequest()
             // The fixture starts from Library; actual updater surfaces observe this same resume event.
             activity.lifecycle.addObserver(object : androidx.lifecycle.DefaultLifecycleObserver {
                 override fun onResume(owner: androidx.lifecycle.LifecycleOwner) { UpdateInstaller.resume(activity) }
             })
         }
-        withContext(Dispatchers.Main) { UpdateInstaller.startFixture(context, release, file) }
+        if (mode == "background") {
+            scenario.onActivity { it.moveTaskToBack(true) }
+            withTimeout(10_000) {
+                while (true) {
+                    var background = false
+                    scenario.onActivity {
+                        background = !it.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) &&
+                            !it.window.decorView.hasWindowFocus()
+                    }
+                    if (background) break
+                    kotlinx.coroutines.delay(50)
+                }
+            }
+        } else if (mode == "focused") withTimeout(10_000) {
+            while (true) {
+                var focused = false
+                scenario.onActivity { focused = it.window.decorView.hasWindowFocus() }
+                if (focused) break
+                kotlinx.coroutines.delay(50)
+            }
+        }
+        withContext(Dispatchers.Main) { UpdateInstaller.startFixture(context, release, file, prompt) }
         val state = withTimeout(120_000) { UpdateInstaller.state.first {
             it.confirmation || (!it.busy && !it.permission && it.message.isNotEmpty())
         } }
         assertTrue(state.message, state.confirmation)
         assertTrue(context.packageManager.packageInstaller.mySessions.isNotEmpty())
+        if (mode == "focused") withTimeout(10_000) {
+            while (!installerVisible()) kotlinx.coroutines.delay(50)
+        }
+        if (mode == "background") {
+            repeat(20) { assertFalse("Installer must remain hidden in background", installerVisible()); kotlinx.coroutines.delay(50) }
+            withContext(Dispatchers.Main) {
+                context.startActivity(Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+            }
+            withTimeout(10_000) {
+                while (true) {
+                    var resumed = false
+                    scenario.onActivity { resumed = it.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) }
+                    if (resumed) break
+                    kotlinx.coroutines.delay(50)
+                }
+            }
+            repeat(20) { assertFalse("Returning must not replay automatic approval", installerVisible()); kotlinx.coroutines.delay(50) }
+            assertTrue(UpdateInstaller.state.value.confirmation)
+        }
         // A completed instrumentation run kills the target process; keep it alive for device approval.
         val holdMs = InstrumentationRegistry.getArguments().getString("installerHoldMs")?.toLongOrNull() ?: 0L
         require(holdMs in 0L..300_000L) { "installerHoldMs must be 0..300000" }
         if (holdMs > 0) kotlinx.coroutines.delay(holdMs)
     }
+
+    private fun installerVisible(): Boolean =
+        instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString()?.endsWith("packageinstaller") == true
 
     @Test fun corruptDigestAbandonsSession() = runBlocking {
         val (release, file) = fixture()

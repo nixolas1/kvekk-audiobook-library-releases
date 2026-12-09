@@ -21,15 +21,14 @@ Choose the arm64 filename for the Pixel, or keep using the universal APK. If con
 
 Profile checks for newer releases by default and shows a compact notice with the version, expandable release notes and an **Update** action. Turn off **Show app updates** during onboarding or under **Profile → Appearance & storage** to hide this notice and stop its automatic checks. **Profile → About & Help → Check for updates** remains available for manual checks.
 
-Both actions download and verify the update inside Kvekk, show its size and progress, then offer **Continue installation** for Android's approval. Android may first ask you to allow Kvekk to install apps. Supported arm64 phones receive the smaller arm64 APK; other supported devices receive universal. Staging stays private to Kvekk rather than public Downloads. No silent installation occurs.
+Tapping **Update** on Profile or About & Help downloads and verifies the APK inside Kvekk, showing its size and progress. When Android's approval is ready, Kvekk opens it automatically only while the screen that started the update is focused. Otherwise, **Continue installation** keeps approval available for later. Android may first ask you to allow Kvekk to install apps. Supported arm64 phones receive the smaller arm64 APK; other supported devices receive universal. Staging stays private to Kvekk rather than public Downloads. No silent installation occurs.
 
 An older installed build still opens the official APK in the browser. Use that existing action, Obtainium, or the public release page once to install the first build containing the in-app downloader. Subsequent updates use the in-app flow when the release includes artifact metadata; legacy manifests without it retain browser downloads. The [public channel and manifest contract](public-distribution.md#updates-and-other-channels) describe publisher requirements.
 
 Cancel abandons the update session. Network interruptions, verification failures and Android installation failures show a retry message. Updates with the same package and signer preserve the library; a newer versionCode is required.
 
-Installer confirmation stays available through a visible **Continue installation** action,
-including when the download finishes with the app in the background. Kvekk does not rely on
-background activity launches. Configuration changes keep the process-owned session and action;
+Kvekk does not launch installer approval in the background. Configuration changes keep the
+process-owned session and action;
 process death intentionally abandons incomplete staging on next startup and shows a retry
 message. This avoids silently replaying an installer intent from a previous process.
 
