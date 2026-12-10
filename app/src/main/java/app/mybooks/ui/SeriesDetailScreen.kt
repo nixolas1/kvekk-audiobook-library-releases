@@ -1,5 +1,8 @@
 package app.mybooks.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -18,6 +21,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
@@ -26,6 +30,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import app.mybooks.data.*
 import app.mybooks.sources.*
+import kotlinx.coroutines.flow.first
 
 internal data class SeriesOverview(
     val numbered: List<CatalogGroup>, val extras: List<CatalogGroup>,
@@ -70,14 +75,25 @@ internal fun seriesOverview(target: DiscoveryTarget, candidates: List<CatalogBoo
 ) {
     val overview = remember(target, candidates, saved) { seriesOverview(target, candidates, saved) }
     val finishedKeys = remember(overview) { finishedDiscoveryWorkKeys(overview.saved) }
+    val known = remember(overview) { overview.numbered + overview.extras }
+    val covers = remember(known) {
+        val books = known.map { it.book }
+        books.filter { !it.coverUrl.isNullOrBlank() }.take(5).ifEmpty { books.take(3) }
+    }
+    // The series visit owns the entrance, even while the lazy header is offscreen.
+    val spread = remember(target) { Animatable(0f) }
+    val hasMultipleCovers by rememberUpdatedState(covers.size > 1)
+    LaunchedEffect(spread) {
+        snapshotFlow { hasMultipleCovers }.first { it }
+        spread.animateTo(1f, tween(560, easing = FastOutSlowInEasing))
+    }
     var expanded by rememberSaveable(target.name, target.author) { mutableStateOf(emptyList<String>()) }
     LazyColumn(modifier, contentPadding = PaddingValues(bottom = 24.dp)) {
         item("summary") {
-            val known = overview.numbered + overview.extras
             val completed = finishedKeys
             val finished = known.count { it.finishedIn(completed) }
             Column(Modifier.padding(vertical = 12.dp)) {
-                SeriesCoverBouquet(known.map { it.book })
+                SeriesCoverBouquet(covers) { spread.value }
                 if (known.isNotEmpty()) Spacer(Modifier.height(19.dp))
                 Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -164,18 +180,18 @@ internal fun seriesOverview(target: DiscoveryTarget, candidates: List<CatalogBoo
 }
 
 /** Decorative reading-order fan; the center cover remains above the side covers. */
-@Composable internal fun SeriesCoverBouquet(books: List<CatalogBook>) {
-    val covers = books.filter { !it.coverUrl.isNullOrBlank() }.take(5).ifEmpty { books.take(3) }
+@Composable private fun SeriesCoverBouquet(covers: List<CatalogBook>, spread: () -> Float) {
     if (covers.isEmpty()) return
     val shape = RoundedCornerShape(8.dp)
-    Box(Modifier.fillMaxWidth().height(147.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().height(147.dp).clearAndSetSemantics { testTag = "series-cover-bouquet" }, contentAlignment = Alignment.Center) {
         covers.forEachIndexed { index, book ->
             val slot = index - (covers.size - 1) / 2f
             Box(Modifier.size(113.dp).zIndex(-abs(slot)).graphicsLayer {
-                translationX = slot * 39.dp.toPx()
-                translationY = abs(slot) * 9.dp.toPx()
-                rotationZ = slot * 11f
-                scaleX = 1f - .08f * abs(slot)
+                val position = slot * spread()
+                translationX = position * 39.dp.toPx()
+                translationY = abs(position) * 9.dp.toPx()
+                rotationZ = position * 11f
+                scaleX = 1f - .08f * abs(position)
                 scaleY = scaleX
                 transformOrigin = TransformOrigin(.5f, .9f)
                 clip = false
