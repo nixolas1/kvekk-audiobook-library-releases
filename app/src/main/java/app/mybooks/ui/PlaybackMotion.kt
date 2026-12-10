@@ -19,6 +19,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -112,6 +113,16 @@ internal enum class PlayerCoverEntrance { SCALE, FADE, LIFT }
 /** Instrumentation may compare native variants without exposing a listener preference. */
 internal object PlayerMotionPreview { var variant = PlayerCoverEntrance.LIFT }
 
+/** Artwork fills out early while the sheet keeps following the finger. */
+internal fun playerArtworkExpansion(expansion: Float): Float =
+    LinearOutSlowInEasing.transform(expansion.coerceIn(0f, 1f))
+
+internal fun playerExpandedContentAlpha(expansion: Float): Float =
+    ((expansion - .78f) / .22f).coerceIn(0f, 1f)
+
+internal fun playerCompactContentAlpha(expansion: Float, coverRightTravel: Float = 300f, titleGap: Float = 12f): Float =
+    (1f - playerArtworkExpansion(expansion) * coverRightTravel.coerceAtLeast(0f) / titleGap.coerceAtLeast(1f)).coerceIn(0f, 1f)
+
 internal class PlayerEntranceMotion(val animate: Boolean = false, val variant: PlayerCoverEntrance = PlayerCoverEntrance.LIFT, val progress: (() -> Float)? = null) {
     var miniBounds by mutableStateOf<Rect?>(null)
     var fullBounds by mutableStateOf<Rect?>(null)
@@ -124,13 +135,13 @@ internal class PlayerEntranceMotion(val animate: Boolean = false, val variant: P
 }
 
 internal fun Modifier.playerTitleEntrance(motion: PlayerEntranceMotion) = graphicsLayer {
-    alpha = motion.progress?.invoke()?.let { ((it - .55f) / .45f).coerceIn(0f, 1f) } ?: motion.phase(motion.controls.value, 0f, 140f)
+    alpha = motion.progress?.invoke()?.let { playerExpandedContentAlpha(it) } ?: motion.phase(motion.controls.value, 0f, 140f)
 }
 internal fun Modifier.playerTimeEntrance(motion: PlayerEntranceMotion) = graphicsLayer {
-    alpha = motion.phase((motion.progress?.invoke()?.times(340f) ?: motion.controls.value), 80f, 260f)
+    alpha = if (motion.progress != null) 1f else motion.phase(motion.controls.value, 80f, 260f)
 }
 internal fun Modifier.playerSideEntrance(motion: PlayerEntranceMotion, left: Boolean) = graphicsLayer {
-    val progress = motion.phase((motion.progress?.invoke()?.times(340f) ?: motion.controls.value), 80f, 320f)
+    val progress = if (motion.progress != null) 1f else motion.phase(motion.controls.value, 80f, 320f)
     alpha = progress
     translationX = (if (left) 10f else -10f) * density * (1f - progress)
 }
@@ -139,10 +150,11 @@ internal fun Modifier.playerCoverEntrance(motion: PlayerEntranceMotion): Modifie
     val mini = motion.miniBounds
     val full = motion.fullBounds
     if (progress != null && mini != null && full != null && full.height > 0f) {
-        val scale = mini.height / full.height + (1f - mini.height / full.height) * progress
+        val artworkExpansion = playerArtworkExpansion(progress)
+        val scale = mini.height / full.height + (1f - mini.height / full.height) * artworkExpansion
         transformOrigin = TransformOrigin(0f, 0f)
         scaleX = scale; scaleY = scale
-        translationX = (mini.left - full.left) * (1f - progress)
+        translationX = (mini.left - full.left) * (1f - artworkExpansion)
         translationY = (mini.top - full.top) * (1f - progress) - motion.sheetOffset
     } else if (progress == null) {
         val phase = motion.phase(motion.cover.value, 60f, 340f)
@@ -161,5 +173,5 @@ internal fun Modifier.playerControlsEntrance(motion: PlayerEntranceMotion): Modi
             }
         }
     }.graphicsLayer {
-        motion.progress?.let { alpha = ((it() - .55f) / .45f).coerceIn(0f, 1f) }
+        motion.progress?.let { alpha = playerExpandedContentAlpha(it()) }
     }

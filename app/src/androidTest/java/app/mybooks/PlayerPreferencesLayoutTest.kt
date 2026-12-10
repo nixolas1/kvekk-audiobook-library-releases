@@ -87,6 +87,22 @@ class PlayerPreferencesLayoutTest {
         shot("display-book-metadata-positive-setting")
     }
 
+    @Test fun coverColorSwitchDefaultsOnAndCanBeReenabled() {
+        org.junit.Assume.assumeTrue(compose.activity.packageName == "app.mybooks.coverfeedback.discoveryqa" ||
+            compose.activity.packageName == "app.mybooks.redesignqa")
+        var saved by mutableStateOf(ListeningSettings())
+        compose.setContent { AppTheme(ThemeMode.LIGHT) {
+            Surface(Modifier.fillMaxSize()) { Box(Modifier.safeDrawingPadding()) {
+                app.mybooks.ui.SettingsPanel(saved, "Appearance & storage", false, {}, {}, { saved = it }, {}, {})
+            } }
+        } }
+        val colors = compose.onNodeWithContentDescription("Use cover colors in player")
+        colors.performScrollTo().assertIsOn().performClick().assertIsOff()
+        compose.runOnIdle { assertEquals(false, saved.playerArtworkGradient) }
+        colors.performClick().assertIsOn()
+        compose.runOnIdle { assertTrue(saved.playerArtworkGradient) }
+    }
+
     @Test fun protectedOfflineRenewalIsExplicitAndDisabledWhilePending() {
         org.junit.Assume.assumeTrue(compose.activity.packageName == "app.mybooks.redesignqa")
         var renewing by mutableStateOf(false)
@@ -177,15 +193,20 @@ class PlayerPreferencesLayoutTest {
         val preferences = Preferences(context)
         val original = preferences.state.value
         try {
-            preferences.update(original.copy(nighttimeBlackTheme = true, hideNowPlayingMetadata = true))
+            context.getSharedPreferences("preferences", android.content.Context.MODE_PRIVATE).edit()
+                .remove("playerArtworkGradient").commit()
+            assertTrue(Preferences(context).state.value.playerArtworkGradient)
+            preferences.update(original.copy(nighttimeBlackTheme = true, hideNowPlayingMetadata = true, playerArtworkGradient = true))
             val restored = Preferences(context).state.value
             assertTrue(restored.nighttimeBlackTheme)
             assertTrue(restored.hideNowPlayingMetadata)
+            assertTrue(restored.playerArtworkGradient)
             assertEquals(original.theme, restored.theme)
-            preferences.update(restored.copy(nighttimeBlackTheme = false, hideNowPlayingMetadata = false))
+            preferences.update(restored.copy(nighttimeBlackTheme = false, hideNowPlayingMetadata = false, playerArtworkGradient = false))
             val disabled = Preferences(context).state.value
             assertEquals(false, disabled.nighttimeBlackTheme)
             assertEquals(false, disabled.hideNowPlayingMetadata)
+            assertEquals(false, disabled.playerArtworkGradient)
         } finally {
             preferences.update(original)
         }

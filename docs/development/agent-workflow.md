@@ -132,6 +132,7 @@ Open the output `index.html` for original PNGs; `manifest.json` records scope/st
 
 ## Pull requests and landing
 
+- Use a plain descriptive branch name for features, `release/<name>` for releases, and `fix/<name>` for bugs. If the harness generates a `t3/` branch for new work, rename it before the first commit.
 - Before substantive work, inspect the current branch and create or select a task branch in its own worktree. Enable the local hooks with `git config core.hooksPath .githooks`. Agents must never commit or push directly to `main`, including through a refspec targeting `main` from another branch.
 - Finish and verify work on the task branch, and open a draft PR when appropriate. Stop there until the user explicitly requests merging that work into `main`. Approval of verification, "finish", "done", "ship", and release/deploy requests alone do not authorize a merge. An explicit request to merge or land that work does; do not ask again once it is given.
 - After that merge request, rebase onto `origin/main` if needed and rerun affected checks. Then run `gh pr ready <n>` and `gh pr merge <n> --rebase`. Use the PR merge path rather than a direct agent push to `main`.
