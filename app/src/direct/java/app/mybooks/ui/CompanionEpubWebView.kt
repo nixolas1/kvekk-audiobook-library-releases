@@ -65,7 +65,7 @@ internal fun CompanionEpubWebView(
     docIndex: Int,
     horizontalInsetDp: Int,
     scrollTarget: CompanionScrollTarget?,
-    onOpenIllustration: (String) -> Unit,
+    onOpenIllustration: (docIndex: Int, orderInDoc: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -117,7 +117,7 @@ internal fun CompanionEpubWebView(
             // normal abandoned page, not an error to deliver to the next page.
             val raw = runCatching { archive.readUtf8(epub.opfDir + selected.href) }.getOrNull() ?: return@withContext null
             currentCoroutineContext().ensureActive()
-            val rewritten = rewriteEpubHtml(raw, epub, selected.href, bgHex, fgHex, mutedHex,
+            val rewritten = rewriteEpubHtml(raw, epub, docIndex, bgHex, fgHex, mutedHex,
                 isDark, horizontalInsetDp, activeScrollOrder,
                 scrollTarget?.takeIf { it.docIndex == docIndex }?.fragment)
             currentCoroutineContext().ensureActive()
@@ -138,8 +138,8 @@ internal fun CompanionEpubWebView(
                 isHorizontalScrollBarEnabled = false
                 configureCompanionWebSettings(settings, enableJs = true)
                 addJavascriptInterface(
-                    KvekkImageBridge { href ->
-                        mainHandler.post { latestOnOpen(href) }
+                    KvekkImageBridge { sourceDoc, order ->
+                        mainHandler.post { latestOnOpen(sourceDoc, order) }
                     },
                     "KvekkImage",
                 )
@@ -264,10 +264,10 @@ private fun configureCompanionWebSettings(settings: WebSettings, enableJs: Boole
     settings.domStorageEnabled = false
 }
 
-private class KvekkImageBridge(private val onOpen: (String) -> Unit) {
+private class KvekkImageBridge(private val onOpen: (Int, Int) -> Unit) {
     @JavascriptInterface
-    fun open(href: String?) {
-        if (!href.isNullOrBlank()) onOpen(href)
+    fun open(docIndex: Int, orderInDoc: Int) {
+        onOpen(docIndex, orderInDoc)
     }
 }
 
@@ -283,7 +283,7 @@ internal fun companionBaseUrl(entryPath: String): String {
 internal fun rewriteEpubHtml(
     rawHtml: String,
     epub: EpubBook,
-    docHref: String,
+    docIndex: Int,
     backgroundHex: String,
     foregroundHex: String,
     mutedHex: String,
@@ -293,6 +293,19 @@ internal fun rewriteEpubHtml(
     scrollFragment: String? = null,
 ): String {
     val doc = Jsoup.parse(rawHtml)
+    val document = epub.documents[docIndex]
+    val orders = document.illustrations.withIndex().groupBy({ it.value }, { it.index })
+        .mapValues { (_, indices) -> ArrayDeque(indices) }
+    // Match the analyzer's DOM order before stripping unsupported publisher markup.
+    doc.select("[data-kvekk-order]").removeAttr("data-kvekk-order")
+    doc.allElements.filter { (it.tagName() == "img" && it.hasAttr("src")) || it.tagName() == "image" }.forEach { img ->
+        val src = if (img.tagName() == "img") img.attr("src") else img.attr("xlink:href").ifEmpty { img.attr("href") }
+        val canonical = epub.resolve(document.href, src) ?: return@forEach
+        val order = orders[canonical]?.removeFirstOrNull() ?: return@forEach
+        img.attr("id", "kvekk-img-$order")
+        img.attr("data-kvekk-order", order.toString())
+    }
+
     doc.select("script, base, iframe, frame, frameset, object, embed, portal, fencedframe").remove()
     doc.select("meta[http-equiv]").remove()
     doc.select("meta[name=viewport]").remove()
@@ -326,15 +339,6 @@ internal fun rewriteEpubHtml(
         media.parents().filter { it.tagName() in setOf("div", "figure") }.forEach(::stripSizingStyle)
     }
 
-    var orderInDoc = 0
-    doc.allElements.filter { (it.tagName() == "img" && it.hasAttr("src")) || it.tagName() == "image" }.forEach { img ->
-        val src = if (img.tagName() == "img") img.attr("src") else img.attr("xlink:href").ifEmpty { img.attr("href") }
-        val canonical = epub.resolve(docHref, src) ?: return@forEach
-        img.attr("id", "kvekk-img-$orderInDoc")
-        img.attr("data-kvekk-href", canonical)
-        orderInDoc++
-    }
-
     val head = doc.head()
     head.appendElement("meta").attr("name", "viewport").attr("content", "width=device-width, initial-scale=1")
     head.appendElement("style").appendText(
@@ -362,7 +366,7 @@ internal fun rewriteEpubHtml(
         figure { margin: 16px 0; text-align: center; }
         figcaption { color: $mutedHex !important; font-size: 0.88em; margin-top: 6px; }
         img, svg, image { max-width: 100% !important; height: auto !important; }
-        img[data-kvekk-href], image[data-kvekk-href] { cursor: pointer !important; pointer-events: auto !important; }
+        img[data-kvekk-order], image[data-kvekk-order] { cursor: pointer !important; pointer-events: auto !important; }
         a, a:link, a:visited, a:hover, a:active {
             color: inherit !important;
             text-decoration: none !important;
@@ -386,10 +390,10 @@ internal fun rewriteEpubHtml(
             document.addEventListener('click', function(e) {
                 var node = e.target;
                 while (node && node !== document.body) {
-                    var href = node.getAttribute && node.getAttribute('data-kvekk-href');
-                    if (href && window.KvekkImage && window.KvekkImage.open) {
+                    var order = node.getAttribute && node.getAttribute('data-kvekk-order');
+                    if (order != null && window.KvekkImage && window.KvekkImage.open) {
                         e.preventDefault();
-                        window.KvekkImage.open(href);
+                        window.KvekkImage.open($docIndex, Number(order));
                         return;
                     }
                     node = node.parentNode;

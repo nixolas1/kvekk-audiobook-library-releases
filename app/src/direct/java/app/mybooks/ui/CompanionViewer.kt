@@ -11,7 +11,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -304,12 +307,10 @@ private fun CompanionReadyScreen(
                         docIndex = currentDoc,
                         horizontalInsetDp = horizontalPadding.value.toInt(),
                         scrollTarget = scrollTarget,
-                        onOpenIllustration = { href ->
-                            val target = nonDecoration.firstOrNull { it.docIndex == currentDoc && it.href == href }
-                                ?: nonDecoration.firstOrNull { it.href == href }
-                                ?: epub.illustrations.firstOrNull { it.docIndex == currentDoc && it.href == href }
-                                ?: epub.illustrations.firstOrNull { it.href == href }
-                            if (target != null) onActiveImageChange(target)
+                        onOpenIllustration = { sourceDoc, order ->
+                            epub.illustrations.firstOrNull {
+                                it.docIndex == sourceDoc && it.orderInDoc == order
+                            }?.let(onActiveImageChange)
                         },
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -319,24 +320,38 @@ private fun CompanionReadyScreen(
 
         val selectedImage = activeImage
         if (selectedImage != null) {
-            CompanionImageView(
-                illustration = selectedImage,
-                epub = epub,
-                archive = archive,
-                imageLoader = imageLoader,
-                horizontalPadding = horizontalPadding,
-                onShowInChapter = {
-                    scrollSequence++
-                    scrollTarget = CompanionScrollTarget(
-                        docIndex = selectedImage.docIndex.coerceIn(0, maxDocIndex),
-                        orderInDoc = selectedImage.orderInDoc,
-                        token = scrollSequence,
-                    )
-                    currentDoc = selectedImage.docIndex.coerceIn(0, maxDocIndex)
-                    onActiveImageChange(null)
-                },
-                onClose = { onActiveImageChange(null) },
-            )
+            // The analyzer records each occurrence in spine and document order. Decorations
+            // stay out of the gallery unless the reader explicitly opened one in the chapter.
+            val pages = remember(epub, selectedImage) {
+                if (selectedImage.kind != IllustrationKind.DECORATION) nonDecoration
+                else epub.illustrations.filter { it.kind != IllustrationKind.DECORATION || it == selectedImage }
+            }
+            val pager = rememberPagerState(initialPage = pages.indexOf(selectedImage).coerceAtLeast(0)) { pages.size }
+            HorizontalPager(
+                state = pager,
+                modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).testTag("companion-image"),
+            ) { index ->
+                val illustration = pages[index]
+                CompanionImageView(
+                    illustration = illustration,
+                    epub = epub,
+                    archive = archive,
+                    imageLoader = imageLoader,
+                    horizontalPadding = horizontalPadding,
+                    onShowInChapter = {
+                        scrollSequence++
+                        if (currentDoc != illustration.docIndex) currentFragment = null
+                        currentDoc = illustration.docIndex.coerceIn(0, maxDocIndex)
+                        scrollTarget = CompanionScrollTarget(
+                            docIndex = currentDoc,
+                            orderInDoc = illustration.orderInDoc,
+                            token = scrollSequence,
+                        )
+                        onActiveImageChange(null)
+                    },
+                    onClose = { onActiveImageChange(null) },
+                )
+            }
         }
 
     }
@@ -720,36 +735,13 @@ private fun CompanionImageView(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(colors.background)
-            .testTag("companion-image"),
+            .background(colors.background),
     ) {
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .clipToBounds()
-                .then(
-                    if (!isSvg) {
-                        Modifier
-                            .pointerInput(illustration) {
-                                detectTapGestures(
-                                    onDoubleTap = {
-                                        scale = 1f
-                                        offset = Offset.Zero
-                                    },
-                                )
-                            }
-                            .pointerInput(illustration) {
-                                detectTransformGestures { _, pan, zoom, _ ->
-                                    val updatedScale = (scale * zoom).coerceIn(1f, 5f)
-                                    scale = updatedScale
-                                    offset = if (updatedScale <= 1.01f) Offset.Zero else offset + pan
-                                }
-                            }
-                    } else {
-                        Modifier
-                    },
-                ),
+                .clipToBounds(),
             contentAlignment = Alignment.Center,
         ) {
             when {
@@ -757,7 +749,12 @@ private fun CompanionImageView(
                     archive = archive,
                     epub = epub,
                     illustration = illustration,
-                    modifier = Modifier.fillMaxSize().padding(horizontalPadding),
+                    modifier = Modifier.fillMaxSize().padding(horizontalPadding).graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset.x
+                        translationY = offset.y
+                    },
                 )
                 bitmap != null -> {
                     // Printed maps are often scanned sideways. The box keeps the bitmap's own aspect; the fitted
@@ -792,6 +789,24 @@ private fun CompanionImageView(
                         .background(colors.surfaceContainerHigh),
                 )
             }
+            // A single touch surface above both renderers lets a fitted image yield a
+            // one-finger drag to the pager, including when the artwork is a WebView.
+            Box(
+                Modifier.matchParentSize()
+                    .pointerInput(illustration) {
+                        detectTapGestures(onDoubleTap = {
+                            scale = if (isSvg && scale == 1f) 2f else 1f
+                            offset = Offset.Zero
+                        })
+                    }
+                    .transformable(
+                        state = rememberTransformableState { zoom, pan, _ ->
+                            scale = (scale * zoom).coerceIn(1f, 5f)
+                            offset = if (scale == 1f) Offset.Zero else offset + pan
+                        },
+                        canPan = { scale > 1f },
+                    ),
+            )
         }
 
         HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.4f))

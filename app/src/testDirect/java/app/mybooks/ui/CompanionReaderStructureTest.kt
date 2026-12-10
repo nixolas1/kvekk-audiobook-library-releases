@@ -15,7 +15,7 @@ class CompanionReaderStructureTest {
     @Test fun childContextsAreRemovedAndTrustedScriptIsSerializedAsData() {
         val html = rewriteEpubHtml(
             "<html><frameset><frame src='appendix.xhtml'></frameset><body><iframe src='note.xhtml'></iframe><a href='note.xhtml'><img src='image.jpg'></a></body></html>",
-            epub, "chapter.xhtml", "#fff", "#000", "#555", false, 24, null, "two")
+            epub, 0, "#fff", "#000", "#555", false, 24, null, "two")
         val doc = Jsoup.parse(html)
         assertTrue(doc.select("iframe, frame, frameset, object, embed").isEmpty())
         assertEquals("two", doc.body().attr("data-kvekk-scroll"))
