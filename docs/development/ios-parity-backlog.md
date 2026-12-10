@@ -2,6 +2,13 @@
 
 The [native iPhone plan](../future-plans/ios-app.md) owns scope and architecture. This file owns actionable Android-to-iOS deltas, platform fallbacks and implementation evidence. Android remains primary; iOS catch-up must not hold an unrelated Android release.
 
+## IOS-SERIES-COVER-ENTRANCE-20261210 — Series cover fan
+
+Android commit `1d9416f0` adds the entrance to [SeriesDetailScreen.kt](../../app/src/main/java/app/mybooks/ui/SeriesDetailScreen.kt). The [Android frame fixture](../../app/src/androidTest/java/app/mybooks/SeriesReadJourneyTest.kt) is `coversFanOutOncePerSeriesVisit`. Native iOS implementation and verification are pending.
+
+- [ ] When a series first has multiple covers, open the centered stack into its fan with the center cover on top. Keep a single cover still and honor Reduce Motion.
+- [ ] Keep the fan open through catalog refreshes and scrolling. On a fresh visit, replay the entrance. Check the stack, opening and settled positions in the native series view.
+
 ## IOS-PLAYER-MOTION-20261209 — Mini-player expansion
 
 - **Android reference:** `786170f1` and preference follow-up `162d9508`; `ui/{App,Player,PlayerSheet,PlaybackMotion}.kt` and `data/Preferences.kt` under `app/src/main/java/app/mybooks/`. Motion reference: the user's 5.9-second video in the task conversation. [Android round-trip recording](https://github.com/user-attachments/assets/677717be-a908-47e1-90ad-d452d617f084).
