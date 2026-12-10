@@ -30,6 +30,15 @@ ZERO="0000000000000000000000000000000000000000"
 CHANGED_FILES=""
 
 while read -r local_ref local_sha remote_ref remote_sha; do
+  # Some git builds emit malformed ref lines with empty SHAs; recover the local
+  # SHA from the ref name so checks still run, else skip the line instead of
+  # crashing the push with `git diff-tree -r ''`.
+  if [ -z "$local_sha" ] && [ -n "$local_ref" ]; then
+    local_sha="$(git rev-parse --verify --quiet "$local_ref^{commit}" 2>/dev/null || true)"
+  fi
+  if [ -z "$local_sha" ]; then
+    continue
+  fi
   # Skip branch/tag deletions and pure tag pushes (release tags do not re-run checks).
   if [ "$local_sha" = "$ZERO" ]; then
     continue
