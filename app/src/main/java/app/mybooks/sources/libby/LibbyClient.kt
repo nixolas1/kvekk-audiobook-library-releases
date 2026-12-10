@@ -129,6 +129,20 @@ class LibbyClient internal constructor(
 
     private data class StoredAccount(val id: String, val identity: String, val chip: String)
 
+    // Keep the upgrade notice across restarts without retaining credentials issued by the old flow.
+    var needsReconnect: Boolean = migratePreviousConnection()
+        private set
+
+    private fun migratePreviousConnection(): Boolean {
+        val previous = secrets.read(OLD_SECRET)?.takeIf(String::isNotBlank) ?: return false
+        if (!secrets.read(SECRET).isNullOrBlank()) {
+            if (previous == RECONNECT_NOTICE) secrets.delete(OLD_SECRET)
+            return false
+        }
+        if (previous != RECONNECT_NOTICE) secrets.write(OLD_SECRET, RECONNECT_NOTICE)
+        return true
+    }
+
     private val mutation = Mutex()
     val connected: Boolean get() = readAccounts().isNotEmpty()
     fun connectedAccountCount(): Int = readAccounts().size
@@ -1007,6 +1021,10 @@ class LibbyClient internal constructor(
             )
         }
         secrets.write(SECRET, JSONObject().put("version", 2).put("accounts", array).toString())
+        if (needsReconnect) {
+            secrets.delete(OLD_SECRET)
+            needsReconnect = false
+        }
     }
 
     private suspend fun resolveAccountForCard(cardId: String, preferredAccountId: String? = null): StoredAccount {
@@ -1112,7 +1130,9 @@ class LibbyClient internal constructor(
         it.body?.string() ?: throw IOException("Libby response was empty.")
     }
     companion object {
-        private const val SECRET = "libby.identity"
+        private const val SECRET = "libby.device-pairing"
+        private const val OLD_SECRET = "libby.identity"
+        private const val RECONNECT_NOTICE = """{"accounts":[],"reconnect":true}"""
         /** The Android shell's platform tag: sentry admits the roster and openbook session only to a chip proven with it. */
         internal const val SHELL_PLATFORM = "n-a:9.6.0"
         private const val SETUP_CODE_POLL_MS = 3_000L

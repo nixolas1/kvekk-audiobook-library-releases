@@ -481,8 +481,10 @@ internal fun libbyFilterLoans(
         if (!connected) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Bring your loans here", fontFamily = libraryTypeface, style = MaterialTheme.typography.headlineSmall)
-                    Text("Connect the library cards you already use in Libby to download and listen in Kvekk.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (client.needsReconnect) "Reconnect your Libby account" else "Bring your loans here", fontFamily = libraryTypeface, style = MaterialTheme.typography.headlineSmall)
+                    Text(if (client.needsReconnect)
+                        "Kvekk has disconnected your previous Libby sign-in. Your loans and downloaded books are unchanged. To reconnect, enter the code from Kvekk in Libby under Menu → Copy To Another Device. If you linked several accounts, reconnect each one."
+                    else "Connect the library cards you already use in Libby to download and listen in Kvekk.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val shown = pairing
                     if (shown != null) LibbyPairingCodeCard(shown) { pairingJob?.cancel() }
                     val setupAction: () -> Unit = {

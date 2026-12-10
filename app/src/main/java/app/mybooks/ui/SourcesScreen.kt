@@ -40,7 +40,7 @@ internal enum class SourcesLayout(val label: String) { DIRECTORY("Rows"), CARDS(
     onUpdateSourceOrder: (List<String>) -> Unit = {}, onResetSourceOrder: () -> Unit = {},
     enabledSources: Set<String> = sources.map { it.id }.toSet(), onEnabled: (String, Boolean) -> Unit = { _, _ -> },
     nativeUi: Map<String, NativeSourceUi>, sourceKinds: Map<String, String>, onManage: (String) -> Unit,
-    canChooseLibbyLibrary: Boolean, onChooseLibbyLibrary: () -> Unit, onLibbyLoans: () -> Unit = {}, libbyConnected: Boolean = false, onSignIn: (String) -> Unit,
+    canChooseLibbyLibrary: Boolean, onChooseLibbyLibrary: () -> Unit, onLibbyLoans: () -> Unit = {}, libbyConnected: Boolean = false, libbyNeedsReconnect: Boolean = false, onSignIn: (String) -> Unit,
     onSignOut: (String) -> Unit, onSyncAudible: () -> Unit, publicLibrarySources: Set<String>,
     onPublicLibrary: (String) -> Unit, onMarketplace: () -> Unit, onInstall: () -> Unit, onRemove: (String) -> Unit,
     libbyCardCount: Int = 0, libbyLibraryCount: Int = 1,
@@ -112,6 +112,7 @@ internal enum class SourcesLayout(val label: String) { DIRECTORY("Rows"), CARDS(
             } else null
             val status = when {
                 source.id == "goodreads" -> "Ratings and public shelves"
+                source.id == "no.deichman.libby" && libbyNeedsReconnect -> "Reconnect your Libby account"
                 libbyStatus != null -> libbyStatus
                 managed -> presentation.status.orEmpty()
                 account?.signedIn == true -> "Signed in"
