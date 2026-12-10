@@ -29,6 +29,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -333,6 +334,7 @@ private fun CompanionReadyScreen(
             ) { index ->
                 val illustration = pages[index]
                 CompanionImageView(
+                    modifier = if (index == pager.currentPage) Modifier else Modifier.clearAndSetSemantics {},
                     illustration = illustration,
                     epub = epub,
                     archive = archive,
@@ -710,6 +712,7 @@ private fun CompanionChapterBar(
 
 @Composable
 private fun CompanionImageView(
+    modifier: Modifier,
     illustration: EpubIllustration,
     epub: EpubBook,
     archive: CompanionZipArchive?,
@@ -733,7 +736,7 @@ private fun CompanionImageView(
     val caption = illustrationCaption(illustration, chapterLabel)
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .background(colors.background),
     ) {

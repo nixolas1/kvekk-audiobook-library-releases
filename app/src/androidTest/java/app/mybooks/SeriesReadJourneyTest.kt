@@ -154,9 +154,9 @@ class SeriesReadJourneyTest {
         val coverColors = setOf(0xff8b4f2c.toInt(), 0xff6b6147.toInt(), 0xff795342.toInt(), 0xff8a692f.toInt())
         fun coverSpan(frame: String? = null): IntRange {
             val bitmap = bouquet.captureToImage().asAndroidBitmap()
-            val y = bitmap.height / 2
+            val sampleRows = (bitmap.height / 4..bitmap.height * 3 / 4 step 4)
             val columns = 0 until bitmap.width
-            fun isCover(x: Int) = bitmap.getPixel(x, y) in coverColors
+            fun isCover(x: Int) = sampleRows.any { y -> bitmap.getPixel(x, y) in coverColors }
             val span = columns.first(::isCover)..columns.last(::isCover)
             if (frame != null) {
                 val image = compose.onRoot().captureToImage().asAndroidBitmap()
