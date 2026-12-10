@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import app.mybooks.data.Book
 import app.mybooks.data.Preferences
+import app.mybooks.downloads.LibbyDownloadMethod
 import app.mybooks.data.ThemeMode
 import app.mybooks.design.DesignCapture
 import app.mybooks.playback.PlaybackConnection
@@ -25,6 +26,7 @@ class LibbyDownloadOptionsTest {
         val book = Book(title = "Synthetic saved audiobook")
         val playback = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { PlaybackConnection(context) }
         try {
+            assertEquals(LibbyDownloadMethod.NATIVE, Preferences(context).state.value.libbyDownloadMethod)
             assertFalse("Fresh-install default keeps original parts", Preferences(context).state.value.libbySingleM4b)
             app.preferences.update(original.copy(theme = ThemeMode.DARK))
             DesignCapture.launchListener(compose, app, playback)
@@ -32,6 +34,9 @@ class LibbyDownloadOptionsTest {
             val sourceName = app.sources.sources.value.first { it.id == "no.deichman.libby" }.name
             compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(sourceName))
             compose.onNodeWithText(sourceName).performClick()
+            compose.onNodeWithText("Native").assertIsSelected().assertIsDisplayed()
+            compose.onNodeWithText("Web").performClick().assertIsSelected()
+            assertEquals(LibbyDownloadMethod.WEB, Preferences(context).state.value.libbyDownloadMethod)
             val toggle = compose.onNodeWithContentDescription("Save as a single M4B")
             toggle.assertIsOff().assertIsDisplayed()
             compose.onNodeWithText("Joins audio parts after downloading, adding extra preparation time.").assertIsDisplayed()
@@ -43,6 +48,10 @@ class LibbyDownloadOptionsTest {
             DesignCapture.pressBack()
             compose.onNodeWithText(sourceName).performClick()
             toggle.assertIsOn().assertIsDisplayed()
+            assertEquals(LibbyDownloadMethod.WEB, Preferences(context).state.value.libbyDownloadMethod)
+            compose.onNodeWithText("Web").assertIsSelected()
+            compose.onNodeWithText("Native").performClick().assertIsSelected()
+            assertEquals(LibbyDownloadMethod.NATIVE, Preferences(context).state.value.libbyDownloadMethod)
             DesignCapture.capture(compose, "libby-single-m4b-enabled-dark", hasContentDescription("Save as a single M4B"),
                 "Actual Sources > Libby options, synthetic saved book present, persistent M4B opt-in", ThemeMode.DARK, "libby-download-options")
             toggle.performClick().assertIsOff()

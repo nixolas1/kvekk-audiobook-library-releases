@@ -411,7 +411,7 @@ class ListenerRedesignTest {
 
     @Test fun readOnlyDocumentAccessCancelDenialAndGrantAlwaysRequireReconfirmation() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val control = Uri.parse("content://app.mybooks.dialqa.test.deletecontrol")
+        val control = Uri.parse("content://${instrumentation.context.packageName}.deletecontrol")
         val id = "fixture-legacy-readonly.wav"
         fun operation(method: String) = requireNotNull(app.contentResolver.call(control, method, id, null))
         val original = requireNotNull(operation("create").getString("uri"))

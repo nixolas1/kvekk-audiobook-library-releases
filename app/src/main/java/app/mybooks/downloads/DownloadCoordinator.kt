@@ -67,6 +67,7 @@ class DownloadCoordinator internal constructor(
     private val uploadRunner: (suspend (String, (Int, Long, Long) -> Unit) -> Unit)? = null,
     private val libbyFactory: (() -> app.mybooks.sources.libby.LibbyClient)? = null,
     private val libbySingleM4b: () -> Boolean = { false },
+    private val libbyDownloadMethod: () -> LibbyDownloadMethod = { LibbyDownloadMethod.NATIVE },
     private val nativeOfflineDownload: (suspend (String, String, String, (String, String?) -> Unit, (Long, Long) -> Unit) -> DownloadedAudio)? = null,
     private val nativeOfflineRemove: (suspend (String) -> Boolean)? = null,
     private val soulseekFactory: (() -> app.mybooks.sources.soulseek.SoulseekDownloadEngine)? = null,
@@ -81,6 +82,7 @@ class DownloadCoordinator internal constructor(
         uploadRunner: (suspend (String, (Int, Long, Long) -> Unit) -> Unit)? = null,
         libbyClient: app.mybooks.sources.libby.LibbyClient? = null,
         libbySingleM4b: () -> Boolean = { false },
+        libbyDownloadMethod: () -> LibbyDownloadMethod = { LibbyDownloadMethod.NATIVE },
         nativeOfflineDownload: (suspend (String, String, String, (String, String?) -> Unit, (Long, Long) -> Unit) -> DownloadedAudio)? = null,
         nativeOfflineRemove: (suspend (String) -> Boolean)? = null,
         soulseekEngine: app.mybooks.sources.soulseek.SoulseekDownloadEngine? = null,
@@ -106,7 +108,7 @@ class DownloadCoordinator internal constructor(
         networkPolicy = DownloadNetworkPolicy.get(context),
         uploadRunner = uploadRunner,
         libbyFactory = { libbyClient ?: app.mybooks.sources.libby.LibbyClient(context.applicationContext) },
-        libbySingleM4b = libbySingleM4b,
+        libbySingleM4b = libbySingleM4b, libbyDownloadMethod = libbyDownloadMethod,
         nativeOfflineDownload = nativeOfflineDownload,
         nativeOfflineRemove = nativeOfflineRemove,
         soulseekFactory = soulseekEngine?.let { engine -> { engine } },
@@ -184,15 +186,15 @@ class DownloadCoordinator internal constructor(
                 }
                 id = dup.id
                 if (dup.state == TransferStates.PAUSED || dup.kind == TransferKind.LIBBY && dup.phase == JobRecord.PHASE_DOWNLOAD &&
-                    dup.state in setOf(TransferStates.WAITING_LIBBY, TransferStates.FAILED)) { markQueued(dup); startNow = true }
+                    dup.state in setOf(TransferStates.WAITING_LIBBY, TransferStates.FAILED)) { markQueued(dup); startNow = dup.state == TransferStates.QUEUED }
             } else {
                 id = UUID.randomUUID().toString()
                 val rec = JobRecord(id, title.trim().take(200).ifEmpty { "Audiobook" }, cleanSource, kind, System.currentTimeMillis())
                 rec.originSourceId = originSourceId
-                if (kind == TransferKind.LIBBY) rec.libbySingleM4b = libbySingleM4b()
+                if (kind == TransferKind.LIBBY) { rec.libbySingleM4b = libbySingleM4b(); rec.libbyDownloadMethod = libbyDownloadMethod() }
                 rec.bookDir = FileNames.sanitize(rec.title)
                 val problem = validate(cleanSource, kind)
-                if (problem == null) { rec.state = TransferStates.QUEUED; startNow = true }
+                if (problem == null) { markQueued(rec); startNow = rec.state == TransferStates.QUEUED }
                 else { rec.state = TransferStates.FAILED; rec.error = problem }
                 records[id] = rec
             }
@@ -221,7 +223,7 @@ class DownloadCoordinator internal constructor(
         synchronized(lock) {
             val r = records[id] ?: return
             if (r.state !in RESUMABLE && r.state != TransferStates.WAITING_LIBBY) return
-            markQueued(r); start = true
+            markQueued(r); start = r.state == TransferStates.QUEUED
         }
         afterUserChange(start)
     }
@@ -230,7 +232,7 @@ class DownloadCoordinator internal constructor(
     fun resumePreparedLibby(id: String): Boolean {
         synchronized(lock) {
             val r = records[id] ?: return false
-            if (r.kind != TransferKind.LIBBY || r.phase != JobRecord.PHASE_DOWNLOAD ||
+            if (r.kind != TransferKind.LIBBY || r.libbyDownloadMethod != LibbyDownloadMethod.WEB || r.phase != JobRecord.PHASE_DOWNLOAD ||
                 r.state !in setOf(TransferStates.WAITING_LIBBY, TransferStates.PAUSED, TransferStates.FAILED)) return false
             val reference = LibbyReference.decode(r.source) ?: return false
             if (!app.mybooks.sources.libby.LibbyBrowserTransfer.hasPreparedForJob(id, reference.first, reference.second)) return false
@@ -399,6 +401,8 @@ class DownloadCoordinator internal constructor(
     private fun markQueued(r: JobRecord) {
         autoSelectSingle(r)
         r.state = if ((r.kind == TransferKind.TORRENT || r.kind == TransferKind.TORBOX) && r.files.isNotEmpty() && r.selected == null) TransferStates.SELECTING_FILES
+        else if (r.kind == TransferKind.LIBBY && r.libbyDownloadMethod == LibbyDownloadMethod.WEB && r.phase == JobRecord.PHASE_DOWNLOAD &&
+            LibbyReference.decode(r.source)?.let { !app.mybooks.sources.libby.LibbyBrowserTransfer.hasPreparedForJob(r.id, it.first, it.second) } != false) TransferStates.WAITING_LIBBY
         else TransferStates.QUEUED
         r.error = null; r.errorCode = null; r.detail = null
         r.remainingTime.reset(); r.estimatedRemainingSeconds = null; r.preparation = null
@@ -568,7 +572,7 @@ class DownloadCoordinator internal constructor(
         // Never mix parts from a previous fulfillment with a renewed loan.
         val partsDir = File(dir, "libby-parts")
         deleteTree(partsDir)
-        val local = app.mybooks.sources.libby.LibbyBrowserTransfer.consumeVerifiedParts(loan, r.id)
+        val local = if (r.libbyDownloadMethod == LibbyDownloadMethod.WEB) app.mybooks.sources.libby.LibbyBrowserTransfer.consumeVerifiedParts(loan, r.id) else null
         val onProgress: (Int) -> Unit = { percent ->
             synchronized(lock) {
                 if (r.totalBytes <= 0L) {
@@ -589,7 +593,8 @@ class DownloadCoordinator internal constructor(
         }
         try {
         val audio = if (local != null) client.acceptVerifiedBrowserParts(local, onProgress)
-            else client.downloadPrepared(loan, r.id, partsDir, onProgress, onTransferProgress)
+            else if (r.libbyDownloadMethod == LibbyDownloadMethod.WEB) client.downloadPrepared(loan, r.id, partsDir, onProgress, onTransferProgress, requireBrowser = true)
+            else client.downloadNative(loan, partsDir, onProgress, onTransferProgress)
         setState(r, TransferStates.PROCESSING, "Preparing library tracks")
         val staged = if (r.libbySingleM4b) {
             val output = File(dir, "libby.m4b")

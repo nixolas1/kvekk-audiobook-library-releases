@@ -213,13 +213,14 @@ import app.mybooks.downloads.*
                 }
             }.joinToString(" · ")
             if (progress.isNotEmpty()) Text(progress, color = Muted, style = MaterialTheme.typography.bodySmall)
+            if (job.kind == TransferKind.LIBBY) {
+                Text("${job.libbyDownloadMethod.label} download", color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
             job.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             if (job.kind == TransferKind.LIBBY && job.state in setOf(TransferStates.WAITING_LIBBY, TransferStates.FAILED) && libbyUrl != null) {
-                onLibbyWebDownload?.let { start ->
-                    Text("Kvekk will connect to Libby and prepare this loan automatically.",
-                        color = Muted, style = MaterialTheme.typography.bodySmall)
+                onLibbyWebDownload?.takeIf { job.libbyDownloadMethod == app.mybooks.downloads.LibbyDownloadMethod.WEB }?.let { start ->
                     Button(onClick = start, enabled = !libbyWebPreparing, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text(if (libbyWebPreparing) "Opening Libby web player…" else "Continue download")
+                        Text(if (libbyWebPreparing) "Opening Libby web player…" else "Open web player")
                     }
                 }
                 TextButton(onClick = { onOpenLibby(libbyUrl) }, enabled = !libbyWebPreparing, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -230,6 +231,10 @@ import app.mybooks.downloads.*
             }
             if (job.kind == TransferKind.LIBBY && job.state in setOf(TransferStates.WAITING_LIBBY, TransferStates.FAILED) && libbyUrl == null) {
                 Text("Refresh your loans in Profile → Sources → Libby, then return here.", color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+            if (job.kind == TransferKind.LIBBY && job.state in setOf(TransferStates.FAILED, TransferStates.PAUSED, TransferStates.WAITING_LIBBY)) {
+                Text("To switch methods, cancel this download, change the method in Sources → Libby, then download again.",
+                    color = Muted, style = MaterialTheme.typography.bodySmall)
             }
             if (detailsOpen) {
                 job.progressSummary()?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }

@@ -5,6 +5,7 @@ package app.mybooks.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -43,6 +44,8 @@ internal enum class SourcesLayout(val label: String) { DIRECTORY("Rows"), CARDS(
     onSignOut: (String) -> Unit, onSyncAudible: () -> Unit, publicLibrarySources: Set<String>,
     onPublicLibrary: (String) -> Unit, onMarketplace: () -> Unit, onInstall: () -> Unit, onRemove: (String) -> Unit,
     libbyCardCount: Int = 0, libbyLibraryCount: Int = 1,
+    libbyDownloadMethod: app.mybooks.downloads.LibbyDownloadMethod = app.mybooks.downloads.LibbyDownloadMethod.NATIVE,
+    onLibbyDownloadMethod: (app.mybooks.downloads.LibbyDownloadMethod) -> Unit = {},
     libbySingleM4b: Boolean = false, onLibbySingleM4b: (Boolean) -> Unit = {}) {
     val presentations = sources.associate { source -> source.id to
         key(source.id) { nativeUi[source.id]?.card() ?: legacySourcePresentation(source, sourceKinds[source.id]) } }
@@ -147,7 +150,10 @@ internal enum class SourcesLayout(val label: String) { DIRECTORY("Rows"), CARDS(
                             TextButton(onClick = { close(); onSignIn(source.id) }) { Text("Reconnect") }
                         }
                     }
-                    if (source.id == "no.deichman.libby") LibbyDownloadOption(libbySingleM4b, onLibbySingleM4b)
+                    if (source.id == "no.deichman.libby") {
+                        LibbyDownloadMethodOption(libbyDownloadMethod, onLibbyDownloadMethod)
+                        LibbyDownloadOption(libbySingleM4b, onLibbySingleM4b)
+                    }
                     if (libraryChoice) TextButton(onClick = { close(); onChooseLibbyLibrary() }) { Text(if (libbyLibraryCount > 1) "Manage libraries" else "Change library") }
                     if (account?.signedIn == true && (source.id == "audible" || publicImport)) TextButton(onClick = { close(); onSignOut(source.id) }) { Text("Sign out") }
                     if (!source.builtIn) TextButton(onClick = { close(); onRemove(source.id) }, modifier = Modifier.semantics { contentDescription = "Remove ${source.name}" }) {
@@ -352,5 +358,26 @@ private fun sourceGroup(source: SourceInfo, accounts: List<SourceAccount>, manag
         }
         Switch(checked = singleM4b, onCheckedChange = onChange,
             modifier = Modifier.semantics { contentDescription = "Save as a single M4B" })
+    }
+}
+
+@Composable internal fun LibbyDownloadMethodOption(method: app.mybooks.downloads.LibbyDownloadMethod,
+    onChange: (app.mybooks.downloads.LibbyDownloadMethod) -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Download method", style = MaterialTheme.typography.titleSmall)
+        Text("Applies to new downloads. Queued downloads keep their method.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        app.mybooks.downloads.LibbyDownloadMethod.entries.forEach { choice ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = method == choice,
+                role = androidx.compose.ui.semantics.Role.RadioButton, onClick = { onChange(choice) }),
+                verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(selected = method == choice, onClick = null)
+                Column(Modifier.padding(start = 8.dp)) {
+                    Text(choice.label)
+                    Text(if (choice == app.mybooks.downloads.LibbyDownloadMethod.WEB) "Prepare in the Libby web player" else "Download directly in Kvekk",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
     }
 }

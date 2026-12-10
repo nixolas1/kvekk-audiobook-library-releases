@@ -18,6 +18,8 @@ internal class JobRecord(
     val kind: TransferKind,
     val createdAt: Long,
 ) {
+    /** New jobs snapshot the selected route; legacy JSON retains its original Web route. */
+    var libbyDownloadMethod = LibbyDownloadMethod.NATIVE
     /** Legacy jobs retain the original joined output. New jobs snapshot the current preference. */
     var libbySingleM4b = true
     var originSourceId: String? = null
@@ -53,7 +55,7 @@ internal class JobRecord(
     var savingTotalBytes = 0L
 
     fun toJob() = TransferJob(
-        id = id, title = title, source = source, kind = kind, state = state, originSourceId = originSourceId,
+        id = id, title = title, source = source, kind = kind, state = state, originSourceId = originSourceId, libbyDownloadMethod = libbyDownloadMethod,
         progress = if (state == TransferStates.READY) 1f
         else if (state == TransferStates.PUBLISHING) {
             if (savingTotalBytes > 0) (savingBytes.toDouble() / savingTotalBytes).toFloat().coerceIn(0f, 1f) else 0f
@@ -79,6 +81,7 @@ internal class JobRecord(
     fun toJson() = JSONObject().apply {
         put("id", id); put("title", title); put("source", source); put("kind", kind.name)
         put("originSourceId", originSourceId ?: JSONObject.NULL)
+        put("libbyDownloadMethod", libbyDownloadMethod.name)
         put("libbySingleM4b", libbySingleM4b)
         put("createdAt", createdAt); put("state", state)
         put("downloaded", downloadedBytes); put("total", totalBytes)
@@ -116,6 +119,8 @@ internal class JobRecord(
                 TransferKind.valueOf(o.getString("kind")), o.optLong("createdAt"),
             )
             r.originSourceId = o.str("originSourceId")
+            r.libbyDownloadMethod = if (r.kind == TransferKind.LIBBY && !o.has("libbyDownloadMethod")) LibbyDownloadMethod.WEB
+                else LibbyDownloadMethod.fromSaved(o.optString("libbyDownloadMethod"))
             r.libbySingleM4b = o.optBoolean("libbySingleM4b", true)
             r.state = o.getString("state")
             r.downloadedBytes = o.optLong("downloaded"); r.totalBytes = o.optLong("total")

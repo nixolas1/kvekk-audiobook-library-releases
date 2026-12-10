@@ -20,9 +20,9 @@
     },
     {
       "id": "no.deichman.libby",
-      "name": "Deichman via Libby (borrow)",
+      "name": "Libby (Borrow)",
       "description": "English audiobooks in Oslo's Deichman library catalogue, with narrators, durations and whether a copy is available now. Borrowing or placing a hold needs a Deichman library card and happens in Libby. Opens the title's Libby share page to find it at your library.",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "kind": "Library loans",
       "tags": [
         "Norway",
@@ -31,7 +31,7 @@
         "English"
       ],
       "package": "plugins/deichman-libby.source.json",
-      "sha256": "20f26068ec63a5730fc387bb56015d1af9e53189115b6e177be83e85ff17437c"
+      "sha256": "853e830e3d896b7376200e165de5c570d8d5e99f561e4cf6fad090c2404e5737"
     },
     {
       "id": "goodreads",

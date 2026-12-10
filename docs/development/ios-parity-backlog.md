@@ -2,6 +2,13 @@
 
 The [native iPhone plan](../future-plans/ios-app.md) owns scope and architecture. This file owns actionable Android-to-iOS deltas, platform fallbacks and implementation evidence. Android remains primary; iOS catch-up must not hold an unrelated Android release.
 
+## IOS-LIBBY-DOWNLOAD-METHOD-20261210 — Explicit Web and Native route
+
+- **Android reference:** PR #21; `data/Preferences.kt`, `downloads/{DownloadCoordinator,JobStore}.kt`, `ui/{SourcesScreen,DownloadsScreen}.kt`.
+- **Status / owner:** pending / native iOS source and download owner. Android-only change; no iOS verification claimed.
+- [ ] Offer Web and Native download methods in Libby settings, independently of original parts/single M4B. Persist the selection, snapshot it per queued loan, and retain it through retries and restarts.
+- [ ] Start the selected route from normal download actions; expired Web preparation requires Web preparation again. Never silently authorize through the other route. Preserve existing loans, queued output and completed audio.
+
 ## IOS-PLAYER-MOTION-20261209 — Mini-player expansion
 
 - **Android reference:** `786170f1` and preference follow-up `162d9508`; `ui/{App,Player,PlayerSheet,PlaybackMotion}.kt` and `data/Preferences.kt` under `app/src/main/java/app/mybooks/`. Motion reference: the user's 5.9-second video in the task conversation. [Android round-trip recording](https://github.com/user-attachments/assets/677717be-a908-47e1-90ad-d452d617f084).

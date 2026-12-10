@@ -119,7 +119,7 @@ class AudiobookApp : CompanionApplication(), coil.ImageLoaderFactory {
             require(locator.matches(Regex("audible:[A-Z0-9]{10}"))) { "Unsupported audiobook source reference." }
             val download = sources.audible.requestDownload(locator.substringAfter(':'))
             ProtectedAudioInput(download.url, download.keyHex, download.ivHex, download.activationBytes)
-        }, libbyClient = libby, libbySingleM4b = { preferences.state.value.libbySingleM4b }, uploadRunner = audiobookshelf::runUpload, nativeAudio = audibleOffline, torBoxClient = torBox, httpFilesResolver = { locator ->
+        }, libbyClient = libby, libbyDownloadMethod = { preferences.state.value.libbyDownloadMethod }, libbySingleM4b = { preferences.state.value.libbySingleM4b }, uploadRunner = audiobookshelf::runUpload, nativeAudio = audibleOffline, torBoxClient = torBox, httpFilesResolver = { locator ->
             nativeSources.resolveFiles(locator) { reference ->
                 // Fresh (possibly signed) URLs on every run; only plain HTTP files are accepted for a file set.
                 val ready = sources.resolveReference(reference) as? AcquisitionPlan.Ready ?: error("The source has no files ready.")

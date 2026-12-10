@@ -37,6 +37,7 @@ data class ListeningSettings(
     val showUpdateNotice: Boolean = true,
     val autoSleepOnlyWhileCharging: Boolean = false,
     val libbySingleM4b: Boolean = false,
+    val libbyDownloadMethod: app.mybooks.downloads.LibbyDownloadMethod = app.mybooks.downloads.LibbyDownloadMethod.NATIVE,
     val playerArtworkGradient: Boolean = true,
 )
 class Preferences(context: Context) {
@@ -62,6 +63,7 @@ class Preferences(context: Context) {
         hideNowPlayingMetadata = prefs.getBoolean("hideNowPlayingMetadata", false),
         showUpdateNotice = prefs.getBoolean("showUpdateNotice", true),
         autoSleepOnlyWhileCharging = prefs.getBoolean("autoSleepOnlyWhileCharging", false),
+        libbyDownloadMethod = app.mybooks.downloads.LibbyDownloadMethod.fromSaved(prefs.getString("libbyDownloadMethod", null)),
         libbySingleM4b = prefs.getBoolean("libbySingleM4b", false),
         playerArtworkGradient = prefs.getBoolean("playerArtworkGradient", true)))
     private fun readTime(key: String, fallback: PlayerTime) =
@@ -90,6 +92,7 @@ class Preferences(context: Context) {
             .putBoolean("hideNowPlayingMetadata", value.hideNowPlayingMetadata)
             .putBoolean("showUpdateNotice", value.showUpdateNotice)
             .putBoolean("autoSleepOnlyWhileCharging", value.autoSleepOnlyWhileCharging)
+            .putString("libbyDownloadMethod", value.libbyDownloadMethod.name)
             .putBoolean("libbySingleM4b", value.libbySingleM4b)
             .putBoolean("playerArtworkGradient", value.playerArtworkGradient)
             .putFloat("playbackSpeed", value.playbackSpeed.coerceIn(.5f, 2f)).apply()
