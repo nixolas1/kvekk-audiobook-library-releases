@@ -31,7 +31,7 @@ export const featureGroups = [
     'Set playback speed from 0.50× to 2.00×, seek within a chapter or file, and use embedded chapter names and previous/next controls when available.',
     'Set rewind and forward intervals, and optionally rewind on resume according to how long playback was paused.',
     'Use bookmarks and the listening timeline to return to earlier positions. Android notification controls keep playback within reach.',
-    'Long-press the player cover to edit its cutout with Keep and Remove brushes. Your original cover stays saved.'
+    'Change a book’s cover with artwork from your sources or Internet Archive, or choose a local image.'
   ]},
   {id:'sleep', title:'Sleep timer & nighttime settings', summary:'Let the story wind down with you.', items:[
     'Set a timer from 5 to 180 minutes, or stop at the end of a chapter when chapter information is available.',
