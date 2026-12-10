@@ -187,6 +187,10 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
         var playerOpen by rememberSaveable { mutableStateOf(false) }
         var downloadOpen by remember { mutableStateOf(false) }
         var detail by remember { mutableStateOf<Book?>(null) }
+        var returnToPlayerFrom by remember { mutableStateOf<String?>(null) }
+        LaunchedEffect(detail?.id) {
+            if (detail?.id != returnToPlayerFrom) returnToPlayerFrom = null
+        }
         var catalogDetail by remember { mutableStateOf<CatalogGroup?>(null) }
         var libbyReturnTab by rememberSaveable { mutableIntStateOf(2) }
         var libbyReturnPage by rememberSaveable { mutableStateOf("Sources") }
@@ -937,7 +941,11 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                 importAudio = { detail = null; catalogDetail = null; importAudioOpen = true },
                 chooseDownloadFolder = { folderPicker.launch(app.preferences.destination) },
                 onPlayBook = { playback.play(it); detail = null; catalogDetail = null; playerOpen = true })) {
-            BookDetailSheet(onDismiss = { detail = null }) {
+            BookDetailSheet(onDismiss = {
+                if (returnToPlayerFrom == original.id && playerBook != null) playerOpen = true
+                returnToPlayerFrom = null
+                detail = null
+            }) {
                 BookDetail(app, book, discoverySources, books, follows, taste,
                     onSave = { task { savedMessage(app.library.add(book)) } },
                     onManageLists = { listsBook = book },
@@ -1026,7 +1034,11 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
             PlayerPanel(app, playback, player, playerBook, settings.sleepMinutes,
                 onClose = { playerOpen = false }, onMessage = ::message,
                 sheetMotion = motion, dragHandle = dragHandle, onChangeCover = changeCoverArt,
-                onOpenBookDetails = { playerOpen = false; detail = it })
+                onOpenBookDetails = { book ->
+                    returnToPlayerFrom = book.id
+                    playerOpen = false
+                    detail = book
+                })
         }
 
       }

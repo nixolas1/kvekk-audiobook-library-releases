@@ -14,7 +14,7 @@ The [native iPhone plan](../future-plans/ios-app.md) owns scope and architecture
 
 - **Android reference:** direct Android source set, `app/src/direct/java/app/mybooks/companion/{LibGenClient,CompanionRanking,EpubAnalyzer,ChapterMatcher,CompanionRepository,CompanionDownloader,CompanionStore,CompanionModels}.kt`, `app/src/direct/java/app/mybooks/ui/{CompanionViewer,CompanionEpubWebView,CompanionImages}.kt`, and the Player toolbar overflow in `ui/Player.kt`.
 - **Status / owner:** pending / native iOS Player owner. No iOS or shared-core changes; Android evidence does not establish iOS parity.
-- [ ] Replace the Player's history and settings toolbar buttons with an overflow menu (Companion book, Listening history, Player settings); keep Cast and Bookmarks as direct actions.
+- [ ] Replace the Player's history and settings toolbar buttons with an overflow menu (Title Details, Companion book, Listening history, Player settings); keep Cast and Bookmarks as direct actions. Title Details opens the current recording and Back returns to Now Playing without interrupting playback.
 - [ ] On first open, search Library Genesis for the audiobook title with an "illustrated" pass followed by a plain pass, rank EPUB candidates (author-compatible, illustrated query, size, year, language), download with progress that survives closing the viewer, and fall back to the next candidate (up to three) when a file is not an EPUB.
 - [ ] Analyze the EPUB (package document, spine, nav/NCX, per-document images with dimensions, cover vs illustration vs decoration, front/back matter), match audiobook chapter titles to the table of contents with numeral-aware fuzzy matching and a fraction fallback, and cache the model beside the book file.
 - [ ] Show a full-screen reader for the matched chapter with a strip of nearby illustrations (front/end matter chips, current chapter selected), chapter previous/next, jump-to-my-chapter, follow-listening, a sectioned illustration overview grid and a pinch-zoom image view that honours EXIF rotation; offer the next larger or illustrated candidate when the edition has no interior illustrations.
@@ -97,7 +97,7 @@ The [native iPhone plan](../future-plans/ios-app.md) owns scope and architecture
 
 ## IOS-COVER-SEARCH-20261210 — Choose artwork for a saved book
 
-- Android changes follow `397aa2f0` on `fix/book-cover-search` in `ui/{ChangeCoverArt,CoverSearchSheet}.kt`, `sources/{CoverSearch,InternetArchiveCovers}.kt` and `data/UserCover.kt`.
+- Android reference: `e131da40` in `ui/{ChangeCoverArt,CoverSearchSheet}.kt`, `sources/{CoverSearch,InternetArchiveCovers}.kt` and `data/UserCover.kt`.
 - [ ] Offer matching artwork from enabled catalogs and Internet Archive, show its source, and apply the listener’s selection to the saved book. Keep the native image picker available offline and preserve audio and progress.
 
 ## IOS-LIBRARY-LISTS-20261120 — Named library lists

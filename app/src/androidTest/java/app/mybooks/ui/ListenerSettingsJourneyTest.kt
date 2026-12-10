@@ -49,6 +49,43 @@ class ListenerSettingsJourneyTest {
         compose.onNodeWithText("Profile URL or user ID").performTextInput("https://www.goodreads.com/user/show/123-fixture")
         compose.onNodeWithText("Load shelf").assertIsEnabled()
     }
+    @Test fun titleDetailsUsesCurrentBookAndBackReturnsToPlayingBook() {
+        val audio = java.io.File(app.cacheDir, "title-details-sample.wav")
+        try {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context.assets.open("playback-check.wav").use { input ->
+                audio.outputStream().use(input::copyTo)
+            }
+            val uri = android.net.Uri.fromFile(audio).toString()
+            val restored = Book(id = "first-listen", title = "An Earlier Listen", author = "Sample Author",
+                tracks = listOf(AudioTrack(uri, "Part one", 4000)), lastPlayedAt = System.currentTimeMillis())
+            val current = Book(id = "current-listen", title = "The Lantern Keeper", author = "Rowan Vale",
+                narrator = "Sample Narrator", trackIndex = 1,
+                tracks = (1..30).map { AudioTrack(uri, "Part $it", 4000) })
+            runBlocking { app.library.dao.save(restored); app.library.dao.save(current) }
+            compose.runOnUiThread { connection?.release(); connection = PlaybackConnection(app) }
+            launch()
+            val overflow = hasContentDescription("More player options")
+            DesignCapture.awaitDisplayed(compose, overflow)
+            compose.onNode(overflow).performClick()
+            compose.onNodeWithText("Player settings").assertIsDisplayed()
+            compose.onNodeWithText("Listening history").assertIsDisplayed()
+            // A new selection while the menu is open must change the destination too.
+            val playback = requireNotNull(connection)
+            compose.runOnUiThread { playback.play(current) }
+            compose.waitUntil(15_000) { playback.state.value.bookId == current.id && playback.state.value.playing }
+            compose.onNodeWithText("Title Details").performClick()
+            val narrator = hasText(requireNotNull(current.narrator))
+            DesignCapture.awaitDisplayed(compose, narrator)
+            compose.onAllNodesWithText(current.title).onLast().assertIsDisplayed()
+            assertTrue(playback.state.value.playing)
+            DesignCapture.pressBack()
+            DesignCapture.awaitDisplayed(compose, overflow)
+            compose.onNode(narrator).assertDoesNotExist()
+            assertTrue(playback.state.value.bookId == current.id && playback.state.value.playing)
+            assertTrue(playback.state.value.trackIndex >= current.trackIndex)
+        } finally { audio.delete() }
+    }
+
     @Test fun actualPlayerSettingsExposeDisplayAndSkipButtons() {
         val audio = java.io.File(app.filesDir, "listener-settings-sample.wav")
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().context.assets.open("playback-check.wav").use { input -> audio.outputStream().use(input::copyTo) }

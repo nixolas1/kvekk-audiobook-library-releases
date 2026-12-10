@@ -268,6 +268,11 @@ internal fun miniPlayerShowsFinished(state: PlaybackState, book: Book?): Boolean
                         Icon(Icons.Rounded.MoreVert, "More player options")
                     }
                     DropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Title Details") },
+                            leadingIcon = { Icon(Icons.Rounded.Info, null) },
+                            onClick = { overflowOpen = false; onOpenBookDetails(book) },
+                        )
                         CompanionPlayerMenuItem { overflowOpen = false; companionOpen = true }
                         DropdownMenuItem(
                             text = { Text("Listening history") },
