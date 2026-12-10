@@ -151,7 +151,7 @@ Fixtures from these calls: `app/src/test/resources/fixtures/plugins/` (trimmed, 
 
 The library plugin returns `ExternalAction` only; it never produces a file download or claims to authenticate.
 
-- **Deichman via Libby** (`no.deichman.libby`): OverDrive Thunder `media?mediaTypes=audiobook` returns `id`, `creators[]` with
+- **Libby (Borrow)** (`no.deichman.libby`): OverDrive Thunder `media?mediaTypes=audiobook` returns `id`, `creators[]` with
   `role` (Author/Narrator), `series`, `covers.cover510Wide.href`, `formats[0].duration` (`HH:MM:SS`) and `fileSize`,
   `publishDate`, and `isAvailable`. The offer is `https://share.libbyapp.com/title/{id}` labelled
   **Find this title in Libby**. The share page shows the title and helps locate a library; a loan needs a Deichman card and happens in Libby. `sample.href` is a preview and is never

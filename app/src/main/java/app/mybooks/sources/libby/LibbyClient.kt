@@ -599,8 +599,13 @@ class LibbyClient internal constructor(
         directory: File,
         progress: (Int) -> Unit,
         onTransferProgress: ((Long, Long, String?) -> Unit)?,
+        requireBrowser: Boolean = false,
     ): LibbyAudio =
-        downloadInternal(loan, jobId, directory, progress, onTransferProgress)
+        downloadInternal(loan, jobId, directory, progress, onTransferProgress, requireBrowser = requireBrowser)
+
+    internal suspend fun downloadNative(loan: LibbyLoan, directory: File, progress: (Int) -> Unit,
+        onTransferProgress: ((Long, Long, String?) -> Unit)?): LibbyAudio =
+        downloadInternal(loan, null, directory, progress, onTransferProgress, nativeOnly = true)
 
     private fun normalizeEtag(raw: String?): String? = raw?.trim()?.removePrefix("W/")?.takeIf { it.isNotBlank() }
 
@@ -610,9 +615,12 @@ class LibbyClient internal constructor(
         directory: File,
         progress: (Int) -> Unit,
         onTransferProgress: ((Long, Long, String?) -> Unit)? = null,
+        requireBrowser: Boolean = false,
+        nativeOnly: Boolean = false,
     ): LibbyAudio = withContext(Dispatchers.IO) {
         require(loan.id.matches(Regex("[0-9]+")) && loan.cardId.matches(Regex("[A-Za-z0-9_-]+"))) { "Invalid Libby loan." }
-        val prepared = LibbyBrowserTransfer.consume(loan, preparedJobId)
+        val prepared = if (nativeOnly) null else LibbyBrowserTransfer.consume(loan, preparedJobId)
+        check(!requireBrowser || prepared != null) { "Web preparation expired. Open the Libby web player again from Downloads." }
         var stage = "loan authorization"
         try {
         val web: HttpUrl

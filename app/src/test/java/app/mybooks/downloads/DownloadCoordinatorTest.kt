@@ -10,6 +10,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -76,11 +77,12 @@ class DownloadCoordinatorTest {
         upload: (suspend (String, (Int, Long, Long) -> Unit) -> Unit)? = null,
         libby: (() -> app.mybooks.sources.libby.LibbyClient)? = null,
         singleM4b: () -> Boolean = { false },
+        method: () -> LibbyDownloadMethod = { LibbyDownloadMethod.NATIVE },
     ) = DownloadCoordinator(
         destination = { dest }, onComplete = { t, a -> completed += t.title to a }, root = root, publisher = publisher,
         http = HttpDownloader(allowCleartext = true, maxAttempts = 2, backoffMs = { 0 }, spaceReserve = 0),
         validate = validate, startService = { serviceStarts.incrementAndGet() },
-        uploadRunner = upload, libbyFactory = libby, libbySingleM4b = singleM4b, torrentFactory = torrent, streamFactory = { throw IllegalStateException("no streams in unit test") },
+        uploadRunner = upload, libbyFactory = libby, libbySingleM4b = singleM4b, libbyDownloadMethod = method, torrentFactory = torrent, streamFactory = { throw IllegalStateException("no streams in unit test") },
     ).also { made += it }
 
     private fun DownloadCoordinator.await(id: String, state: String, ms: Long = 15_000): TransferJob = runBlocking {
@@ -120,6 +122,7 @@ class DownloadCoordinatorTest {
         val c = coordinator(libby = { libbyFixture() })
         val reference = LibbyReference.encode("card", "42")
         val id = c.enqueue("Loan", reference, TransferKind.LIBBY)
+        stageLibbyPlan(app.mybooks.sources.libby.LibbyLoan("42", "card", "Loan", "", null, libraryKey = "deichman"), id)
         assertEquals(id, c.enqueue("Loan again", reference, TransferKind.LIBBY))
         c.await(id, TransferStates.READY)
         assertEquals(listOf("Loan" to "Part 0001.mp3"), completed.map { it.first to it.second.single().name })
@@ -129,17 +132,60 @@ class DownloadCoordinatorTest {
         assertEquals(TransferStates.READY, c.jobs.value.single().state)
     }
 
-    @Test fun refusedNativeAuthorizationFailsTheJobForTheWebPlayerFallback() {
+    @Test fun refusedNativeAuthorizationRetriesOnlyTheSelectedNativeRoute() {
         val c = coordinator(libby = { libbyFixture(passportStatus = 403) })
         val id = c.enqueue("Loan", LibbyReference.encode("card", "42"), TransferKind.LIBBY)
         val failed = c.await(id, TransferStates.FAILED)
         assertEquals(TransferErrorCode.LIBBY_AUTHORIZATION_DENIED, failed.errorCode)
         assertTrue(completed.isEmpty())
-        // Retrying is a native attempt again; the web player stays a separate fallback.
+        // Retrying retains Native; changing routes requires an explicit new download.
         c.resume(id)
         c.await(id, TransferStates.FAILED)
         assertEquals(2, serviceStarts.get())
         assertTrue(completed.isEmpty())
+    }
+
+    @Test fun webChoiceWaitsWithoutNativeAuthorizationAndSurvivesRetryAndRestart() = runBlocking {
+        var choice = LibbyDownloadMethod.WEB
+        val c = coordinator(method = { choice }, libby = { error("Web waiting must not authorize natively") })
+        val source = LibbyReference.encode("card", "42")
+        val id = c.enqueue("Loan", source, TransferKind.LIBBY)
+        assertEquals(TransferStates.WAITING_LIBBY, c.jobs.value.single().state)
+        assertEquals(0, serviceStarts.get())
+        choice = LibbyDownloadMethod.NATIVE
+        assertEquals(id, c.enqueue("Loan", source, TransferKind.LIBBY))
+        c.resume(id)
+        assertEquals(TransferStates.WAITING_LIBBY, c.jobs.value.single().state)
+        assertEquals(LibbyDownloadMethod.WEB, c.jobs.value.single().libbyDownloadMethod)
+        val store = JobStore(File(root, "jobs-v${JobStore.SCHEMA}.json"))
+        kotlinx.coroutines.withTimeout(5000) { while (store.load().isEmpty()) delay(10) }
+        c.shutdown()
+        val restored = coordinator(method = { LibbyDownloadMethod.NATIVE })
+        assertEquals(LibbyDownloadMethod.WEB, restored.jobs.value.single().libbyDownloadMethod)
+        restored.resume(id)
+        assertEquals(TransferStates.WAITING_LIBBY, restored.jobs.value.single().state)
+        assertFalse(restored.resumePreparedLibby(id))
+        val legacy = store.load().single().toJson().apply { remove("libbyDownloadMethod") }
+        assertEquals(LibbyDownloadMethod.WEB, JobRecord.fromJson(legacy).libbyDownloadMethod)
+        restored.cancel(id)
+        restored.await(id, TransferStates.CANCELLED)
+        val replacement = restored.enqueue("Loan", source, TransferKind.LIBBY)
+        assertNotEquals(id, replacement)
+        assertEquals(LibbyDownloadMethod.NATIVE, restored.jobs.value.single { it.id == replacement }.libbyDownloadMethod)
+    }
+
+    @Test fun legacyWebTransferRetainsWebAcrossUpgradeAndResume() {
+        val record = JobRecord("00000000-0000-0000-0000-000000000779", "Legacy loan",
+            LibbyReference.encode("card", "42"), TransferKind.LIBBY, 1).apply { state = TransferStates.PAUSED }
+        val legacy = JobRecord.fromJson(record.toJson().apply { remove("libbyDownloadMethod") })
+        JobStore(File(root, "jobs-v${JobStore.SCHEMA}.json")).save(listOf(legacy))
+        val c = coordinator(method = { LibbyDownloadMethod.NATIVE }, libby = { error("Upgrade must retain Web") })
+        c.resume(record.id)
+        assertEquals(TransferStates.WAITING_LIBBY, c.jobs.value.single().state)
+        assertEquals(LibbyDownloadMethod.WEB, c.jobs.value.single().libbyDownloadMethod)
+        assertEquals(record.id, c.enqueue("Same loan", record.source, TransferKind.LIBBY))
+        assertEquals(TransferStates.WAITING_LIBBY, c.jobs.value.single().state)
+        assertEquals(0, serviceStarts.get())
     }
 
     @Test fun libbyFormatIsSnapshottedForEachNewJobAndSurvivesRestart() = runBlocking {
@@ -227,7 +273,7 @@ class DownloadCoordinatorTest {
     @Test fun preparedLibbyAdmissionRejectsWrongJobAndExpiredPlan() {
         val id = "00000000-0000-0000-0000-000000000777"
         JobStore(File(root, "jobs-v${JobStore.SCHEMA}.json")).save(listOf(
-            JobRecord(id, "Loan", LibbyReference.encode("card", "42"), TransferKind.LIBBY, 1).apply { state = TransferStates.FAILED; phase = JobRecord.PHASE_DOWNLOAD }))
+            JobRecord(id, "Loan", LibbyReference.encode("card", "42"), TransferKind.LIBBY, 1).apply { state = TransferStates.FAILED; phase = JobRecord.PHASE_DOWNLOAD; libbyDownloadMethod = LibbyDownloadMethod.WEB }))
         val c = coordinator()
         val loan = app.mybooks.sources.libby.LibbyLoan("42", "card", "Loan", "", null, libraryKey = "deichman")
         stageLibbyPlan(loan, "00000000-0000-0000-0000-999999999999")
@@ -239,7 +285,7 @@ class DownloadCoordinatorTest {
         assertEquals(0, serviceStarts.get())
     }
 
-    @Test fun vanishedPreparedLibbyPlanContinuesThroughTheNativePassport() {
+    @Test fun vanishedWebPreparationFailsWithoutNativePassport() {
         val requests = CopyOnWriteArrayList<String>()
         val secrets = object : app.mybooks.sources.auth.SecretStore {
             override fun read(key: String): String = "fixture"
@@ -256,13 +302,13 @@ class DownloadCoordinatorTest {
         val client = app.mybooks.sources.libby.LibbyClient(secrets, transport, "https://sentry.libbyapp.com/".toHttpUrl(), "https://sentry.libbyapp.com/".toHttpUrl(), "https://libbyapp.com/".toHttpUrl())
         val id = "00000000-0000-0000-0000-000000000778"
         JobStore(File(root, "jobs-v${JobStore.SCHEMA}.json")).save(listOf(
-            JobRecord(id, "Loan", LibbyReference.encode("card", "42"), TransferKind.LIBBY, 1).apply { state = TransferStates.FAILED; phase = JobRecord.PHASE_DOWNLOAD }))
+            JobRecord(id, "Loan", LibbyReference.encode("card", "42"), TransferKind.LIBBY, 1).apply { state = TransferStates.FAILED; phase = JobRecord.PHASE_DOWNLOAD; libbyDownloadMethod = LibbyDownloadMethod.WEB }))
         val c = coordinator(libby = { client })
         val loan = app.mybooks.sources.libby.LibbyLoan("42", "card", "Loan", "", null, libraryKey = "deichman")
         stageLibbyPlan(loan, id)
         assertTrue(c.resumePreparedLibby(id))
         c.await(id, TransferStates.FAILED)
-        assertEquals(listOf("/chip/sync", "/open/audiobook/card/card/title/42"), requests.toList())
+        assertEquals(listOf("/chip/sync"), requests.toList())
         assertTrue(completed.isEmpty())
     }
 

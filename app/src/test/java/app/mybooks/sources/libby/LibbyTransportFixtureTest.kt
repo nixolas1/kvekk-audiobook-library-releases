@@ -744,9 +744,9 @@ class LibbyTransportFixtureTest {
             val client = LibbyClient(Secrets(), http, "https://api.libbyapp.com/".toHttpUrl(), "https://api.libbyapp.com/".toHttpUrl(), "https://libbyapp.com/".toHttpUrl())
             val percents = CopyOnWriteArrayList<Int>()
             val transferEvents = CopyOnWriteArrayList<Triple<Long, Long, String?>>()
-            val audio = client.downloadPrepared(loan, jobId, dir, { percents += it }) { done, total, detail ->
+            val audio = client.downloadPrepared(loan, jobId, dir, { percents += it }, onTransferProgress = { done, total, detail ->
                 transferEvents += Triple(done, total, detail)
-            }
+            }, requireBrowser = true)
             assertEquals(partCount, audio.parts.size)
             assertEquals((1..partCount).map { "Part %03d.mp3".format(it) }, audio.parts.map { it.name })
             audio.parts.forEachIndexed { i, file -> assertArrayEquals(payloads[i], file.readBytes()) }
@@ -809,7 +809,8 @@ class LibbyTransportFixtureTest {
         try {
             val client = LibbyClient(Secrets(), http, "https://api.libbyapp.com/".toHttpUrl(), "https://api.libbyapp.com/".toHttpUrl(), "https://libbyapp.com/".toHttpUrl())
             val finalDone = java.util.concurrent.atomic.AtomicLong(0L)
-            val audio = client.downloadPrepared(loan, jobId, dir, {}) { done, _, _ -> finalDone.set(done) }
+            val audio = client.downloadPrepared(loan, jobId, dir, {},
+                onTransferProgress = { done, _, _ -> finalDone.set(done) }, requireBrowser = true)
             assertEquals(3, audio.parts.size)
             audio.parts.forEachIndexed { i, file -> assertArrayEquals(payloads[i], file.readBytes()) }
             assertEquals(2, attempts["/p1.mp3"]?.get())
