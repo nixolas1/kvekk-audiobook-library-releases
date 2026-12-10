@@ -47,8 +47,6 @@ NATIVE AND EMBEDDED COMPONENTS
   LGPL-3.0-or-later shared libraries with corresponding source published in Kvekk releases.
 - libtorrent (+ bundled zlib, Boost, ed25519, OpenSSL 3.x) — libtorrent License (BSD-3-Clause, zlib, Boost, ed25519), Apache License 2.0
   Native library bundled in libtorrent4j.
-- OpenCV 4.12.0 (core/imgproc GrabCut cover refinement) — Apache License 2.0
-  Statically linked into the app-maintained GrabCut JNI wrapper.
 - LLVM libc++ runtime (libc++_shared.so) — LLVM Project License (Apache 2.0 with LLVM Exceptions)
   Apache 2.0 with LLVM Exceptions.
 - Fraunces typeface — SIL Open Font License 1.1 (Fraunces)

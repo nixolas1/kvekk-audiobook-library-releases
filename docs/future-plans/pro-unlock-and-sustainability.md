@@ -14,7 +14,7 @@ Everything needed to browse, connect core sources, download/import audiobooks, a
 Audiobook listeners strongly prefer a fair one-time purchase (e.g. ~$5–$8 USD) over subscriptions for an offline-capable player:
 - **Per-output audio profiles:** Save EQ, pitch, and L/R balance per Bluetooth device / wired / USB output
 - **Sleep Mode EQ** and advanced dynamic pause-duration rewind presets
-- **Offline cover background cutout editor** + extra themes & automatic OLED night mode
+- Extra themes & automatic OLED night mode
 - **365-day Listening Insights** & detailed session stats
 - **Scheduled automatic weekly backups**
 - **Unlimited self-hosted / OPDS / remote addon connections** (1 server free)

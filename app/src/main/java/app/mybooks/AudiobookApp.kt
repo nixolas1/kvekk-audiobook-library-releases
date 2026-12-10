@@ -29,7 +29,6 @@ class AudiobookApp : CompanionApplication(), coil.ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
-        background.launch { runCatching { app.mybooks.data.CoverBackgroundRemoval.removeRetiredModels(this@AudiobookApp) } }
         DistributionChannel.initializeUpdater(this)
         welcome // Snapshot install state before any library/source bootstrap writes.
         app.mybooks.data.ListeningActivityRepository.get(this) // Establish the local tracking boundary on first launch.

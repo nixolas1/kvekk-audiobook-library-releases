@@ -188,10 +188,6 @@ internal fun miniPlayerShowsFinished(state: PlaybackState, book: Book?): Boolean
         Text(stringResource(R.string.ui_choose_a_book_from_your_library_to_start_list_c651b0), Modifier.padding(24.dp), color = colors.onSurfaceVariant)
         return
     }
-    val cutoutStore = remember(context) { PlayerCoverCutouts(context) }
-    var cutoutPath by remember(book.id, book.coverUrl) { mutableStateOf(cutoutStore.find(book.id, book.coverUrl)) }
-    var cutoutPreview by remember(book.id, book.coverUrl) { mutableStateOf(false) }
-    val playerCoverUrl = cutoutPath ?: book.coverUrl
     val trackDurations = remember(book.tracks) { book.tracks.map { it.durationMs } }
     val fileProgress = remember(book.tracks, state.trackName, state.trackIndex, state.durationMs) {
         listenProgress(trackDurations, book.tracks.map { it.name }, state.trackName, 0, state.durationMs, state.trackIndex)
@@ -235,7 +231,7 @@ internal fun miniPlayerShowsFinished(state: PlaybackState, book: Book?): Boolean
         }
     }
     val artwork: @Composable (Modifier, Boolean) -> Unit = { artModifier, interactive ->
-        PlayerArtwork(book.title, playerCoverUrl, coverHeight, artModifier.then(if (interactive) Modifier.playerCoverActions(enabled = motion.progress?.invoke()?.let { it >= .95f } != false, onChangeCover = { coverOptions = true }, onToggle = { coverFeedback = state.playing || state.loading; coverTap++; connection.toggle() }).semantics { customActions = listOf(CustomAccessibilityAction("Cover options") { coverOptions = true; true }); contentDescription = if (state.loading) "Cancel loading from cover" else if (state.playing) "Pause from cover" else "Play from cover" } else Modifier), onReady = { artworkReady = true }, motion = sheetMotion, transparent = cutoutPath != null) {
+        PlayerArtwork(book.title, book.coverUrl, coverHeight, artModifier.then(if (interactive) Modifier.playerCoverActions(enabled = motion.progress?.invoke()?.let { it >= .95f } != false, onChangeCover = { coverOptions = true }, onToggle = { coverFeedback = state.playing || state.loading; coverTap++; connection.toggle() }).semantics { customActions = listOf(CustomAccessibilityAction("Cover options") { coverOptions = true; true }); contentDescription = if (state.loading) "Cancel loading from cover" else if (state.playing) "Pause from cover" else "Play from cover" } else Modifier), onReady = { artworkReady = true }, motion = sheetMotion) {
                         BookProgressBar(lengths, state.trackIndex, position, motion.progress?.invoke() ?: 1f)
                         coverFeedback?.let { playing ->
                             Surface(Modifier.align(Alignment.Center).size(72.dp).graphicsLayer {
@@ -374,19 +370,10 @@ internal fun miniPlayerShowsFinished(state: PlaybackState, book: Book?): Boolean
             onOpenBookDetails = { coverOptions = false; onOpenBookDetails(book) },
             onDismiss = { coverOptions = false },
             onChangeCover = { coverOptions = false; onChangeCover(book.id) },
-            onRemoveBackground = book.coverUrl?.takeIf { it.isNotBlank() }?.let { { coverOptions = false; cutoutPreview = true } },
-            hasCutout = cutoutPath != null,
-            onRestoreCover = cutoutPath?.let { { coverOptions = false; renewalScope.launch {
-                try { cutoutStore.restore(book.id, book.coverUrl!!); cutoutPath = null }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { onMessage("Could not restore original cover. Try again.") }
-            }; Unit } },
             onToggleMetadata = {
                 app.preferences.update(app.preferences.state.value.copy(hideNowPlayingMetadata = !app.preferences.state.value.hideNowPlayingMetadata))
                 coverOptions = false
             })
-        if (cutoutPreview && !book.coverUrl.isNullOrBlank()) PlayerCoverCutoutDialog(book.id, book.coverUrl, cutoutStore,
-            onApplied = { cutoutPath = it; cutoutPreview = false }, onDismiss = { cutoutPreview = false }, initialPath = cutoutPath)
         if (tool == 0) PlaybackSpeedSheet(state.speed, sleep.sleepActive, app.sleep::setSpeed,
             onOpenSleep = { tool = 1 }, onDismiss = { tool = -1 })
         if (tool == 1) SleepSheet(app.sleep.state.collectAsStateWithLifecycle().value, defaultSleepMinutes, app.sleep::start, app.sleep::snooze,
@@ -423,7 +410,7 @@ internal fun miniPlayerShowsFinished(state: PlaybackState, book: Book?): Boolean
 }
 
 /** Use the recording's actual artwork shape, with an equal height budget for square and portrait covers. */
-@Composable private fun PlayerArtwork(title: String, url: String?, maxHeight: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, onReady: () -> Unit = {}, motion: PlayerEntranceMotion? = null, transparent: Boolean = false, progress: @Composable BoxScope.() -> Unit) {
+@Composable private fun PlayerArtwork(title: String, url: String?, maxHeight: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, onReady: () -> Unit = {}, motion: PlayerEntranceMotion? = null, progress: @Composable BoxScope.() -> Unit) {
     var ratio by remember(url) { mutableFloatStateOf(.75f) }
     var failed by remember(url) { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -436,8 +423,8 @@ internal fun miniPlayerShowsFinished(state: PlaybackState, book: Book?): Boolean
         val scale = miniScale + (1f - miniScale) * playerArtworkExpansion(expansion)
         val radius = ((8f + 2f * expansion) / scale.coerceAtLeast(.01f)).dp
         val shape = RoundedCornerShape(radius)
-        Box(modifier.width(width).height(height).then(if (transparent) Modifier else Modifier.shadow(12.dp * expansion, shape)).clip(shape)) {
-            if (!transparent || failed) Cover(title, null, Modifier.fillMaxSize().clearAndSetSemantics {}, elevated = true)
+        Box(modifier.width(width).height(height).shadow(12.dp * expansion, shape).clip(shape)) {
+            Cover(title, null, Modifier.fillMaxSize().clearAndSetSemantics {}, elevated = true)
             if (!url.isNullOrBlank() && !failed) AsyncImage(
                 model = url, contentDescription = "$title cover", contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(), onError = { failed = true; onReady() },
@@ -657,19 +644,13 @@ private fun IntervalButton(seconds: Int, back: Boolean, onClick: () -> Unit) {
 }
 
 @Composable internal fun PlayerCoverOptionsDialog(hideMetadata: Boolean, onDismiss: () -> Unit,
-    onChangeCover: () -> Unit, onToggleMetadata: () -> Unit, onRemoveBackground: (() -> Unit)? = null, onRestoreCover: (() -> Unit)? = null, hasCutout: Boolean = false, onOpenBookDetails: (() -> Unit)? = null) {
+    onChangeCover: () -> Unit, onToggleMetadata: () -> Unit, onOpenBookDetails: (() -> Unit)? = null) {
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Cover options") },
         text = { Column {
             onOpenBookDetails?.let { action ->
                 TextButton(onClick = action, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Open book details") }
             }
             TextButton(onClick = onChangeCover, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Change cover") }
-            onRemoveBackground?.let { action ->
-                TextButton(onClick = action, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (hasCutout) "Edit cutout" else "Remove background") }
-            }
-            onRestoreCover?.let { action ->
-                TextButton(onClick = action, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Restore original in player") }
-            }
             TextButton(onClick = onToggleMetadata, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text(if (hideMetadata) "Show title and author" else "Hide title and author")
             }

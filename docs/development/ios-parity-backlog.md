@@ -95,13 +95,10 @@ The [native iPhone plan](../future-plans/ios-app.md) owns scope and architecture
 - [ ] Offer an optional weekly backup in Backup & restore, preserving manual save/restore. Select or create one document through the native picker, explicitly confirm existing-file replacement, save immediately and keep updating that same file. Provide disable, change file, last success, error recovery and an immediate backup action.
 - [ ] Choose a native iOS document/background scheduling equivalent and explain OS scheduling delays and provider availability. Preserve portable-backup exclusions; do not imply version history, cloud-upload confirmation or cross-device synchronization. Verify persisted access and native success/failure flows before marking parity complete.
 
-## IOS-PLAYER-COVER-CUTOUT-20261120 — Previewed full-player artwork
+## IOS-COVER-SEARCH-20261210 — Choose artwork for a saved book
 
-- **Android reference:** initial `207267c` plus interactive follow-up `ace873f`; `ui/{Player,PlayerCoverCutout,PlayerCoverEditor}.kt`, `data/{CoverBackgroundRemoval,FlatCoverBackground,NativeGrabCut}` and the private native library. [Research and native Android evidence](../research/2026-11-20-cover-cutout.md). No iOS or shared-core source changed.
-- [ ] Offer background removal from the full-player cover's long-press menu, with native header Save/Close and offline Keep/Remove tools. Keep Undo observable after the first stroke, make two-finger zoom/pan cancel draft paint, and retain re-edit and Restore original. Keep player gestures and original Library/recording/mini-player artwork.
-- [ ] Process on-device: preserve typography on simple flat covers, offer real offline GrabCut refinement of Keep/Remove marks, without a downloaded selection model. Store player-only overrides privately with a fresh image identity per save. Restore never deletes the original.
-- [ ] Choose native iOS processing/runtime equivalents and verify actual native previews, persistence, restoration, and player interactions before marking parity complete. Android model/ABI choices are not an iOS implementation requirement.
-
+- Android changes follow `397aa2f0` on `fix/book-cover-search` in `ui/{ChangeCoverArt,CoverSearchSheet}.kt`, `sources/{CoverSearch,InternetArchiveCovers}.kt` and `data/UserCover.kt`.
+- [ ] Offer matching artwork from enabled catalogs and Internet Archive, show its source, and apply the listener’s selection to the saved book. Keep the native image picker available offline and preserve audio and progress.
 
 ## IOS-LIBRARY-LISTS-20261120 — Named library lists
 

@@ -72,7 +72,7 @@ Listen in the background, at your own pace.
 
 - Use bookmarks and the listening timeline to return to earlier positions. Android notification controls keep playback within reach.
 
-- Long-press the player cover to edit its cutout with Keep and Remove brushes. Your original cover stays saved.
+- Change a book’s cover with artwork from your sources or Internet Archive, or choose a local image.
 
 ### Sleep timer & nighttime settings
 

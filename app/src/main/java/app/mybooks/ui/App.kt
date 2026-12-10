@@ -299,7 +299,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
             app.nativeSources.playback(current)?.record(NativePlaybackEvent(current.id, current.trackIndex, current.positionMs,
                 finished = finished, intent = if (finished) "finished" else "unfinished", eventAt = System.currentTimeMillis()))
         }
-        val changeCoverArt = rememberChangeCoverArt(app.library.dao, ::message)
+        val changeCoverArt = rememberChangeCoverArt(app.library.dao, app.sources, ::message)
         var pendingLibraryFileDeletion by remember { mutableStateOf<List<Book>?>(null) }
         fun libraryAction(selected: List<Book>, action: LibraryAction) {
             if (action == LibraryAction.COVER) { selected.singleOrNull()?.let { changeCoverArt(it.id) }; return }
