@@ -27,6 +27,24 @@ class LibbyTransportFixtureTest {
         override fun delete(key: String) { values.remove(key) }
     }
 
+    @Test fun previousConnectionsRequireDevicePairingAcrossRestarts() {
+        val url = "https://fixture.test/".toHttpUrl()
+        val secrets = Secrets()
+        fun client() = LibbyClient(secrets, OkHttpClient(), url, url, url)
+        assertFalse(client().needsReconnect)
+        for (legacy in listOf("old-token", """{"identity":"old-token","chip":"chip"}""",
+            """{"version":2,"accounts":[{"id":"a","identity":"old-token"},{"id":"b","identity":"another-token"}]}""")) {
+            secrets.write("libby.identity", legacy)
+            repeat(2) {
+                val migrated = client()
+                assertFalse(migrated.connected)
+                assertTrue(migrated.needsReconnect)
+                assertTrue(migrated.cards.value.isEmpty())
+                assertFalse(secrets.values.values.any { "token" in it })
+            }
+        }
+    }
+
     @Test fun browserSessionDelegationUsesFreshLoanAndJsonWithoutReplacingIdentity() = runBlocking {
         val requests = browserSessionFixture()
         assertEquals(listOf("/chip/sync", "/chip/clone/code"), requests.map { it.url.encodedPath })
@@ -75,7 +93,7 @@ class LibbyTransportFixtureTest {
     }
 
     private suspend fun browserSessionFixture(mismatch: String? = null, status: Int = 200): List<okhttp3.Request> {
-        val secrets = Secrets().apply { write("libby.identity", "fixture-connected") }
+        val secrets = Secrets().apply { write("libby.device-pairing", "fixture-connected") }
         val before = secrets.values.toMap()
         val requests = mutableListOf<okhttp3.Request>()
         val http = OkHttpClient.Builder().addInterceptor { chain ->
@@ -154,7 +172,7 @@ class LibbyTransportFixtureTest {
     /** Runs against the real 20-key /chip/sync card shape; the payload assertions fail on the pre-fix bodies. */
     @Test fun liveCardShapeStaysEligibleAndCirculationSendsWebClientPayloads() = runBlocking {
         val liveShape = javaClass.getResource("/fixtures/libby/sync-card-shape.json")!!.readText()
-        val secrets = Secrets().apply { write("libby.identity", "fixture-connected") }
+        val secrets = Secrets().apply { write("libby.device-pairing", "fixture-connected") }
         val requests = CopyOnWriteArrayList<RecordedRequest>()
         var availableCopies = 0
         var providerTitle = "Provider confirmed title"
@@ -238,7 +256,7 @@ class LibbyTransportFixtureTest {
     }
 
     @Test fun refusedCirculationKeepsSanitizedStatusAndReasonWithoutRetrying() = runBlocking {
-        val secrets = Secrets().apply { write("libby.identity", "fixture-connected") }
+        val secrets = Secrets().apply { write("libby.device-pairing", "fixture-connected") }
         val requests = CopyOnWriteArrayList<RecordedRequest>()
         val server = MockWebServer()
         server.dispatcher = object : Dispatcher() {
@@ -414,7 +432,7 @@ class LibbyTransportFixtureTest {
                 val local = server.url(original.url.encodedPath).newBuilder().encodedQuery(original.url.encodedQuery).build()
                 chain.proceed(original.newBuilder().url(local).build())
             }.build()
-            val fixtureSecrets = Secrets().apply { if (versionFailure == "missing") write("libby.identity", "paired") }
+            val fixtureSecrets = Secrets().apply { if (versionFailure == "missing") write("libby.device-pairing", "paired") }
             val client = LibbyClient(fixtureSecrets, http, "https://api.libbyapp.com/".toHttpUrl(), "https://api.libbyapp.com/".toHttpUrl(), "https://libbyapp.com/".toHttpUrl(),
                 catalogApi = "https://thunder.api.overdrive.com/".toHttpUrl(), pairingPollMs = 10)
             if (versionFailure != "missing") {
@@ -529,12 +547,15 @@ class LibbyTransportFixtureTest {
                 val original = chain.request()
                 chain.proceed(original.newBuilder().url(server.url(original.url.encodedPath).newBuilder().encodedQuery(original.url.encodedQuery).build()).build())
             }.build()
+            secrets.write("libby.identity", "old-pairing-token")
             val client = LibbyClient(secrets, http, "https://api.libbyapp.com/".toHttpUrl(), "https://api.libbyapp.com/".toHttpUrl(), "https://libbyapp.com/".toHttpUrl(), pairingPollMs = 10)
 
             client.connectWithLibbyApp {}
             assertEquals(1, client.connectedAccountCount())
             assertEquals(listOf("card-1"), client.cards.value.map { it.cardId })
 
+            assertFalse(client.needsReconnect)
+            assertNull(secrets.read("libby.identity"))
             nextChip = "chip-two"; nextToken = "tok-two"
             client.connectWithLibbyApp {}
             assertEquals(2, client.connectedAccountCount())
@@ -544,7 +565,7 @@ class LibbyTransportFixtureTest {
             nextChip = "chip-three"; nextToken = "tok-one-replaced"
             client.connectWithLibbyApp {}
             assertEquals(2, client.connectedAccountCount())
-            val saved = org.json.JSONObject(secrets.read("libby.identity")!!)
+            val saved = org.json.JSONObject(secrets.read("libby.device-pairing")!!)
             assertEquals(2, saved.getInt("version"))
             val ids = (0 until saved.getJSONArray("accounts").length()).map { saved.getJSONArray("accounts").getJSONObject(it).getString("id") }
             assertEquals(setOf("chip-three", "chip-two"), ids.toSet())
@@ -554,7 +575,7 @@ class LibbyTransportFixtureTest {
 
     @Test fun syncAggregatesPartialFailuresWithoutPurgingFailedAccountTransfersAndDisconnectAccountIsScoped() = runBlocking {
         val secrets = Secrets().apply {
-            write("libby.identity", """{"version":2,"accounts":[{"id":"acct-1","identity":"tok-1","chip":"acct-1"},{"id":"acct-2","identity":"tok-2","chip":"acct-2"}]}""")
+            write("libby.device-pairing", """{"version":2,"accounts":[{"id":"acct-1","identity":"tok-1","chip":"acct-1"},{"id":"acct-2","identity":"tok-2","chip":"acct-2"}]}""")
         }
         var failSecond = false
         val server = MockWebServer()
@@ -620,7 +641,7 @@ class LibbyTransportFixtureTest {
 
     @Test fun lendingBaseKeyAndMultiAccountRoutingUseOwningAccountToken() = runBlocking {
         val secrets = Secrets().apply {
-            write("libby.identity", """{"version":2,"accounts":[{"id":"acct-1","identity":"tok-1","chip":"acct-1"},{"id":"acct-2","identity":"tok-2","chip":"acct-2"}]}""")
+            write("libby.device-pairing", """{"version":2,"accounts":[{"id":"acct-1","identity":"tok-1","chip":"acct-1"},{"id":"acct-2","identity":"tok-2","chip":"acct-2"}]}""")
         }
         val requests = CopyOnWriteArrayList<RecordedRequest>()
         val server = MockWebServer()
@@ -711,7 +732,7 @@ class LibbyTransportFixtureTest {
             try { client.sync(); fail("Expected IllegalStateException when disconnected") }
             catch (_: IllegalStateException) { }
 
-            secrets.write("libby.identity", """{"version":2,"accounts":[{"id":"a1","identity":"t1","chip":"a1"},{"id":"a2","identity":"t2","chip":"a2"}]}""")
+            secrets.write("libby.device-pairing", """{"version":2,"accounts":[{"id":"a1","identity":"t1","chip":"a1"},{"id":"a2","identity":"t2","chip":"a2"}]}""")
             try { client.sync(); fail("Expected IOException when all accounts fail") }
             catch (_: IOException) { }
         } finally { server.shutdown() }

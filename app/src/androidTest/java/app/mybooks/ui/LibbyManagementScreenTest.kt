@@ -41,7 +41,7 @@ class LibbyManagementScreenTest {
     }
     private val title = CatalogBook("no.deichman.libby", "deichman:42", "The Lantern Library", "Mira Vale")
     private class Fixture(var connected: Boolean = true, val result: String = "exact",
-        val firstSyncStarted: CountDownLatch? = null, val releaseFirstSync: CountDownLatch? = null) {
+        val firstSyncStarted: CountDownLatch? = null, val releaseFirstSync: CountDownLatch? = null, stored: SecretStore? = null) {
         val syncRequests = AtomicInteger()
         val mutations = AtomicInteger()
         val refusals = AtomicInteger()
@@ -65,7 +65,7 @@ class LibbyManagementScreenTest {
             return """{"cards":[{"cardId":"card-a","cardName":"Sample library card","canPlaceHolds":true,"library":{"preferredKey":"deichman","name":"Sample Library"}},{"cardId":"card-b","library":{"preferredKey":"$key"}}$second],"loans":[$activeLoans],"holds":[$hold]}"""
                 .let { if (result == "wrong-library" && mutations.get() > 0) it.replace("preferredKey\":\"deichman", "preferredKey\":\"bergen") else it }
         }
-        val client = LibbyClient(secrets, OkHttpClient.Builder().addInterceptor { chain ->
+        val client = LibbyClient(stored ?: secrets, OkHttpClient.Builder().addInterceptor { chain ->
             val path = chain.request().url.encodedPath
             val circulation = Regex("/card/(card-[a-z])/(hold|loan)/42").matchEntire(path)
             if (circulation != null && holdRefusal != null) {
@@ -152,6 +152,24 @@ class LibbyManagementScreenTest {
         compose.onNodeWithText("On a device where Libby is signed in, open Menu, then Copy To Another Device, and enter that code.").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Setup code from Libby").assertDoesNotExist()
     }
+    @Test fun upgradedAccountExplainsReconnectionAndUsesDevicePairing() {
+        val secrets = app.mybooks.sources.auth.AndroidSecretStore(compose.activity)
+        secrets.write("libby.identity", """{"version":2,"accounts":[{"identity":"synthetic-old-session","chip":"old"}]}""")
+        try {
+            val fixture = Fixture(stored = secrets)
+            show(fixture, selected = false)
+            ready("Reconnect your Libby account")
+            capture("libby-management-reconnect-light", "Reconnect your Libby account", ThemeMode.LIGHT)
+            compose.onNodeWithText("Connect Libby").performScrollTo().performClick()
+            ready("Enter this code in Libby")
+            compose.onNodeWithText("1234 5678").assertIsDisplayed()
+            compose.onNodeWithText("Cancel").performScrollTo().performClick()
+            ready("Reconnect your Libby account")
+            assertTrue(Fixture(stored = secrets).client.needsReconnect)
+            assertEquals(0, fixture.mutations.get())
+        } finally { secrets.delete("libby.identity") }
+    }
+
     @Test fun pairingShowsTheSetupCodeUntilCancelled() {
         show(Fixture(connected = false))
         ready("Connect Libby")
