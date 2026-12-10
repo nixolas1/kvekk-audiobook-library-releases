@@ -1,5 +1,6 @@
 package app.mybooks.ui
 
+import android.content.ClipboardManager
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -76,7 +77,7 @@ class LibbyManagementScreenTest {
             val body = when {
                 path == "/" -> "<script>version: '8.1.0'</script>"
                 path == "/chip" -> if (chain.request().header("Authorization") == null) """{"identity":"initial","chip":"123456789-abc"}""" else """{"identity":"paired","chip":"123456789-abc"}"""
-                path == "/chip/clone/code" -> """{"result":"${if (chain.request().url.queryParameter("code") == null) "regenerated" else "retained"}","code":"12345678","expiry":${System.currentTimeMillis() / 1000 + 60}}"""
+                path == "/chip/clone/code" -> """{"result":"${if (chain.request().url.queryParameter("code") == null) "regenerated" else "retained"}","code":"01234567","expiry":${System.currentTimeMillis() / 1000 + 60}}"""
                 path == "/chip/sync" -> {
                     if (syncRequests.incrementAndGet() == 1 && firstSyncStarted != null) {
                         firstSyncStarted.countDown()
@@ -149,7 +150,7 @@ class LibbyManagementScreenTest {
         ready("Connect Libby")
         capture("libby-management-signed-out-light", "Connect Libby", ThemeMode.LIGHT)
         compose.onNodeWithText("How to connect Libby").performScrollTo().performClick()
-        compose.onNodeWithText("On a device where Libby is signed in, open Menu, then Copy To Another Device, and enter that code.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("In Libby, open Menu → Copy To Another Device, then paste the code. You can also type it on another device.").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Setup code from Libby").assertDoesNotExist()
     }
     @Test fun upgradedAccountExplainsReconnectionAndUsesDevicePairing() {
@@ -161,8 +162,8 @@ class LibbyManagementScreenTest {
             ready("Reconnect your Libby account")
             capture("libby-management-reconnect-light", "Reconnect your Libby account", ThemeMode.LIGHT)
             compose.onNodeWithText("Connect Libby").performScrollTo().performClick()
-            ready("Enter this code in Libby")
-            compose.onNodeWithText("1234 5678").assertIsDisplayed()
+            ready("Copy your Libby setup code")
+            compose.onNodeWithText("0123 4567").assertIsDisplayed()
             compose.onNodeWithText("Cancel").performScrollTo().performClick()
             ready("Reconnect your Libby account")
             assertTrue(Fixture(stored = secrets).client.needsReconnect)
@@ -170,15 +171,26 @@ class LibbyManagementScreenTest {
         } finally { secrets.delete("libby.identity") }
     }
 
-    @Test fun pairingShowsTheSetupCodeUntilCancelled() {
+    @Test fun pairingCopiesUnformattedSetupCodeUntilCancelled() {
         show(Fixture(connected = false))
         ready("Connect Libby")
         compose.onNodeWithText("Connect Libby").performScrollTo().performClick()
-        ready("Enter this code in Libby")
-        compose.onNodeWithText("1234 5678").assertIsDisplayed()
-        capture("libby-management-pairing-code-light", "Enter this code in Libby", ThemeMode.LIGHT)
+        ready("Copy your Libby setup code")
+        compose.onNodeWithText("0123 4567").assertIsDisplayed()
+        compose.onNodeWithText("Connect Libby").assertDoesNotExist()
+        compose.onNodeWithText("Copy code").performScrollTo().assertIsEnabled().performClick()
+        ready("Code copied. Paste it in Libby.")
+        compose.runOnIdle {
+            val clipboard = requireNotNull(compose.activity.getSystemService(ClipboardManager::class.java))
+            val clip = requireNotNull(clipboard.primaryClip)
+            assertEquals("Paste receives only the complete setup code", "01234567",
+                clip.getItemAt(0).coerceToText(compose.activity).toString())
+            assertTrue("Account setup code is marked sensitive",
+                clip.description.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true)
+        }
+        capture("libby-management-pairing-code-light", "Copy your Libby setup code", ThemeMode.LIGHT)
         compose.onNodeWithText("Cancel").performScrollTo().performClick()
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Enter this code in Libby").fetchSemanticsNodes().isEmpty() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Copy your Libby setup code").fetchSemanticsNodes().isEmpty() }
         compose.onNodeWithText("Connect Libby").assertIsEnabled()
     }
     @Test fun resumedEntryWithDelayedSyncKeepsBorrowingOptions() {
