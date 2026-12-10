@@ -70,8 +70,8 @@ class GapTest(unittest.TestCase):
 
     def test_supplemental_notices_survive_rendering(self):
         index = dict(disclaimer="D", gaps=[], components=[], native=[], licenses=[])
-        text = render_notices(index, {}, "OpenCV license\n")
-        self.assertTrue(text.endswith("\n\nOpenCV license\n"))
+        text = render_notices(index, {}, "Supplemental component license\n")
+        self.assertTrue(text.endswith("\n\nSupplemental component license\n"))
 
     def test_render_lists_gaps_before_texts(self):
         index = dict(disclaimer="D", gaps=["gap one"], components=[dict(name="a:b", version="1", licenses=["l"], evidence="pom")],

@@ -18,7 +18,7 @@ Native libraries that Maven metadata cannot describe are inspected in the cached
 Texts that are neither in a cached artifact nor in the app assets come from authoritative
 upstream URLs and are only downloaded with --fetch; the files are then committed so the
 generator itself runs offline. `scripts/dependency-notices-extra.txt` preserves notices for
-components outside the resolved Maven inventory, including the native cover editor.
+components outside the resolved Maven inventory, including the Libby protocol reference.
 The output is evidence, not a statement of legal compliance.
 
     python3 scripts/generate_dependency_notices.py [--libraries FILE] [--fetch] [--check]

@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -159,9 +160,18 @@ class CompanionViewerUiTest {
 
         compose.onNodeWithTag("companion-strip")
             .performScrollToNode(hasContentDescription("End matter, 1 image"))
-        compose.onNodeWithContentDescription("End matter, 1 image").assertIsDisplayed()
+        compose.onNodeWithContentDescription("End matter, 1 image").performClick()
+        compose.onNodeWithText("Original woodblock study from the 1865 manuscript").assertIsDisplayed()
+        compose.onNodeWithTag("companion-image").performTouchInput { swipeRight() }
+        compose.onNodeWithText("Creatures gathered along the edge of the Pool of Tears").assertIsDisplayed()
+        compose.onNodeWithText("Close").performClick()
         compose.onNodeWithTag("companion-strip")
             .performScrollToNode(hasContentDescription("Front matter, 2 images"))
+        compose.onNodeWithContentDescription("Front matter, 2 images").performClick()
+        compose.onNodeWithText("Wonderland cover plate").assertIsDisplayed()
+        compose.onNodeWithTag("companion-image").performTouchInput { swipeLeft() }
+        compose.onNodeWithText("Map of the Riverbank and the Rabbit-Hole").assertIsDisplayed()
+        compose.onNodeWithText("Close").performClick()
 
         compose.onNodeWithContentDescription("Illustration overview").performClick()
         DesignCapture.awaitDisplayed(compose, hasText("Illustrations (5)"))
@@ -174,8 +184,11 @@ class CompanionViewerUiTest {
             theme = ThemeMode.LIGHT,
             fixtureCase = "companion-book",
         )
-        compose.onNodeWithContentDescription("Close illustrations").performClick()
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Illustrations (5)").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithContentDescription("Map of the Riverbank and the Rabbit-Hole,", substring = true).performClick()
+        compose.onNodeWithText("Map of the Riverbank and the Rabbit-Hole").assertIsDisplayed()
+        compose.onNodeWithTag("companion-image").performTouchInput { swipeLeft() }
+        compose.onNodeWithText("The White Rabbit checks his pocket watch by the hedge").assertIsDisplayed()
+        compose.onNodeWithText("Close").performClick()
 
         compose.onNodeWithContentDescription("Illustration 1, Chapter 1: The Rabbit").performClick()
         DesignCapture.awaitDisplayed(compose, hasTestTag("companion-image"))
@@ -496,6 +509,20 @@ class CompanionViewerUiTest {
                 println("LIVE_COMPANION_RESULT: ${book.title}: ${if (state is CompanionState.Ready) "Ready: ${state.model.candidate.title} / ${state.model.candidate.author} / ${state.model.candidate.md5}; documents=${state.model.epub.documents.size}; illustrations=${state.model.epub.illustrations.size}" else state}")
                 DesignCapture.capture(compose, InstrumentationRegistry.getArguments().getString("companionCapture") ?: "companion-live-empty-cache", hasTestTag("companion-viewer"), "Live LibGen opened through player overflow with empty companion cache: ${state::class.simpleName}", ThemeMode.DARK, "companion-live")
                 assertTrue("Live companion result: $state", state is CompanionState.Ready)
+            } else {
+                // Open the chapter plate from its nearby thumbnail during actual Media3 playback.
+                val rabbit = "Illustration 1, Chapter 1: The Rabbit"
+                DesignCapture.awaitDisplayed(compose, hasContentDescription(rabbit))
+                compose.onNodeWithContentDescription(rabbit).performClick()
+                val gallery = compose.onNodeWithTag("companion-image")
+                gallery.performTouchInput { swipeLeft() }
+                compose.onNodeWithText("Creatures gathered along the edge of the Pool of Tears").assertIsDisplayed()
+                compose.onNodeWithText("Show in chapter").performClick()
+                waitForWebPageLoaded()
+                compose.onNodeWithTag("companion-chapter-bar-label").assertTextEquals("Chapter 2: The Pool")
+                compose.runOnUiThread {
+                    assertTrue("Playback continues after browsing illustrations", controller.isPlaying)
+                }
             }
         } finally {
             app.companion.clear(book.id)
@@ -515,29 +542,44 @@ class CompanionViewerUiTest {
     }
 
     @Test
-    fun sameDocumentFragmentsAndLinkedImagePreserveReaderPosition() {
+    fun sameDocumentFragmentsAndLinkedImagePreserveReaderPosition() = checkLinkedIllustrationGallery(multiple = false)
+
+    @Test
+    fun swipesFromRepeatedInlinePlateRespectReadingOrderBoundariesAndZoom() = checkLinkedIllustrationGallery(multiple = true)
+
+    private fun checkLinkedIllustrationGallery(multiple: Boolean) {
         assumeTrue(android.os.Build.VERSION.SDK_INT >= 29)
         val store = CompanionStore(File(app.filesDir, "companion"))
         val book = Book(id = "fragment-reader-fixture", title = "Reader fixture", author = "Fixture Author")
-        val image = EpubIllustration("plate.png", "A linked plate", 0, 0, 200, 200, IllustrationKind.ILLUSTRATION)
+        val image = EpubIllustration("plate.png", "A linked plate", 0, if (multiple) 2 else 0,
+            200, 200, IllustrationKind.ILLUSTRATION)
+        val images = if (multiple) listOf(
+            image.copy(alt = "First printing", orderInDoc = 0),
+            image.copy(alt = "Printer ornament", orderInDoc = 1, kind = IllustrationKind.DECORATION),
+            image,
+            image.copy(href = "map.svg", alt = "River map", orderInDoc = 3),
+        ) else listOf(image)
         val epub = EpubBook(book.title, book.author, null,
-            listOf(EpubDocument("chapter.xhtml", "Reader fixture", 1000, false, false, listOf(image.href))),
-            listOf(image), listOf(TocEntry("First", "chapter.xhtml", 0, "first"),
+            listOf(EpubDocument("chapter.xhtml", "Reader fixture", 1000, false, false, images.map { it.href })),
+            images, listOf(TocEntry("First", "chapter.xhtml", 0, "first"),
                 TocEntry("Second", "chapter.xhtml", 0, "second")), true,
-            mapOf("chapter.xhtml" to "application/xhtml+xml", "plate.png" to "image/png"))
+            mapOf("chapter.xhtml" to "application/xhtml+xml", "plate.png" to "image/png", "map.svg" to "image/svg+xml"))
         val file = File(store.directory(book.id), "book.epub")
         ZipOutputStream(file.outputStream()).use { zip ->
             fun entry(name: String, bytes: ByteArray) {
                 zip.putNextEntry(ZipEntry(name)); zip.write(bytes); zip.closeEntry()
             }
-            entry("chapter.xhtml", ("<html><body><h1 id='first'>First</h1>" +
+            val frontPlates = if (multiple) "<img src='plate.png' alt='First printing'><img src='plate.png' alt='Printer ornament'>" else ""
+            val map = if (multiple) "<img src='map.svg' alt='River map'>" else ""
+            entry("chapter.xhtml", ("<html><body><h1 id='first'>First</h1>$frontPlates" +
                 "<p>Reader fixture text</p>".repeat(100) +
-                "<h1 id='second'>Second</h1><a href='chapter.xhtml#first'><img src='plate.png' alt='A linked plate'></a>" +
+                "<h1 id='second'>Second</h1><a href='chapter.xhtml#first'><img src='plate.png' alt='A linked plate'></a>$map" +
                 "<p>More reader fixture text</p>".repeat(100) + "</body></html>").toByteArray())
             val bitmap = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
             val bytes = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
             bitmap.recycle()
             entry("plate.png", bytes)
+            if (multiple) entry("map.svg", """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><circle cx="100" cy="100" r="80" fill="blue"/></svg>""".toByteArray())
         }
         val candidate = CompanionCandidate(book.title, book.author, null, "en", "epub", file.length(), "", "fixture", false, 1)
         val chapters = listOf("First", "Second")
@@ -574,7 +616,7 @@ class CompanionViewerUiTest {
         compose.waitUntil(5_000) { script("window.scrollY").toDouble() > 500 }
         val before = script("window.scrollY").toDouble()
         // Generate a real touch at the rendered linked illustration's DOM bounds.
-        val point = org.json.JSONArray(script("(function(){var r=document.querySelector('img').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()"))
+        val point = org.json.JSONArray(script("(function(){var r=document.querySelector('a img').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];})()"))
         compose.runOnUiThread {
             val scale = reader.resources.displayMetrics.density
             val now = android.os.SystemClock.uptimeMillis()
@@ -586,6 +628,39 @@ class CompanionViewerUiTest {
             }
         }
         DesignCapture.awaitDisplayed(compose, hasTestTag("companion-image"))
+        val gallery = compose.onNodeWithTag("companion-image")
+        compose.onNodeWithText("A linked plate").assertIsDisplayed()
+        gallery.performTouchInput { swipeRight() }
+        if (multiple) {
+            compose.onNodeWithText("First printing").assertIsDisplayed()
+            gallery.performTouchInput { swipeRight() }
+            compose.onNodeWithText("First printing").assertIsDisplayed()
+            gallery.performTouchInput { swipeLeft() }
+            compose.onNodeWithText("A linked plate").assertIsDisplayed()
+            gallery.performTouchInput {
+                down(0, center - Offset(width * 0.06f, 0f))
+                down(1, center + Offset(width * 0.06f, 0f))
+                for (step in 1..8) {
+                    val delta = Offset(width * (0.06f + 0.02f * step), 0f)
+                    updatePointerTo(0, center - delta)
+                    updatePointerTo(1, center + delta)
+                    move()
+                }
+                up(0)
+                up(1)
+            }
+            gallery.performTouchInput { swipeLeft() }
+            compose.onNodeWithText("A linked plate").assertIsDisplayed()
+            gallery.performTouchInput { doubleClick(center) }
+            gallery.performTouchInput { swipeLeft() }
+            compose.onNodeWithText("River map").assertIsDisplayed()
+            gallery.performTouchInput { swipeLeft() }
+            compose.onNodeWithText("River map").assertIsDisplayed()
+            gallery.performTouchInput { swipeRight() }
+        } else {
+            gallery.performTouchInput { swipeLeft() }
+        }
+        compose.onNodeWithText("A linked plate").assertIsDisplayed()
         compose.onNodeWithText("Close").performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("companion-image").fetchSemanticsNodes().isEmpty() }
         assertTrue("Closing image preserves scroll", kotlin.math.abs(script("window.scrollY").toDouble() - before) <= 2)

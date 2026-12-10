@@ -343,15 +343,6 @@
       "evidence": "Native library bundled in libtorrent4j."
     },
     {
-      "id": "native:opencv",
-      "name": "OpenCV 4.12.0 (core/imgproc GrabCut cover refinement)",
-      "via": "libkvekk_grabcut.so",
-      "licenses": [
-        "apache-2.0"
-      ],
-      "evidence": "Statically linked into the app-maintained GrabCut JNI wrapper."
-    },
-    {
       "id": "native:libcxx",
       "name": "LLVM libc++ runtime (libc++_shared.so)",
       "via": "Android NDK / native libraries",

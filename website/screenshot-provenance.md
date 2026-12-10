@@ -2,7 +2,7 @@
 
 ## Current gallery: 6 December 2026
 
-All 17 displayed gallery images and thumbnails come from one complete successful `WebsiteGalleryCaptureTest#captureGallery` run on a fresh task-owned Pixel 6 API 36 emulator (`emulator-5556`, AVD `Kvekk_Libby_Dec06_QA`), at normal text size (`fontScale=1.0`). The run passed `OK (1 test)`. These are full-window native Compose captures in a fixture shell; comparison images render actual `DiscoverDetail`. There is no reconstructed UI, compositing or retouching.
+The 16 displayed gallery images and thumbnails come from one complete successful `WebsiteGalleryCaptureTest#captureGallery` run on a fresh task-owned Pixel 6 API 36 emulator (`emulator-5556`, AVD `Kvekk_Libby_Dec06_QA`), at normal text size (`fontScale=1.0`). The run passed `OK (1 test)`. These are full-window native Compose captures in a fixture shell; comparison images render actual `DiscoverDetail`. There is no reconstructed UI, compositing or retouching.
 
 ### Capture identity
 
@@ -23,7 +23,6 @@ Real science fiction and fantasy titles and artwork populate a synthetic sample 
 - For you and Explore rank a stubbed sample catalog; no live recommendation service is exercised.
 - Illustrative release dates are Floralinda on 10 December 2026, Alecto the Ninth on 18 December 2026, and Ghostbloods 1 on 7 January 2027. These are not publication announcements.
 - Players show staged four-hour progress at 1.15× speed, using native light and dark themes.
-- Cover editor shows Project Hail Mary artwork with Keep/Remove/Refine edges controls. No cutout has been performed and Save is disabled; this image does not prove editing or alpha output.
 - Source comparison shows one Libby recording with Oslo Public Library and Queer Liberation Library rows, both offering Place hold. The surrounding actual detail screen retains title, contributors, recording facts and Add to library. Connection and availability are synthetic. More recording options shows Downpour ownership unverified with Sign in / check and Open edition on Downpour; Kobo is outside the captured viewport.
 - Sources uses the current native source registry. Visible cards include Audible, AudiobookBay, Soulseek and Audiobookshelf. Its staged two-card Libby connection is below the viewport and is not described as visible in the gallery caption.
 - Profile shows last-seven-days totals. Listening history shows the daily graph, finished books, days to finish and per-book period activity, replacing the older dated-session view.
@@ -43,7 +42,6 @@ All full frames are 1080×2400; thumbnails are 540×1200. Both are encoded direc
 | `following` | `2c26460a9033cd841a2351bd0177b2b36e79503383d994fcfe4b1107c52c6e8c` |
 | `series` | `09690fc90f1de32a187856ab2a1d9298f4043cbc40bf864c05ed39ba9df8b821` |
 | `player` | `c9481072dcc826878844e87c384bf254bfc5211acfc7aeee4da675ad24e1e662` |
-| `cover-editor` | `df3d95fa8b2b8642a1a29568dbd4d5c6efc94b1a88e3b396b14d7887bee3dde6` |
 | `source-comparison` | `782b689efda7397254e41e86e66855e232f0c7a674108b9fe914786a41c422f5` |
 | `source-comparison-more` | `298048f6c1d2c09ec3a6f711af238dafc9b0822347197244bc62a929d1218e74` |
 | `search` | `3c9a2edfb8802c668a898fed1f8e0caf01fe0f5b3b675d37f9299e0ce0a92428` |
@@ -54,4 +52,4 @@ All full frames are 1080×2400; thumbnails are 540×1200. Both are encoded direc
 
 ## Earlier galleries
 
-November captures, including separate lists and cover-editor additions, are superseded by this complete run. Their artifact details and hashes remain in this file's Git history. Existing screenshot assets outside the current 17-image gallery remain retained and do not describe this gallery.
+The December capture run replaced the November gallery. Their artifact details and hashes remain in this file's Git history. Existing screenshot assets outside the current gallery remain retained and do not describe this gallery.

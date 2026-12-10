@@ -26,7 +26,7 @@ The final UI passes each collected immutable lending step into its library row. 
 
 The actual detail header and Sources section were inspected together in light and dark themes. The contextual fixture preserves the centered cover/title, recording metadata, two distinct library rows, and the bottom Add to library / Interested actions. Both library names and their actions remain visible at normal text size. A separate review accepted those complete-screen captures.
 
-The gallery uses current native source registry/adapters, staged Libby connection counts, current navigation artwork, a cloud-library badge, the native list selector, and the native cover editor dialog. The editor capture shows the original artwork and controls; it does not verify a completed cutout. [Screenshot provenance](../../website/screenshot-provenance.md) owns public image hashes, fixture identity and encoding details.
+The gallery uses current native source registry/adapters, staged Libby connection counts, current navigation artwork, a cloud-library badge and the native list selector. [Screenshot provenance](../../website/screenshot-provenance.md) owns public image hashes, fixture identity and encoding details.
 
 ## Evidence and limits
 

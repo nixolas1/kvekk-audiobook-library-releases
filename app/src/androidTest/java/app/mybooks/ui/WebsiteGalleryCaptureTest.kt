@@ -127,10 +127,6 @@ class WebsiteGalleryCaptureTest {
                 LibraryFilters(false, 0, "All", {}, {})
                 LibraryScreen(books, follows, LibrarySort.ADDED, {}, {}, {}, "All", "", {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, currentBookId = books[0].id)
             } }
-            "cover-editor" -> Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-                PlayerPanel(app, connection, state(), books[0], 30, {}, {})
-                PlayerCoverCutoutDialog("website-editor", picks.last().coverUrl!!, remember { PlayerCoverCutouts(app) }, {}, {})
-            }
             "library-shelves" -> Scaffold(topBar = { LibraryTopBar(false, {}, {}) }, bottomBar = { Column { MiniPlayer(state(), books[0], onClick = {}, onToggle = {}); Nav("Library") } }) { padding -> Column(Modifier.fillMaxSize().padding(padding)) {
                 LibraryFilters(false, 0, "All", {}, {})
                 LibraryScreen(books, follows, LibrarySort.ADDED, {}, {}, {}, "All", "", {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, currentBookId = books[0].id)
@@ -216,10 +212,6 @@ class WebsiteGalleryCaptureTest {
     @Test fun captureGallery() {
         show("library", hasText("Continue listening")); capture("library")
         show("library-lists", hasText("All lists")); capture("library-lists")
-        show("cover-editor", hasTestTag("cutout_editor_canvas"))
-        if (compose.onAllNodesWithTag("cutout_touch_up").fetchSemanticsNodes().isNotEmpty()) compose.onNodeWithTag("cutout_touch_up").performClick()
-        compose.onNodeWithTag("cutout_tool_keep").assertIsDisplayed()
-        capture("cover-editor")
         show("following", hasText("Following") and hasClickAction()); compose.onNode(hasText("Following") and hasClickAction()).performClick()
         compose.waitUntil(20000) { runCatching { compose.onNodeWithText("Authors you follow").assertIsDisplayed() }.isSuccess }; capture("following")
         show("series", hasText("Dungeon Crawler Carl", substring = true)); capture("series")

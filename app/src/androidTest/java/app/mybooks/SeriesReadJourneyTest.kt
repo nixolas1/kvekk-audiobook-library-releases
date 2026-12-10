@@ -7,6 +7,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
@@ -125,6 +127,80 @@ class SeriesReadJourneyTest {
         button("Hide catalog coverage").performClick()
         compose.onNodeWithText("Catalogs may be incomplete. Decimal, missing and conflicting positions are kept for review; they cannot confirm the next book.")
             .assertDoesNotExist()
+    }
+    @Test fun coversFanOutOncePerSeriesVisit() {
+        // Native title covers draw synchronously, so image decoding cannot move the sampled frames.
+        val titles = listOf("The Glass Harbor", "Crown of Ash", "The Winter Gate")
+        val volumes = (1..20).map { n ->
+            CatalogBook("series-qa", "fan-$n", titles.getOrNull(n - 1) ?: "Lantern Chronicle $n",
+                "QA Author", series = "Lantern Saga #$n")
+        }
+        val candidates = mutableStateOf(emptyList<CatalogBook>())
+        val visiting = mutableStateOf(true)
+        compose.setContent {
+            AppTheme(ThemeMode.LIGHT) { Surface {
+                if (visiting.value) SeriesDetailScreen(DiscoveryTarget("series", "Lantern Saga", "QA Author"),
+                    candidates.value, emptyList(), false, false, {}, {}, {}, {})
+            } }
+        }
+        val bouquet = compose.onNodeWithTag("series-cover-bouquet")
+        val clock = compose.mainClock
+        fun nextFrame(change: () -> Unit) {
+            compose.runOnIdle(change)
+            clock.advanceTimeByFrame()
+            compose.waitForIdle()
+        }
+        // Sample the flat cover colors so text, antialiased corners and stacked shadows do not affect the bounds.
+        val coverColors = setOf(0xff8b4f2c.toInt(), 0xff6b6147.toInt(), 0xff795342.toInt(), 0xff8a692f.toInt())
+        fun coverSpan(frame: String? = null): IntRange {
+            val bitmap = bouquet.captureToImage().asAndroidBitmap()
+            val sampleRows = (bitmap.height / 4..bitmap.height * 3 / 4 step 4)
+            val columns = 0 until bitmap.width
+            fun isCover(x: Int) = sampleRows.any { y -> bitmap.getPixel(x, y) in coverColors }
+            val span = columns.first(::isCover)..columns.last(::isCover)
+            if (frame != null) {
+                val image = compose.onRoot().captureToImage().asAndroidBitmap()
+                File(app.getExternalFilesDir(null), "series-fan-$frame.png").outputStream().use {
+                    image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                }
+            }
+            return span
+        }
+        clock.autoAdvance = false
+        try {
+            bouquet.assertDoesNotExist()
+            nextFrame { candidates.value = volumes.take(1) }
+            val single = coverSpan()
+            clock.advanceTimeBy(640)
+            assertEquals(single, coverSpan())
+            nextFrame { candidates.value = volumes }
+            val stacked = coverSpan("stacked")
+            assertTrue("The title covers share the upright footprint", kotlin.math.abs(single.first - stacked.first) <= 1 &&
+                kotlin.math.abs(single.last - stacked.last) <= 1)
+            clock.advanceTimeBy(192)
+            val opening = coverSpan("opening")
+            clock.advanceTimeBy(640)
+            val spread = coverSpan("settled")
+            assertTrue("Left edge travels outward", spread.first < opening.first && opening.first < stacked.first)
+            assertTrue("Right edge travels outward", stacked.last < opening.last && opening.last < spread.last)
+
+            nextFrame { candidates.value = emptyList() }
+            nextFrame { candidates.value = volumes }
+            assertEquals("Refreshing the catalog keeps the fan open", spread, coverSpan())
+            val list = compose.onNode(hasScrollToNodeAction())
+            list.performScrollToIndex(15)
+            clock.advanceTimeByFrame()
+            bouquet.assertDoesNotExist()
+            list.performScrollToIndex(0)
+            clock.advanceTimeByFrame()
+            assertEquals("Recreating the lazy header keeps the fan open", spread, coverSpan())
+
+            nextFrame { visiting.value = false }
+            nextFrame { visiting.value = true }
+            assertEquals("Opening the same series again starts a new entrance", stacked, coverSpan("reentry"))
+        } finally {
+            clock.autoAdvance = true
+        }
     }
     @Test fun lightMenuDraftCancelSaveNextUnreadAndPersistence() = journey(ThemeMode.LIGHT, "light")
     @Test fun darkLongTitleSelection() = journey(ThemeMode.DARK, "dark")
