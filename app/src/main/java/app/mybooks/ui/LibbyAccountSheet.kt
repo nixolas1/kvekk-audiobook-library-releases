@@ -1,7 +1,10 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 package app.mybooks.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
+import android.os.PersistableBundle
 import android.net.Uri
 import androidx.compose.ui.platform.LocalContext
 import androidx.activity.compose.BackHandler
@@ -25,6 +28,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -326,7 +332,7 @@ internal fun libbyFilterLoans(
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) {
                 onFailure(if (connected) "Could not refresh your loans. Try again or open this title in Libby."
-                    else "Could not connect. Try again, then enter the new code in Libby.")
+                    else "Could not connect. Try again, then copy and paste the new code in Libby.")
             } finally { pairing = null; pairingJob = null; refreshed = true; busy = false }
         }
     }
@@ -483,7 +489,7 @@ internal fun libbyFilterLoans(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(if (client.needsReconnect) "Reconnect your Libby account" else "Bring your loans here", fontFamily = libraryTypeface, style = MaterialTheme.typography.headlineSmall)
                     Text(if (client.needsReconnect)
-                        "Kvekk has disconnected your previous Libby sign-in. Your loans and downloaded books are unchanged. To reconnect, enter the code from Kvekk in Libby under Menu → Copy To Another Device. If you linked several accounts, reconnect each one."
+                        "Kvekk has disconnected your previous Libby sign-in. Your loans and downloaded books are unchanged. To reconnect, copy the setup code from Kvekk and paste it in Libby under Menu → Copy To Another Device. If you linked several accounts, reconnect each one."
                     else "Connect the library cards you already use in Libby to download and listen in Kvekk.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val shown = pairing
                     if (shown != null) LibbyPairingCodeCard(shown) { pairingJob?.cancel() }
@@ -495,8 +501,8 @@ internal fun libbyFilterLoans(
                         }
                     }
                     // With a title in context, opening it in Libby is the primary step; setup stays visible but secondary.
-                    if (selectedTitle != null) FilledTonalButton(enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), onClick = setupAction) { Text("Connect Libby") }
-                    else Button(enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), onClick = setupAction) { Text("Connect Libby") }
+                    if (shown == null && selectedTitle != null) FilledTonalButton(enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), onClick = setupAction) { Text("Connect Libby") }
+                    else if (shown == null) Button(enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), onClick = setupAction) { Text("Connect Libby") }
                     if (busy && shown == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                     TextButton(onClick = { showInstructions = !showInstructions }, contentPadding = PaddingValues(0.dp)) {
@@ -505,8 +511,8 @@ internal fun libbyFilterLoans(
                     }
                     if (showInstructions) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            SourceSetupStep("1", "Tap Connect Libby. Kvekk shows an eight-digit setup code.")
-                            SourceSetupStep("2", "On a device where Libby is signed in, open Menu, then Copy To Another Device, and enter that code.")
+                            SourceSetupStep("1", "Tap Connect Libby, then Copy code.")
+                            SourceSetupStep("2", "In Libby, open Menu → Copy To Another Device, then paste the code. You can also type it on another device.")
                             SourceSetupStep("3", "Kvekk links your library cards as soon as Libby confirms the code.")
                         }
                     }
@@ -514,7 +520,7 @@ internal fun libbyFilterLoans(
             }
             item {
                 Column {
-                    SourceNavigationRow("Open Libby website", "Sign in to Libby in your browser, then enter the setup code there.", onClick = { openSetupWebsite("https://libbyapp.com/") })
+                    SourceNavigationRow("Open Libby website", "Sign in to Libby in your browser, then paste the setup code there.", onClick = { openSetupWebsite("https://libbyapp.com/") })
                     SourceNavigationRow("Libby setup guide", "Steps for linking another device.", onClick = { openSetupWebsite("https://help.libbyapp.com/en-us/6070.htm") })
                     SourceNavigationRow("Browse audiobooks", browseSubtitle, onClick = onBrowse)
                     if (selectedTitle == null) SourceNavigationRow("Open Libby app", "Borrow with your library cards.", onClick = onOpenLibbyApp)
@@ -623,7 +629,7 @@ internal fun libbyFilterLoans(
                     if (showAddCard) {
                         Text("Link another library card or Libby account with a setup code.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         pairing?.let { LibbyPairingCodeCard(it) { pairingJob?.cancel() } }
-                        FilledTonalButton(
+                        if (pairing == null) FilledTonalButton(
                             enabled = !busy,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             onClick = {
@@ -660,21 +666,52 @@ internal fun libbyFilterLoans(
     }
 }
 
-/** The code this device displays for Libby's Copy To Another Device screen; it renews on its own when it expires. */
+/** Copy the unformatted setup code; the pairing session renews it automatically on expiry. */
 @Composable private fun LibbyPairingCodeCard(pairing: LibbyPairingCode, onCancel: () -> Unit) {
+    val context = LocalContext.current
     fun secondsLeft() = ((pairing.expiresAtEpochMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L).toInt()
-    var remainingSeconds by remember(pairing.code) { mutableIntStateOf(secondsLeft()) }
-    LaunchedEffect(pairing.code) {
+    var remainingSeconds by remember(pairing) { mutableIntStateOf(secondsLeft()) }
+    var copyFeedback by remember(pairing) { mutableStateOf<String?>(null) }
+    LaunchedEffect(pairing) {
         while (true) {
-            delay(1_000)
             remainingSeconds = secondsLeft()
+            if (remainingSeconds == 0) copyFeedback = null
+            delay(1_000)
         }
     }
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Enter this code in Libby", style = MaterialTheme.typography.titleMedium)
-            Text(pairing.code.take(4) + " " + pairing.code.drop(4), style = MaterialTheme.typography.displaySmall, fontFamily = FontFamily.Monospace)
-            Text("On a device where Libby is signed in, open Menu, then Copy To Another Device.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Copy your Libby setup code", style = MaterialTheme.typography.titleMedium)
+            Text("In Libby, open Menu → Copy To Another Device, then paste the code.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Button(
+                enabled = remainingSeconds > 0,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                onClick = {
+                    if (secondsLeft() == 0) {
+                        remainingSeconds = 0
+                        copyFeedback = null
+                    } else {
+                        copyFeedback = runCatching {
+                            val clipboard = context.getSystemService(ClipboardManager::class.java)
+                                ?: error("Clipboard unavailable")
+                            val clip = ClipData.newPlainText("Libby setup code", pairing.code)
+                            clip.description.extras = PersistableBundle().apply {
+                                putBoolean("android.content.extra.IS_SENSITIVE", true)
+                            }
+                            clipboard.setPrimaryClip(clip)
+                            "Code copied. Paste it in Libby."
+                        }.getOrElse { "Could not copy. Try again or type the code in Libby." }
+                    }
+                },
+            ) { Text("Copy code") }
+            copyFeedback?.let {
+                Text(it, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Manual entry ·", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(pairing.code.take(4) + " " + pairing.code.drop(4), style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
+            }
             Text(if (remainingSeconds > 0) "Waiting for Libby · expires in ${remainingSeconds}s" else "Waiting for Libby · getting a new code…",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = onCancel, contentPadding = PaddingValues(0.dp)) { Text("Cancel") }
