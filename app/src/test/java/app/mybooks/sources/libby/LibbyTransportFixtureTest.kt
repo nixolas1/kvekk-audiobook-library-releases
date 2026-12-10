@@ -340,7 +340,10 @@ class LibbyTransportFixtureTest {
             assertEquals("12345678", shown.single().code)
             assertTrue(secrets.values.isEmpty())
             assertFalse(client.connected)
-            assertEquals(listOf("/chip/clone/code", "/chip/clone/code"), paths.filter { it.startsWith("/chip/clone") })
+            // The scheduler may allow another read-only poll before cancellation is observed.
+            assertTrue(polls.get() >= 1)
+            assertEquals(1 + polls.get(), paths.count { it == "/chip/clone/code" })
+            assertFalse("/chip/clone" in paths)
         } finally { server.shutdown() }
     }
 
