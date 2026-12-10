@@ -37,8 +37,10 @@ import app.mybooks.sources.libby.LibbyLibrary
 import app.mybooks.sources.libby.LibbyLoan
 import app.mybooks.sources.libby.LibbyLendingOption
 import app.mybooks.sources.libby.LibbyLendingAction
+import app.mybooks.sources.libby.LibbyPairingCode
 import app.mybooks.sources.libby.LibbySyncSnapshot
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -218,9 +220,9 @@ internal fun libbyFilterLoans(
     libraries: List<LibbyLibrary> = emptyList(), onSyncCards: (List<LibbyCard>) -> Unit = {}) {
     var connected by remember(client) { mutableStateOf(client.connected) }
     var showInstructions by remember { mutableStateOf(false) }
-    var code by remember(client) { mutableStateOf("") }
+    var pairing by remember(client) { mutableStateOf<LibbyPairingCode?>(null) }
+    var pairingJob by remember(client) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var showAddCard by remember(client) { mutableStateOf(false) }
-    var extraCode by remember(client) { mutableStateOf("") }
     var addCardError by remember(client) { mutableStateOf<String?>(null) }
     var lending by remember(selectedTitle?.id) { mutableStateOf<List<LibbyLendingOption>>(emptyList()) }
     var heldCards by remember(selectedTitle?.id) { mutableStateOf<Set<String>>(emptySet()) }
@@ -271,7 +273,8 @@ internal fun libbyFilterLoans(
         error = null
         addCardError = null
         showAddCard = false
-        extraCode = ""
+        pairing = null
+        pairingJob?.cancel(); pairingJob = null
         selectedLibraryFilter = null
         onSyncCards(emptyList())
     }
@@ -308,6 +311,23 @@ internal fun libbyFilterLoans(
             })
         } catch (_: android.content.ActivityNotFoundException) {
             error = "No web browser is available. Open Libby on your signed-in device and follow the steps above."
+        }
+    }
+    /** This device displays a setup code until Libby's Copy To Another Device screen approves it. */
+    fun linkLibby(onFailure: (String) -> Unit, onLinked: suspend () -> Unit) {
+        if (busy) return
+        busy = true; error = null
+        pairingJob = scope.launch {
+            try {
+                client.connectWithLibbyApp { pairing = it }
+                connected = true; onConnectionChanged(true); showInstructions = false
+                cards = client.cards.value; onSyncCards(cards)
+                onLinked()
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                onFailure(if (connected) "Could not refresh your loans. Try again or open this title in Libby."
+                    else "Could not connect. Try again, then enter the new code in Libby.")
+            } finally { pairing = null; pairingJob = null; refreshed = true; busy = false }
         }
     }
     fun refresh() {
@@ -463,49 +483,37 @@ internal fun libbyFilterLoans(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Bring your loans here", fontFamily = libraryTypeface, style = MaterialTheme.typography.headlineSmall)
                     Text("Connect the library cards you already use in Libby to download and listen in Kvekk.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OutlinedTextField(value = code, onValueChange = { value -> code = value.filter(Char::isDigit).take(8) },
-                        label = { Text("Setup code from Libby") }, singleLine = true, enabled = !busy,
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth())
-                    val setupAction: () -> Unit = { scope.launch {
-                        busy = true; error = null
-                        try {
-                            client.connectWithCode(code)
-                            connected = true; onConnectionChanged(true); code = ""; showInstructions = false
-                            cards = client.cards.value; onSyncCards(cards)
+                    val shown = pairing
+                    if (shown != null) LibbyPairingCodeCard(shown) { pairingJob?.cancel() }
+                    val setupAction: () -> Unit = {
+                        linkLibby(onFailure = { error = it }) {
                             val snapshot = client.sync()
                             applySnapshot(snapshot)
                             lending = if (titleLibrary != null && titleId != null && snapshot.loans.none { it.id == titleId && libbyLibraryMatches(titleLibrary, it.libraryKey, it.libraryKeys) }) client.lendingOptions(titleLibrary, titleId) else emptyList()
-                        } catch (e: CancellationException) { throw e }
-                        catch (_: Exception) {
-                            error = if (connected) "Could not refresh your loans. Try again or open this title in Libby."
-                            else "Could not connect. Get a new code in Libby and try again."
                         }
-                        finally { code = ""; refreshed = true; busy = false }
-                    } }
-                    val setupLabel = "Connect Libby"
+                    }
                     // With a title in context, opening it in Libby is the primary step; setup stays visible but secondary.
-                    if (selectedTitle != null) FilledTonalButton(enabled = !busy && code.length == 8, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), onClick = setupAction) { Text(setupLabel) }
-                    else Button(enabled = !busy && code.length == 8, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), onClick = setupAction) { Text(setupLabel) }
-                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (selectedTitle != null) FilledTonalButton(enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), onClick = setupAction) { Text("Connect Libby") }
+                    else Button(enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), onClick = setupAction) { Text("Connect Libby") }
+                    if (busy && shown == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                     TextButton(onClick = { showInstructions = !showInstructions }, contentPadding = PaddingValues(0.dp)) {
-                        Text("Where to find your setup code")
+                        Text("How to connect Libby")
                         Icon(if (showInstructions) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, Modifier.padding(start = 8.dp).size(20.dp))
                     }
                     if (showInstructions) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            SourceSetupStep("1", "Open Libby where your library cards are already connected.")
-                            SourceSetupStep("2", "Tap Menu, then Copy To Another Device, then Connect Sonos to display a setup code. This connects your library account; it does not cast audio.")
-                            SourceSetupStep("3", "Enter those eight digits here, then tap Connect Libby.")
+                            SourceSetupStep("1", "Tap Connect Libby. Kvekk shows an eight-digit setup code.")
+                            SourceSetupStep("2", "On a device where Libby is signed in, open Menu, then Copy To Another Device, and enter that code.")
+                            SourceSetupStep("3", "Kvekk links your library cards as soon as Libby confirms the code.")
                         }
                     }
                 }
             }
             item {
                 Column {
-                    SourceNavigationRow("Open Libby website", "Get a setup code from your connected session.", onClick = { openSetupWebsite("https://libbyapp.com/") })
-                    SourceNavigationRow("Libby setup guide", "Steps for connecting another device.", onClick = { openSetupWebsite("https://help.libbyapp.com/en-us/6070.htm") })
+                    SourceNavigationRow("Open Libby website", "Sign in to Libby in your browser, then enter the setup code there.", onClick = { openSetupWebsite("https://libbyapp.com/") })
+                    SourceNavigationRow("Libby setup guide", "Steps for linking another device.", onClick = { openSetupWebsite("https://help.libbyapp.com/en-us/6070.htm") })
                     SourceNavigationRow("Browse audiobooks", browseSubtitle, onClick = onBrowse)
                     if (selectedTitle == null) SourceNavigationRow("Open Libby app", "Borrow with your library cards.", onClick = onOpenLibbyApp)
                 }
@@ -607,55 +615,27 @@ internal fun libbyFilterLoans(
             item(key = "add-another-setup-code") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     TextButton(enabled = !busy, onClick = { showAddCard = !showAddCard; addCardError = null }, contentPadding = PaddingValues(0.dp)) {
-                        Text("Add another setup code")
+                        Text("Add another Libby account")
                         Icon(if (showAddCard) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, Modifier.padding(start = 8.dp).size(20.dp))
                     }
                     if (showAddCard) {
-                        Text("Connect another library card or Libby account with an eight-digit setup code.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        OutlinedTextField(
-                            value = extraCode,
-                            onValueChange = { value -> extraCode = value.filter(Char::isDigit).take(8); addCardError = null },
-                            label = { Text("Setup code from Libby") },
-                            singleLine = true,
-                            enabled = !busy,
-                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
+                        Text("Link another library card or Libby account with a setup code.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        pairing?.let { LibbyPairingCodeCard(it) { pairingJob?.cancel() } }
                         FilledTonalButton(
-                            enabled = !busy && extraCode.length == 8,
+                            enabled = !busy,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             onClick = {
-                                scope.launch {
-                                    busy = true; error = null; addCardError = null; notice = null
-                                    var codeConnected = false
-                                    try {
-                                        client.connectWithCode(extraCode)
-                                        codeConnected = true
-                                        cards = client.cards.value
-                                        onSyncCards(cards)
-                                        extraCode = ""
-                                        showAddCard = false
-                                        val snapshot = client.sync()
-                                        applySnapshot(snapshot)
-                                        lending = if (titleLibrary != null && titleId != null && snapshot.loans.none { it.id == titleId && libbyLibraryMatches(titleLibrary, it.libraryKey, it.libraryKeys) }) {
-                                            client.lendingOptions(titleLibrary, titleId)
-                                        } else emptyList()
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (_: Exception) {
-                                        if (codeConnected) {
-                                            error = "Could not refresh your loans. Try again or open this title in Libby."
-                                        } else {
-                                            addCardError = "Could not connect. Get a new code in Libby and try again."
-                                        }
-                                    } finally {
-                                        extraCode = ""
-                                        refreshed = true
-                                        busy = false
-                                    }
+                                linkLibby(onFailure = { addCardError = it }) {
+                                    showAddCard = false
+                                    val snapshot = client.sync()
+                                    applySnapshot(snapshot)
+                                    lending = if (titleLibrary != null && titleId != null && snapshot.loans.none { it.id == titleId && libbyLibraryMatches(titleLibrary, it.libraryKey, it.libraryKeys) }) {
+                                        client.lendingOptions(titleLibrary, titleId)
+                                    } else emptyList()
                                 }
                             },
-                        ) { Text("Connect card") }
+                        ) { Text("Link account") }
+                        if (busy && pairing == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                         addCardError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
                     }
                 }
@@ -675,6 +655,28 @@ internal fun libbyFilterLoans(
             }) { Text(if (totalAccounts > 1) "Disconnect all" else "Disconnect Libby") }
         }
     }
+    }
+}
+
+/** The code this device displays for Libby's Copy To Another Device screen; it renews on its own when it expires. */
+@Composable private fun LibbyPairingCodeCard(pairing: LibbyPairingCode, onCancel: () -> Unit) {
+    fun secondsLeft() = ((pairing.expiresAtEpochMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L).toInt()
+    var remainingSeconds by remember(pairing.code) { mutableIntStateOf(secondsLeft()) }
+    LaunchedEffect(pairing.code) {
+        while (true) {
+            delay(1_000)
+            remainingSeconds = secondsLeft()
+        }
+    }
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = RoundedCornerShape(20.dp)) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Enter this code in Libby", style = MaterialTheme.typography.titleMedium)
+            Text(pairing.code.take(4) + " " + pairing.code.drop(4), style = MaterialTheme.typography.displaySmall, fontFamily = FontFamily.Monospace)
+            Text("On a device where Libby is signed in, open Menu, then Copy To Another Device.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (remainingSeconds > 0) "Waiting for Libby · expires in ${remainingSeconds}s" else "Waiting for Libby · getting a new code…",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick = onCancel, contentPadding = PaddingValues(0.dp)) { Text("Cancel") }
+        }
     }
 }
 

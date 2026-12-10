@@ -1,5 +1,11 @@
 package app.mybooks.downloads
 
+/** A transfer snapshots this choice so retry never changes its authorization route. */
+@kotlinx.serialization.Serializable
+enum class LibbyDownloadMethod(val label: String) { NATIVE("Native"), WEB("Web");
+    companion object { fun fromSaved(value: String?) = entries.firstOrNull { it.name == value } ?: NATIVE }
+}
+
 /**
  * [HTTP_SET] is an ordered set of HTTPS audio files (chapters) of one book. Its job source is an opaque
  * `sourceId:bookId` reference; the file URLs are re-resolved from the source on every run and never stored.
@@ -88,6 +94,7 @@ data class TransferJob(
     val estimatedTotalRemainingSeconds: Long? = null,
     val errorCode: TransferErrorCode? = null,
     val originSourceId: String? = null,
+    val libbyDownloadMethod: LibbyDownloadMethod = LibbyDownloadMethod.NATIVE,
 )
 
 object TransferStates {

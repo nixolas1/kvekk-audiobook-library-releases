@@ -5,6 +5,7 @@ package app.mybooks.ui
 import app.mybooks.DistributionChannel
 import app.mybooks.updates.LocalUpdateScreenUncovered
 import app.mybooks.updates.ProfileUpdateNotice
+import app.mybooks.downloads.LibbyDownloadMethod
 import app.mybooks.downloads.LibbyReference
 import app.mybooks.sources.libby.LibbyLoan
 
@@ -351,12 +352,11 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
             tab = 0
         }
         val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+        /** Open the selected Web route for this exact queued loan. */
         fun downloadLibbyWithWebPlayer(job: TransferJob) {
-            if (job.id in preparingLibbyWeb) return
-            if (job.state in setOf(TransferStates.FAILED, TransferStates.PAUSED)) app.transfers.resume(job.id)
-            val waiting = app.transfers.jobs.value.firstOrNull { it.id == job.id && it.state == TransferStates.WAITING_LIBBY }
-                ?: return
-            val reference = LibbyReference.decode(waiting.source) ?: return
+            if (job.libbyDownloadMethod != LibbyDownloadMethod.WEB || job.id in preparingLibbyWeb) return
+            if (job.state !in setOf(TransferStates.WAITING_LIBBY, TransferStates.FAILED, TransferStates.PAUSED)) return
+            val reference = LibbyReference.decode(job.source) ?: return
             preparingLibbyWeb = preparingLibbyWeb + job.id
             scope.launch {
                 try {
@@ -366,7 +366,9 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                         return@launch
                     }
                     val current = app.transfers.jobs.value.firstOrNull { it.id == job.id }
-                    if (current == null || current.kind != TransferKind.LIBBY || current.state != TransferStates.WAITING_LIBBY || current.source != job.source) return@launch
+                    if (current == null || current.source != job.source || current.kind != TransferKind.LIBBY ||
+                        current.libbyDownloadMethod != LibbyDownloadMethod.WEB ||
+                        current.state !in setOf(TransferStates.WAITING_LIBBY, TransferStates.FAILED, TransferStates.PAUSED)) return@launch
                     LibbyBrowserActivity.openForLoan(context, loan, job.id)
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (_: Exception) { message("Could not open this Libby loan. Check your connection and try again.") }
@@ -384,10 +386,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
             }
             check(kind != TransferKind.TORBOX || app.torBox.isAuthenticated()) { "Connect TorBox in Profile first." }
             val jobId = app.transfers.enqueue(title, reference, kind, sourceId)
-            if (kind == TransferKind.LIBBY) {
-                app.transfers.jobs.value.firstOrNull { it.id == jobId && it.state == TransferStates.WAITING_LIBBY }
-                    ?.let(::downloadLibbyWithWebPlayer)
-            }
+            app.transfers.jobs.value.firstOrNull { it.id == jobId && it.libbyDownloadMethod == LibbyDownloadMethod.WEB && it.state == TransferStates.WAITING_LIBBY }?.let(::downloadLibbyWithWebPlayer)
             if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
             downloadOpen = false
             showDownloads()
@@ -745,9 +744,8 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                         if (libraryDownloads) TransferJobsHost(app.transfers.jobs) { transfers -> DownloadsScreen(transfers, books, onPlay = { playback.play(it); playerOpen = true }, onDiscover = { tab = 1 },
                             onPause = app.transfers::pause, onResume = { id ->
                                 if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                val job = app.transfers.jobs.value.firstOrNull { it.id == id }
-                                if (job?.kind == TransferKind.LIBBY && job.state in setOf(TransferStates.WAITING_LIBBY, TransferStates.FAILED, TransferStates.PAUSED)) downloadLibbyWithWebPlayer(job)
-                                else app.transfers.resume(id)
+                                app.transfers.resume(id)
+                                app.transfers.jobs.value.firstOrNull { it.id == id && it.libbyDownloadMethod == LibbyDownloadMethod.WEB && it.state == TransferStates.WAITING_LIBBY }?.let(::downloadLibbyWithWebPlayer)
                             },
                             onCancel = app.transfers::cancel, onSelection = app.transfers::selectFiles, onChangeCover = changeCoverArt, onDeleteDownload = ::deleteDownloadedAudio,
                             libbyRecoveryUrl = { libbyRecoveryUrls[it.source] },
@@ -810,7 +808,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                             onBack = ::closeLibby, selectedTitle = libbyRequested?.takeIf { app.sources.isTrustedLibby(it.sourceId) }, books = books, transfers = transfers,
                             onPlay = { playback.play(it); playerOpen = true }, onDownloads = ::showDownloads,
                             libraries = libbyLibraries, onSyncCards = { app.sources.syncConnectedLibbyLibraries(it) }) }
-                        "Sources" -> SourcesScreen(sources, accounts, libbySingleM4b = settings.libbySingleM4b, onLibbySingleM4b = { app.preferences.update(app.preferences.state.value.copy(libbySingleM4b = it)) }, preferredOrder = sourceOrder, onUpdateSourceOrder = app.sourceOrder::update, onResetSourceOrder = app.sourceOrder::reset, onImportFolder = { folderRootImportOpen = true }, enabledSources = discoverySources.map { it.id }.toSet(), onEnabled = { id, enabled -> if (enabled && app.sources.needsSourceTerms(id)) termsSource = id else app.sources.selectDiscoverySources(if (enabled) discoverySources.map { it.id }.toSet() + id else discoverySources.map { it.id }.toSet() - id) }, nativeUi = app.nativeSourceUi, sourceKinds = app.sources.sourceKindLabels(), onManage = { profilePage = "source:$it" }, canChooseLibbyLibrary = app.sources.supportsLibbyLibrarySelection(), onChooseLibbyLibrary = { libbyLibraryOpen = true }, onLibbyLoans = { libbyRequested = null; libbyLoansOpen = true }, libbyConnected = libbyConnected, onSignIn = { id -> if (id == "audible") { audibleMarketOpen = true } else passwordSource = sources.firstOrNull { it.id == id } },
+                        "Sources" -> SourcesScreen(sources, accounts, libbyDownloadMethod = settings.libbyDownloadMethod, onLibbyDownloadMethod = { app.preferences.update(app.preferences.state.value.copy(libbyDownloadMethod = it)) }, libbySingleM4b = settings.libbySingleM4b, onLibbySingleM4b = { app.preferences.update(app.preferences.state.value.copy(libbySingleM4b = it)) }, preferredOrder = sourceOrder, onUpdateSourceOrder = app.sourceOrder::update, onResetSourceOrder = app.sourceOrder::reset, onImportFolder = { folderRootImportOpen = true }, enabledSources = discoverySources.map { it.id }.toSet(), onEnabled = { id, enabled -> if (enabled && app.sources.needsSourceTerms(id)) termsSource = id else app.sources.selectDiscoverySources(if (enabled) discoverySources.map { it.id }.toSet() + id else discoverySources.map { it.id }.toSet() - id) }, nativeUi = app.nativeSourceUi, sourceKinds = app.sources.sourceKindLabels(), onManage = { profilePage = "source:$it" }, canChooseLibbyLibrary = app.sources.supportsLibbyLibrarySelection(), onChooseLibbyLibrary = { libbyLibraryOpen = true }, onLibbyLoans = { libbyRequested = null; libbyLoansOpen = true }, libbyConnected = libbyConnected, onSignIn = { id -> if (id == "audible") { audibleMarketOpen = true } else passwordSource = sources.firstOrNull { it.id == id } },
                             onSignOut = { id -> task { app.sources.signOut(id); message("Signed out") } },
                             publicLibrarySources = sources.filter { app.sources.supportsPublicLibrary(it.id) }.map { it.id }.toSet(),
                             onPublicLibrary = { publicLibrarySource = it },

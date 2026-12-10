@@ -23,7 +23,7 @@ public final class DeleteFixtureControlProvider extends ContentProvider {
         }
         if (id == null || !id.matches("fixture-[a-z0-9-]+\\.wav")) throw new IllegalArgumentException("Not an isolated fixture");
         File file = new File(getContext().getFilesDir(), id);
-        Uri uri = DocumentsContract.buildDocumentUri("app.mybooks.dialqa.test.deletefiles", id);
+        Uri uri = DocumentsContract.buildDocumentUri(getContext().getPackageName() + ".deletefiles", id);
         switch (method) {
             case "create":
                 try (FileOutputStream output = new FileOutputStream(file)) { output.write(new byte[128]); }

@@ -75,6 +75,8 @@ class LibbyManagementScreenTest {
             }
             val body = when {
                 path == "/" -> "<script>version: '8.1.0'</script>"
+                path == "/chip" -> if (chain.request().header("Authorization") == null) """{"identity":"initial","chip":"123456789-abc"}""" else """{"identity":"paired","chip":"123456789-abc"}"""
+                path == "/chip/clone/code" -> """{"result":"${if (chain.request().url.queryParameter("code") == null) "regenerated" else "retained"}","code":"12345678","expiry":${System.currentTimeMillis() / 1000 + 60}}"""
                 path == "/chip/sync" -> {
                     if (syncRequests.incrementAndGet() == 1 && firstSyncStarted != null) {
                         firstSyncStarted.countDown()
@@ -146,8 +148,20 @@ class LibbyManagementScreenTest {
         show(Fixture(connected = false))
         ready("Connect Libby")
         capture("libby-management-signed-out-light", "Connect Libby", ThemeMode.LIGHT)
-        compose.onNodeWithText("Where to find your setup code").performScrollTo().performClick()
-        compose.onNodeWithText("Enter those eight digits here, then tap Connect Libby.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("How to connect Libby").performScrollTo().performClick()
+        compose.onNodeWithText("On a device where Libby is signed in, open Menu, then Copy To Another Device, and enter that code.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Setup code from Libby").assertDoesNotExist()
+    }
+    @Test fun pairingShowsTheSetupCodeUntilCancelled() {
+        show(Fixture(connected = false))
+        ready("Connect Libby")
+        compose.onNodeWithText("Connect Libby").performScrollTo().performClick()
+        ready("Enter this code in Libby")
+        compose.onNodeWithText("1234 5678").assertIsDisplayed()
+        capture("libby-management-pairing-code-light", "Enter this code in Libby", ThemeMode.LIGHT)
+        compose.onNodeWithText("Cancel").performScrollTo().performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Enter this code in Libby").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithText("Connect Libby").assertIsEnabled()
     }
     @Test fun resumedEntryWithDelayedSyncKeepsBorrowingOptions() {
         val started = CountDownLatch(1)

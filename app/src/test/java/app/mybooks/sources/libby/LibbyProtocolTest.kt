@@ -215,5 +215,18 @@ class LibbyProtocolTest {
         sync.getJSONArray("holds").getJSONObject(0).put("cardId", "unrelated-card")
         assertTrue(LibbyProtocol.holds(sync).single().libraryKeys.isEmpty())
     }
-
+    @Test fun rosterSizesAreKeyedBySignedPathAndIgnorePlayerAssetsOrMissingSizes() {
+        val roster = org.json.JSONArray("""[
+            {"id":"title-map-e870","group":"title-map","version":"9.2.1","entries":[{"url":"https://bflat.listen.libbyshelf.com/_d/bifocal-9.2.1-aa/themes/listen/dewey/theme.js","bytes":526362,"equivalence":"path"}]},
+            {"id":"title-content-e870","group":"title-content","version":"1.1.3-1","entries":[
+                {"url":"https://dewey-e870.listen.libbyshelf.com/%7B303D3D7F-A7B9-405A-B61D-C7829EB24167%7DFmt425-Part01.mp3?cmpt=eyJzcGluZSI6MH0--one","bytes":186661},
+                {"url":"https://dewey-e870.listen.libbyshelf.com/%7B303D3D7F-A7B9-405A-B61D-C7829EB24167%7DFmt425-Part02.mp3?cmpt=eyJzcGluZSI6MX0--two","bytes":0},
+                {"url":"https://dewey-e870.listen.libbyshelf.com/%7B303D3D7F-A7B9-405A-B61D-C7829EB24167%7DFmt425-Part03.mp3?cmpt=eyJzcGluZSI6Mn0--three","bytes":2259112},
+                {"url":"not a url","bytes":5}]}]""")
+        val sizes = LibbyProtocol.rosterSizes(roster)
+        val part = "%7B303D3D7F-A7B9-405A-B61D-C7829EB24167%7DFmt425-Part"
+        assertEquals(mapOf("/_d/bifocal-9.2.1-aa/themes/listen/dewey/theme.js" to 526362L,
+            "/$part" + "01.mp3" to 186661L, "/$part" + "03.mp3" to 2259112L), sizes)
+        assertTrue(LibbyProtocol.rosterSizes(org.json.JSONArray("[]")).isEmpty())
+    }
 }

@@ -51,7 +51,7 @@ internal class LibbyEmbeddedReader(private val view: WebView, private val scope:
         WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
     init {
         if (supported) {
-            val origins = setOf("https://*.listen.libbyapp.com", "https://*.listen.overdrive.com")
+            val origins = setOf("https://*.listen.libbyapp.com", "https://*.listen.overdrive.com", "https://*.listen.libbyshelf.com")
             WebViewCompat.addWebMessageListener(view, "KvekkReader", origins) { _, message, sourceOrigin, isMainFrame, reply ->
                 try {
                     validateParent()

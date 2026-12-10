@@ -131,7 +131,7 @@ class ReviewPlayerDesignTest {
         val sound by app.sound.state.collectAsState()
         EqualizerSheet(sound, app.sound, false, {})
     }
-    @Test fun disconnectedLibbyThemes() = themes("review-libby-entry", hasText("Setup code from Libby")) {
+    @Test fun disconnectedLibbyThemes() = themes("review-libby-entry", hasText("Connect Libby")) {
         Scaffold(topBar = { TopAppBar(title = { Text("Libby") }) }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
                 LibbyManagementScreen(app.libby, "Fixture library", onBrowse = {}, onLibrary = {}, onDownload = {}, onOpenLibbyApp = {}, onBack = {})

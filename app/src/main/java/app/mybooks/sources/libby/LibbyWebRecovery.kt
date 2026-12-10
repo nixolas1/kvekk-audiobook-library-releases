@@ -74,7 +74,7 @@ internal class LibbyWebRecovery(private val view: WebView, private val trustedPa
                           const frames=Array.from(document.querySelectorAll('iframe')).filter(f=>{
                             const r=f.getBoundingClientRect(),style=getComputedStyle(f);
                             if(!(r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<innerHeight&&r.left<innerWidth&&style.display!=='none'&&style.visibility!=='hidden'))return false;
-                            try{const u=new URL(f.src,location.href);return u.protocol==='https:'&&!u.username&&!u.password&&(!u.port||u.port==='443')&&(u.hostname.endsWith('.listen.libbyapp.com')||u.hostname.endsWith('.listen.overdrive.com'));}catch(_){return false;}
+                            try{const u=new URL(f.src,location.href);return u.protocol==='https:'&&!u.username&&!u.password&&(!u.port||u.port==='443')&&(u.hostname.endsWith('.listen.libbyapp.com')||u.hostname.endsWith('.listen.overdrive.com')||u.hostname.endsWith('.listen.libbyshelf.com'));}catch(_){return false;}
                           });
                           return {state:onRoute&&frames.length===1?'ready':'opening',cardId:l.card.cardId,titleId:l.title.titleId,libraryKey:(l.card.advantageKey||l.library?.baseKey||l.library?.preferredKey||''),websiteId:String(l.library?.websiteId||'')};
                         }

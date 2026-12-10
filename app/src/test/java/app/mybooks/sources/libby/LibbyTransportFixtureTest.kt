@@ -1,6 +1,9 @@
 package app.mybooks.sources.libby
 
 import app.mybooks.sources.auth.SecretStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -124,8 +127,8 @@ class LibbyTransportFixtureTest {
             try {
                 client.downloadPrepared(loan, "00000000-0000-0000-0000-000000000002", directory) {}
                 fail("A different job cannot consume this prepared loan")
-            } catch (_: LibbyPreparationRequired) { }
-            assertTrue("Mismatched preparation must not contact native passport or media", requests.isEmpty())
+            } catch (_: LibbyDownloadFailure) { }
+            assertTrue("A job without an account or preparation must not contact the shelf", requests.isEmpty())
             val audio = client.downloadPrepared(loan, "00000000-0000-0000-0000-000000000001", directory) {}
             assertEquals(1, audio.parts.size)
             assertArrayEquals(byteArrayOf(1, 2, 3), audio.parts.single().readBytes())
@@ -275,27 +278,51 @@ class LibbyTransportFixtureTest {
         } finally { server.shutdown() }
     }
 
-    @Test fun invalidSetupCodeMakesNoRequest() = runBlocking {
-        val server = MockWebServer(); server.start()
-        try {
-            val client = LibbyClient(Secrets(), OkHttpClient(), server.url("/"), server.url("/"), server.url("/"))
-            try { client.connectWithCode("bad"); fail("Expected validation") }
-            catch (error: IllegalArgumentException) { assertTrue(error.message.orEmpty().contains("eight-digit")) }
-            assertEquals(0, server.requestCount)
-        } finally { server.shutdown() }
-    }
-
     @Test fun pairingForbiddenUsesPlainLanguage() = runBlocking {
         val server = MockWebServer()
+        server.enqueue(MockResponse().setBody("version: '1.2.3'"))
         server.enqueue(MockResponse().setResponseCode(403))
         server.start()
         try {
-            val client = LibbyClient(Secrets(), OkHttpClient(), server.url("/"), server.url("/"), server.url("/"))
-            try { client.connectWithCode("12345678"); fail("Expected authorization failure") }
+            val client = LibbyClient(Secrets(), OkHttpClient(), server.url("/"), server.url("/"), server.url("/"), pairingPollMs = 10)
+            try { client.connectWithLibbyApp { fail("No code is shown before Libby confirms this device") }; fail("Expected authorization failure") }
             catch (error: IOException) {
                 assertTrue(error.message.orEmpty().contains("authorize"))
                 assertFalse(error.message.orEmpty().contains("403"))
             }
+            assertFalse(client.connected)
+        } finally { server.shutdown() }
+    }
+
+    @Test fun pairingStopsWithoutSavingWhenCancelledBeforeApproval() = runBlocking {
+        val secrets = Secrets()
+        val server = MockWebServer()
+        val polls = java.util.concurrent.atomic.AtomicInteger()
+        val paths = CopyOnWriteArrayList<String>()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.requestUrl!!.encodedPath
+                paths += path
+                return when (path) {
+                    "/" -> MockResponse().setBody("version: '1.2.3'")
+                    "/chip" -> MockResponse().setBody(if (request.getHeader("Authorization") == null) """{"identity":"initial","chip":"123456789-abc"}""" else """{"identity":"paired","chip":"123456789-abc"}""")
+                    "/chip/clone/code" -> MockResponse().setBody(if (request.requestUrl!!.queryParameter("code") == null) """{"result":"regenerated","code":"12345678","expiry":${System.currentTimeMillis() / 1000 + 60}}"""
+                        else { polls.incrementAndGet(); """{"result":"retained","code":"12345678","expiry":${System.currentTimeMillis() / 1000 + 60}}""" })
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+        try {
+            val client = LibbyClient(secrets, OkHttpClient(), server.url("/"), server.url("/"), server.url("/"), pairingPollMs = 10)
+            val shown = mutableListOf<LibbyPairingCode>()
+            val job = CoroutineScope(Dispatchers.IO).launch { client.connectWithLibbyApp { shown += it } }
+            kotlinx.coroutines.withTimeout(10_000) { while (polls.get() == 0) kotlinx.coroutines.delay(20) }
+            job.cancel(); job.join()
+            assertEquals("12345678", shown.single().code)
+            assertTrue(secrets.values.isEmpty())
+            assertFalse(client.connected)
+            assertEquals(listOf("/chip/clone/code", "/chip/clone/code"), paths.filter { it.startsWith("/chip/clone") })
         } finally { server.shutdown() }
     }
 
@@ -303,23 +330,32 @@ class LibbyTransportFixtureTest {
 
     @Test fun borrowWithoutResolvableVersionMakesNoCirculationPost() = runBlocking { fixture(false, true, versionFailure = "missing") }
 
-    private suspend fun fixture(reject: Boolean, lending: Boolean = false, hold: Boolean = false, versionFailure: String? = null) {
+    private suspend fun fixture(reject: Boolean, lending: Boolean = false, hold: Boolean = false, versionFailure: String? = null, legacySession: Boolean = false) {
         val server = MockWebServer()
         val requests = CopyOnWriteArrayList<RecordedRequest>()
         val sync = """{"cards":[{"cardId":"card","library":{"preferredKey":"fixture"},"websiteId":"9","canPlaceHolds":true,"lendingPeriods":{"audiobook":{"preference":[21,"days"]}}}],"loans":[{"id":"42","cardId":"card","title":"Fixture","firstCreatorName":"Author","type":{"id":"audiobook"}}]}"""
-        var polls = 0
+        val shelf = "https://fixture.listen.libbyshelf.com/"
+        var passports = 0
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 requests += request
                 val path = request.path.orEmpty().substringBefore('?')
+                val url = request.requestUrl!!
+                var cookie: String? = null
                 val body = when (path) {
                     "/" -> if (versionFailure != null && (versionFailure == "missing" || requests.count { it.path == "/" } > 1)) return MockResponse().setResponseCode(503) else "version: '1.2.3'"
-                    "/chip" -> if (request.getHeader("Authorization") == null) """{"identity":"initial","chip":"123456789"}""" else """{"identity":"paired"}"""
+                    "/chip" -> if (request.getHeader("Authorization") == null) """{"identity":"initial","chip":"123456789-abc"}""" else """{"identity":"paired","chip":"123456789-abc"}"""
                     "/chip/clone/code" -> {
+                        assertEquals("Bearer paired", request.getHeader("Authorization"))
+                        assertNull(request.getHeader("Accept-Language"))
+                        if (url.queryParameter("code") == null) """{"result":"regenerated","code":"12345678","expiry":${System.currentTimeMillis() / 1000 + 60}}"""
+                        else """{"result":"fulfilled","code":"12345678","blessing":"blessed-fixture"}"""
+                    }
+                    "/chip/clone" -> {
                         assertEquals("POST", request.method)
-                        assertEquals("code=12345678", request.body.readUtf8())
-                        assertNull(request.requestUrl!!.queryParameter("code"))
-                        "{}"
+                        assertEquals("Bearer paired", request.getHeader("Authorization"))
+                        assertEquals("""{"blessing":"blessed-fixture"}""", request.body.readUtf8())
+                        """{"result":"cloned"}"""
                     }
                     "/chip/sync" -> if (lending) org.json.JSONObject(sync).put("loans", org.json.JSONArray()).toString() else sync
                     "/libraries/fixture/media/42" -> """{"id":"42","title":"Provider confirmed title"}"""
@@ -349,15 +385,24 @@ class LibbyTransportFixtureTest {
                         assertEquals("1.2.3", reporting.getString("clientVersion"))
                         "{}"
                     }
-                    "/open/audiobook/card/card/title/42" -> """{"message":"passport=yes","urls":{"web":"https://fixture.listen.libbyapp.com/player","openbook":"https://fixture.listen.libbyapp.com/openbook"}}"""
-                    "/player" -> return MockResponse().setResponseCode(302).setHeader("Location", server.url("/ready")).setHeader("Set-Cookie", "loan=fixture; Path=/")
-                    "/ready" -> "player"
-                    "/openbook" -> """{"spine":[{"path":"https://fixture.listen.libbyapp.com/one.mp3?sig=one","-odread-original-path":"one.mp3","audio-duration":1,"-odread-spine-position":0,"-odread-file-bytes":3},{"path":"https://fixture.listen.libbyapp.com/two.mp3?sig=two","-odread-original-path":"two.mp3","audio-duration":1,"-odread-spine-position":1,"-odread-file-bytes":3}],"nav":{"toc":[{"title":"One","path":"one.mp3#0"},{"title":"Two","path":"two.mp3#0"}]}}"""
+                    "/open/audiobook/card/card/title/42" -> {
+                        assertEquals("Bearer paired", request.getHeader("Authorization"))
+                        passports++
+                        // A session last proven as a web client is only offered the player page.
+                        val rosters = if (legacySession && passports == 1) "" else ""","rosters":"${shelf}_d/roster.json""""
+                        """{"message":"passport=yes","urls":{"web":"$shelf","openbook":"${shelf}_d/openbook.json"$rosters}}"""
+                    }
+                    "/_d/roster.json" -> {
+                        assertEquals("passport=yes", url.encodedQuery)
+                        cookie = "d=fixture; Path=/"
+                        """[{"id":"title-map","group":"title-map","entries":[{"url":"https://bflat.listen.libbyshelf.com/theme.js","bytes":526362}]},{"id":"title-content","group":"title-content","entries":[{"url":"${shelf}one.mp3?cmpt=one","bytes":3},{"url":"${shelf}two.mp3?cmpt=two","bytes":3}]}]"""
+                    }
+                    "/_d/openbook.json" -> """{"spine":[{"path":"one.mp3?cmpt=one","-odread-original-path":"one.mp3","audio-duration":1,"-odread-spine-position":0},{"path":"two.mp3?cmpt=two","-odread-original-path":"two.mp3","audio-duration":1,"-odread-spine-position":1}],"nav":{"toc":[{"title":"One","path":"one.mp3#0"},{"title":"Two","path":"two.mp3#0"}]}}"""
                     "/one.mp3" -> "one"
                     "/two.mp3" -> if (reject) return MockResponse().setResponseCode(403) else "two"
                     else -> return MockResponse().setResponseCode(404)
                 }
-                return MockResponse().setBody(body).setHeader("Content-Type", if (path.endsWith(".mp3")) "audio/mpeg" else "application/json")
+                return MockResponse().setBody(body).setHeader("Content-Type", if (path.endsWith(".mp3")) "audio/mpeg" else "application/json").apply { cookie?.let { setHeader("Set-Cookie", it) } }
             }
         }
         server.start()
@@ -370,12 +415,33 @@ class LibbyTransportFixtureTest {
                 chain.proceed(original.newBuilder().url(local).build())
             }.build()
             val fixtureSecrets = Secrets().apply { if (versionFailure == "missing") write("libby.identity", "paired") }
-            val client = LibbyClient(fixtureSecrets, http, "https://api.libbyapp.com/".toHttpUrl(), "https://api.libbyapp.com/".toHttpUrl(), "https://libbyapp.com/".toHttpUrl(), catalogApi = "https://thunder.api.overdrive.com/".toHttpUrl())
+            val client = LibbyClient(fixtureSecrets, http, "https://api.libbyapp.com/".toHttpUrl(), "https://api.libbyapp.com/".toHttpUrl(), "https://libbyapp.com/".toHttpUrl(),
+                catalogApi = "https://thunder.api.overdrive.com/".toHttpUrl(), pairingPollMs = 10)
             if (versionFailure != "missing") {
                 assertFalse(client.connected)
-                client.connectWithCode("1234 5678")
+                val shown = mutableListOf<LibbyPairingCode>()
+                client.connectWithLibbyApp { shown += it }
+                assertEquals(listOf("12345678"), shown.map { it.code })
             }
             assertTrue(client.connected)
+            fun assertChipCalls(afterRefresh: Boolean) {
+                val chipCalls = requests.filter { it.path.orEmpty().startsWith("/chip?") }
+                if (chipCalls.isEmpty()) return
+                assertEquals(listOf("d:1.2.3"), chipCalls.map { it.requestUrl!!.queryParameter("c") }.distinct())
+                assertEquals(listOf("n-a:9.6.0"), chipCalls.map { it.requestUrl!!.queryParameter("s") }.distinct())
+                assertNull(chipCalls.first().getHeader("Authorization"))
+                // Only /chip carries the two-character proof, derived from the identity once one exists.
+                assertTrue(requests.filter { it.path.orEmpty().startsWith("/chip/") }.all { it.getHeader("Accept-Language") == null })
+                val identities = if (versionFailure == "missing") emptyList() else listOf(null, "initial", "paired") + if (afterRefresh) listOf("paired") else emptyList()
+                assertEquals(identities.map { libbyChipProof(it, null) }, chipCalls.map { it.getHeader("Accept-Language") })
+                assertEquals(identities.map { it?.let { token -> "Bearer $token" } }, chipCalls.map { it.getHeader("Authorization") })
+                assertTrue(chipCalls.drop(1).all { it.requestUrl!!.queryParameter("v") == "123456789" })
+                if (versionFailure != "missing") {
+                    assertEquals(1, requests.count { it.path.orEmpty() == "/chip/clone/code?role=pointer" })
+                    assertEquals(1, requests.count { it.path.orEmpty() == "/chip/clone/code?role=pointer&code=12345678" })
+                }
+            }
+            if (versionFailure == "missing") assertChipCalls(afterRefresh = false)
             if (lending) {
                 assertTrue(client.lendingOptions("other", "42").isEmpty())
                 val option = client.lendingOptions("fixture", "42").single()
@@ -392,6 +458,7 @@ class LibbyTransportFixtureTest {
                 client.submitLending(option)
                 assertEquals(1, requests.count { it.path == actionPath })
                 assertTrue(requests.filter { it.path.orEmpty().startsWith("/libraries/") }.all { it.getHeader("Authorization") == null && it.getHeader("x-client-id") == "dewey" && it.getHeader("Accept") == "application/json" })
+                assertChipCalls(afterRefresh = false)
                 return
             }
             val loan = client.loans().single()
@@ -410,20 +477,25 @@ class LibbyTransportFixtureTest {
             val media = requests.filter { it.path.orEmpty().contains(".mp3") }
             if (reject) {
                 assertTrue(media.isNotEmpty())
-                assertTrue(media.any { it.path == "/two.mp3?sig=two" })
-                assertTrue(media.all { it.path in setOf("/one.mp3?sig=one", "/two.mp3?sig=two") })
+                assertTrue(media.any { it.path == "/two.mp3?cmpt=two" })
+                assertTrue(media.all { it.path in setOf("/one.mp3?cmpt=one", "/two.mp3?cmpt=two") })
             } else {
                 assertEquals(2, media.size)
-                assertEquals(setOf("/one.mp3?sig=one", "/two.mp3?sig=two"), media.map { it.path }.toSet())
+                assertEquals(setOf("/one.mp3?cmpt=one", "/two.mp3?cmpt=two"), media.map { it.path }.toSet())
             }
             assertTrue(media.all { it.getHeader("Authorization") == null })
-            assertTrue(media.all { it.getHeader("Cookie").orEmpty().contains("loan=fixture") })
+            assertTrue(media.all { it.getHeader("Cookie").orEmpty().contains("d=fixture") })
             val passport = requests.first { it.path.orEmpty().startsWith("/open/audiobook") }
             assertEquals("Bearer paired", passport.getHeader("Authorization"))
             assertEquals("9", passport.requestUrl!!.queryParameter("website_id"))
-            assertEquals(1, requests.count { it.method == "POST" && it.path == "/chip/clone/code" })
+            assertEquals(if (legacySession) 2 else 1, passports)
+            assertChipCalls(afterRefresh = legacySession)
+            // Roster sizes replace the spine's missing byte counts so progress can be measured in bytes.
+            assertEquals(1, requests.count { it.path.orEmpty().startsWith("/_d/roster.json") })
         } finally { server.shutdown(); dir.deleteRecursively() }
     }
+
+    @Test fun webOnlySessionIsReprovenAsTheShellBeforeDownloading() = runBlocking { fixture(false, legacySession = true) }
 
     @Test fun multiAccountPairingUpsertsByChipOrCardIdAndPersistsV2() = runBlocking {
         val secrets = Secrets()
@@ -436,8 +508,10 @@ class LibbyTransportFixtureTest {
                 val auth = request.getHeader("Authorization")
                 val body = when (path) {
                     "/" -> "version: '1.2.3'"
-                    "/chip" -> if (auth == null) """{"identity":"init-$nextChip","chip":"$nextChip"}""" else """{"identity":"$nextToken"}"""
-                    "/chip/clone/code" -> "{}"
+                    "/chip" -> if (auth == null) """{"identity":"init-$nextChip","chip":"$nextChip"}""" else """{"identity":"$nextToken","chip":"$nextChip"}"""
+                    "/chip/clone/code" -> if (request.requestUrl!!.queryParameter("code") == null) """{"result":"regenerated","code":"11111111","expiry":${System.currentTimeMillis() / 1000 + 60}}"""
+                        else """{"result":"fulfilled","code":"11111111","blessing":"blessed"}"""
+                    "/chip/clone" -> """{"result":"cloned"}"""
                     "/chip/sync" -> when (auth) {
                         "Bearer tok-one" -> """{"cards":[{"cardId":"card-1","cardName":"One","library":{"baseKey":"deichman","name":"Deichman"}}],"loans":[]}"""
                         "Bearer tok-two" -> """{"cards":[{"cardId":"card-2","cardName":"Two","library":{"preferredKey":"nypl","name":"NYPL"}}],"loans":[]}"""
@@ -455,20 +529,20 @@ class LibbyTransportFixtureTest {
                 val original = chain.request()
                 chain.proceed(original.newBuilder().url(server.url(original.url.encodedPath).newBuilder().encodedQuery(original.url.encodedQuery).build()).build())
             }.build()
-            val client = LibbyClient(secrets, http, "https://api.libbyapp.com/".toHttpUrl(), "https://api.libbyapp.com/".toHttpUrl(), "https://libbyapp.com/".toHttpUrl())
+            val client = LibbyClient(secrets, http, "https://api.libbyapp.com/".toHttpUrl(), "https://api.libbyapp.com/".toHttpUrl(), "https://libbyapp.com/".toHttpUrl(), pairingPollMs = 10)
 
-            client.connectWithCode("11111111")
+            client.connectWithLibbyApp {}
             assertEquals(1, client.connectedAccountCount())
             assertEquals(listOf("card-1"), client.cards.value.map { it.cardId })
 
             nextChip = "chip-two"; nextToken = "tok-two"
-            client.connectWithCode("22222222")
+            client.connectWithLibbyApp {}
             assertEquals(2, client.connectedAccountCount())
             assertEquals(setOf("card-1", "card-2"), client.cards.value.map { it.cardId }.toSet())
 
             // Re-pairing with a new chip that shares card-1 replaces chip-one while keeping chip-two.
             nextChip = "chip-three"; nextToken = "tok-one-replaced"
-            client.connectWithCode("33333333")
+            client.connectWithLibbyApp {}
             assertEquals(2, client.connectedAccountCount())
             val saved = org.json.JSONObject(secrets.read("libby.identity")!!)
             assertEquals(2, saved.getInt("version"))
@@ -578,10 +652,10 @@ class LibbyTransportFixtureTest {
                     }
                     "/open/audiobook/card/c2/title/77" -> {
                         assertEquals("Bearer tok-2", auth)
-                        """{"message":"m=1","urls":{"web":"https://fixture.listen.libbyapp.com/player","openbook":"https://fixture.listen.libbyapp.com/openbook"}}"""
+                        """{"message":"m=1","urls":{"web":"https://fixture.listen.libbyshelf.com/","openbook":"https://fixture.listen.libbyshelf.com/_d/openbook.json","rosters":"https://fixture.listen.libbyshelf.com/_d/roster.json"}}"""
                     }
-                    "/player" -> "player"
-                    "/openbook" -> """{"spine":[{"path":"https://fixture.listen.libbyapp.com/part.mp3?sig=1","-odread-original-path":"part.mp3","audio-duration":1,"-odread-spine-position":0,"-odread-file-bytes":3}]}"""
+                    "/_d/roster.json" -> "[]"
+                    "/_d/openbook.json" -> """{"spine":[{"path":"part.mp3?sig=1","-odread-original-path":"part.mp3","audio-duration":1,"-odread-spine-position":0,"-odread-file-bytes":3}]}"""
                     "/part.mp3" -> "one"
                     else -> return MockResponse().setResponseCode(404)
                 }
@@ -670,9 +744,9 @@ class LibbyTransportFixtureTest {
             val client = LibbyClient(Secrets(), http, "https://api.libbyapp.com/".toHttpUrl(), "https://api.libbyapp.com/".toHttpUrl(), "https://libbyapp.com/".toHttpUrl())
             val percents = CopyOnWriteArrayList<Int>()
             val transferEvents = CopyOnWriteArrayList<Triple<Long, Long, String?>>()
-            val audio = client.downloadPrepared(loan, jobId, dir, { percents += it }) { done, total, detail ->
+            val audio = client.downloadPrepared(loan, jobId, dir, { percents += it }, onTransferProgress = { done, total, detail ->
                 transferEvents += Triple(done, total, detail)
-            }
+            }, requireBrowser = true)
             assertEquals(partCount, audio.parts.size)
             assertEquals((1..partCount).map { "Part %03d.mp3".format(it) }, audio.parts.map { it.name })
             audio.parts.forEachIndexed { i, file -> assertArrayEquals(payloads[i], file.readBytes()) }
@@ -707,12 +781,17 @@ class LibbyTransportFixtureTest {
                 }
                 "/p2.mp3" -> if (attempt == 1) {
                     okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
-                        .body(payloads[1].copyOf(8).toResponseBody("audio/mpeg".toMediaType())).build()
+                        .body(object : okhttp3.ResponseBody() {
+                            override fun contentType() = "audio/mpeg".toMediaType()
+                            override fun contentLength() = payloads[1].size.toLong()
+                            override fun source(): okio.BufferedSource = okio.Buffer().write(payloads[1].copyOf(8))
+                        }).build()
                 } else {
                     okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
                         .body(payloads[1].toResponseBody("audio/mpeg".toMediaType())).build()
                 }
-                "/p3.mp3" -> okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+                "/p3.mp3" -> okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(206).message("Partial Content")
+                    .header("Content-Range", "bytes 0-${payloads[2].lastIndex}/${payloads[2].size}")
                     .body(payloads[2].toResponseBody("audio/mpeg".toMediaType())).build()
                 else -> throw AssertionError("Unexpected path: $path")
             }
@@ -722,14 +801,16 @@ class LibbyTransportFixtureTest {
         val requestId = LibbyBrowserTransfer.begin(loan, jobId)
         val web = "https://fixture.listen.libbyapp.com/player".toHttpUrl()
         val parts = payloads.mapIndexed { i, bytes ->
-            LibbyPart("https://audioclips.cdn.overdrive.com/p${i + 1}.mp3?sig=$i".toHttpUrl(), bytes.size.toLong(), 60_000L)
+            // The first roster length is advisory; the HTTP representation is complete at its declared size.
+            LibbyPart("https://audioclips.cdn.overdrive.com/p${i + 1}.mp3?sig=$i".toHttpUrl(), bytes.size.toLong() + if (i == 0) 17L else 0L, 60_000L)
         }
         LibbyBrowserTransfer.stage(requireNotNull(LibbyBrowserTransfer.request(requestId)), web, LibbyAudioPlan(parts, emptyList()), emptyMap())
         val dir = Files.createTempDirectory("libby-retry").toFile()
         try {
             val client = LibbyClient(Secrets(), http, "https://api.libbyapp.com/".toHttpUrl(), "https://api.libbyapp.com/".toHttpUrl(), "https://libbyapp.com/".toHttpUrl())
             val finalDone = java.util.concurrent.atomic.AtomicLong(0L)
-            val audio = client.downloadPrepared(loan, jobId, dir, {}) { done, _, _ -> finalDone.set(done) }
+            val audio = client.downloadPrepared(loan, jobId, dir, {},
+                onTransferProgress = { done, _, _ -> finalDone.set(done) }, requireBrowser = true)
             assertEquals(3, audio.parts.size)
             audio.parts.forEachIndexed { i, file -> assertArrayEquals(payloads[i], file.readBytes()) }
             assertEquals(2, attempts["/p1.mp3"]?.get())

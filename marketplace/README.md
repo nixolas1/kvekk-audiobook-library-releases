@@ -3,7 +3,7 @@
 All marketplace plugin packages and the catalog live together in this repository. The Android app includes an offline snapshot of the same files.
 
 - **AudiobookBay:** HTML search, cover/metadata extraction, optional account login, and torrent resolution. The app handles native torrents or TorBox.
-- **Deichman / Libby:** Deichman's English audiobook catalog, covers, recording metadata and library availability. Borrowing and holds open in Libby and require a library card there.
+- **Libby (Borrow):** Deichman's English audiobook catalog, covers, recording metadata and library availability. Borrowing and holds open in Libby and require a library card there.
 - **Goodreads:** Public book ratings, rating counts, covers and short descriptions, plus public shelves by profile ID. These are book metadata and reading lists, not audiobook recordings. Goodreads may limit anonymous requests.
 - **LibriVox / Internet Archive:** public-domain audiobooks and ordered MP3 chapter downloads.
 - **Open Library:** book metadata and covers; this is not proof of audiobook availability.
