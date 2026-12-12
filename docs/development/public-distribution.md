@@ -9,77 +9,57 @@ General signing, version allocation, build gates and tag handoff belong in [phon
 Two GitHub Actions workflows serve distinct roles:
 
 - `.github/workflows/release.yml` runs only on manual `workflow_dispatch` from `main` (gated by the `production` environment) to test and build a signed Android release without publishing to the public channel or touching the website.
-- `.github/workflows/deploy.yml` runs on manual `workflow_dispatch` from `main` and performs the public Android release and anonymous asset verification (see [Remote GitHub Actions deployment](#remote-github-actions-deployment) below). The website deploys independently. On a real local machine with local signing credentials, default to the local Mac pipeline (`scripts/deploy.py --execute`) for faster Apple Silicon builds; use `.github/workflows/deploy.yml` on cloud/server environments without local signing keys, or whenever the user explicitly asks to **`deploy ci`** (e.g. to trigger a release and close their Mac).
+- `.github/workflows/deploy.yml` runs on manual `workflow_dispatch` from `main` and builds and retains a signed publication handoff; `ship.py --watch` completes the public Android release and anonymous verification (see [Remote GitHub Actions deployment](#remote-github-actions-deployment) below). The website deploys independently. On a real local machine with local signing credentials, default to the local Mac pipeline (`scripts/deploy.py --execute`) for faster Apple Silicon builds; use `.github/workflows/deploy.yml` on cloud/server environments without local signing keys, or whenever the user explicitly asks to **`deploy ci`** (e.g. to trigger a release and close their Mac).
 
 No token belongs in the app or public notes. The public channel is active; see [the 2026.12.02 release receipt](verification-2026-12-02-public-release.md) (and earlier [2026.11.10.1 verification](verification-2026-11-10-public-release.md)).
 
 ## Remote GitHub Actions deployment
 
-`.github/workflows/deploy.yml` (backed by `scripts/deploy_ci.py`) runs the public Android release remotely on GitHub Actions via `workflow_dispatch` on `main`. The website deploys independently through `website-release`; this workflow does not build or verify it.
+`.github/workflows/deploy.yml` runs a production-approved signed Android build and stages immutable publication assets. It does **not** publish a public release. The authenticated local GitHub user completes the protected tag and public publication; this avoids relying on a CI token that cannot create the protected `v*` tags. The website retains its independent `website-release` path.
 
-### Resumable cloud handoff
+### One command and resumable handoff
 
-From a clean checkout whose HEAD is the reviewed, merged `origin/main` commit:
+From a clean checkout whose HEAD is the reviewed, merged `origin/main` commit, with GitHub CLI authenticated as the release owner:
 
 ```sh
 python3 scripts/ship.py --notes 'Reviewed public listener-facing changes.' --watch
 ```
 
-This dispatches `deploy.yml` and prints the run link and a local journal path. The production environment's owner approval still applies. `--watch` waits for deployment, downloads its evidence, then uses the local authenticated `gh` user to create `Release Kvekk <version>`, wait for required checks, and merge only its exact frozen head. It never merges feature branches. The website retains its independent deployment path.
+The command prints the run link and journal path, waits for the production build, downloads the signed handoff, validates it, creates the exact protected tag using the existing GitHub CLI identity, publishes and anonymously verifies the APK release, then creates/checks/merges `Release Kvekk <version>`. Required production approval and PR review remain enforced; if GitHub rejects a merge because review or another requirement remains, it reports the PR link and retains the journal for resume. It does not approve or merge feature branches.
 
-Omit `--watch` to hand off without monitoring. To finish later, run the printed command:
+Local publication needs Python, authenticated `gh`, Git, JDK and Android SDK build tools (`aapt` and `apksigner`), but no signing key, Gradle build or stored publication token. The cloud build only needs the existing production Android signing secrets. `PUBLIC_RELEASE_TOKEN` is not used by this flow; do not change repository permissions to accommodate it.
+
+Omit `--watch` to dispatch and return without monitoring or publishing. Finish later with the printed command:
 
 ```sh
 python3 scripts/ship.py --resume <printed-journal-path> --watch
 ```
 
-Resume never dispatches a second known run. A dispatch whose response was interrupted is recovered by its unique Actions display name; an uncertain result stops instead of blindly dispatching twice. Keep the journal in the Git common directory until complete. Failed runs stop before PR operations; inspect their run link before retrying. A rerun of the same Actions run reuses its prepared `codex/release-run-<run-id>` version commit. Published assets remain immutable: a conflicting/rebuilt asset requires investigation rather than overwrite. This recovery does not promise to replay an already-published build.
+The journal lives in Git's common directory; signed assets live outside the checkout under `~/.local/share/kvekk/release-handoffs/`. Resume recovers an indexed dispatch by its unique request name, never blindly dispatches an uncertain request twice, and revalidates cached asset hashes. A matching already-published release is checked and anonymously downloaded again; its assets are never replaced. A partial draft owned by the same run resumes only its missing assets after checking existing sizes and hashes. A newer public version, a conflicting tag/asset, or an advanced main before initial publication stops the handoff.
 
-Version allocation happens in the workflow, once its exact requested main SHA is checked. Its prepared branch is pushed before building, while the public `v*` tag is created only after staging. Protected tags use the production `PUBLIC_RELEASE_TOKEN` identity; the ordinary workflow token only pushes unprotected release branches. Routine evidence remains in the Actions artifact rather than a second evidence PR. No repository rules or environment approval settings are changed.
-
-### Required Actions secrets
-
-In addition to the existing Android signing secrets (`RELEASE_KEYSTORE_BASE64`, `RELEASE_KEYSTORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`), configure two repository Actions secrets in `nixolas1/kvekk-audiobook-library`:
-
-| Secret | Required scope | Purpose |
-|---|---|---|
-| `PUBLIC_RELEASE_TOKEN` | Fine-grained PAT restricted **only** to `nixolas1/kvekk-audiobook-library-releases` with **Contents: read/write**, stored as a `production` **environment** secret | Creates, inspects, and publishes the public GitHub release and fast-forwards `website-release` |
-| `VERCEL_SCOPE`, `VERCEL_PROJECT`, `VERCEL_PROJECT_ID`, `VERCEL_ORG_ID` | Values from the Vercel project (hidden from the public tree) | Optional metadata for the CI website check step |
-
-The website itself deploys through Vercel's GitHub integration (see [Website deployment](#website-deployment-via-the-website-release-branch)), so CI never holds a Vercel deploy token. Unprotected branch pushes inside the workflow authenticate with the ephemeral `github.token`; protected `v*` tag pushes use the production `PUBLIC_RELEASE_TOKEN`. Credentials are injected per step via `GIT_CONFIG_*` variables, never persisted to disk.
-
-Set the token from an authenticated GitHub CLI session:
+For a manual production `workflow_dispatch` run, or to let T3 handle the release PR independently:
 
 ```sh
-gh secret set PUBLIC_RELEASE_TOKEN
+# Build and stage only; owner approval still applies
+gh workflow run deploy.yml --ref main -f release_notes='Reviewed listener-facing changes.'
+# Complete publication and verification, skipping all PR operations
+python3 scripts/ship.py --from-run <successful-run-id> --watch --publish-only
 ```
 
-Or add them in GitHub under **Settings → Secrets and variables → Actions → New repository secret**.
+Without `--publish-only`, `--from-run ... --watch` also completes the release PR. It accepts only the approved repository's successful `deploy.yml` dispatch on main, with a production handoff artifact from that exact run attempt. Dry runs and preflights have no publication handoff and cannot publish. A failed build cannot publish, even if some receipts survived. The workflow summary always distinguishes build completion from public publication.
 
-### Secret isolation and safety guarantees
+### Cloud safety and validation
 
-- **Strict step-level secret isolation:** signing credentials are exposed only to the Android signing step (and removed immediately afterward), `PUBLIC_RELEASE_TOKEN` is exposed only to its token preflight, protected-tag push and public release publishing steps, and no Vercel credential exists in CI at all — the website deploys through Vercel's GitHub connection on the `website-release` branch.
-- **Protected `main` handoff:** version allocation is pushed to `codex/release-run-<run-id>`, never directly to `main`. Evidence remains in the run artifact. The `ship.py --watch` coordinator creates `Release Kvekk <version>` using an account that can trigger the required PR checks, then merges after those checks pass. Repository Actions are not allowed to create PRs. If `main` advances concurrently, the run fails safely rather than overwriting history.
-- **Fast preflight & split checks:** tests and lint run before push via `.githooks/pre-push` (`git config core.hooksPath .githooks`), so `deploy.yml` defaults to `run_checks=false` (passing `--skip-checks` to `scripts/build_release.py`, running `:app:assembleRelease -x lintVitalRelease` plus full `apksigner`/ABI/version verification) for ~5–6 minute remote deploys. Pass `-f run_checks=true` to re-run JVM unit tests and `:app:lintRelease` on CI.
-- **Fast preflight-only validation:** pass `-f preflight_only=true` to validate branch, required signing/publication secrets, FFmpeg AAR/corresponding-source archive match, headless Chrome preflight and version allocation without running Gradle or publishing.
-- **Full dry-run validation:** pass `-f dry_run=true` to also run the signed Android build and public asset staging without pushing tags or publishing a public release.
-
-### Triggering a remote deploy
-
-From the GitHub UI, open the **Actions** tab, select the `.github/workflows/deploy.yml` workflow, and choose **Run workflow** on `main` (with optional `release_notes`, `preflight_only`, `dry_run`, and `run_checks`), or trigger via CLI:
+- Version allocation happens once per Actions run on its frozen requested main SHA, then its `codex/release-run-<run-id>` branch is pushed before building. Reruns reuse only an exact version-only commit with the frozen base as its sole parent.
+- The signed handoff artifact retains the staged APKs, notices/source assets, build receipt, frozen notes, CI state and stage receipt for 30 days. Diagnostic evidence remains a separate artifact. Signing secrets are confined to signing steps and the temporary key is removed immediately afterward.
+- Before tagging, the local command checks workflow path, event, main branch, source repository, run/attempt, frozen branch and exact Gradle-only version diff; build/stage/notes hashes; package, version, ABI and signing certificate; current default branch/main and public version ordering. It never asks GitHub to force or overwrite a tag.
+- Public drafts carry the run marker and exact source commit. Uploaded assets must match the staged sizes and SHA-256 digests before publication. Anonymous verification downloads every asset and checks signatures, versions and checksums again.
+- Branch pushes use the ephemeral workflow token via command-scoped credentials. Protected tags, public releases and release PRs use the existing local GitHub CLI identity. No access token is extracted, persisted or printed.
+- `run_checks=false` retains the existing packaging-only build when checks passed before push. Set `run_checks=true` for JVM tests and release lint in CI. Preflight and dry-run commands never publish:
 
 ```sh
-# Fast preflight check (tokens, FFmpeg archive, Chrome preflight; no website build)
 gh workflow run deploy.yml --ref main -f preflight_only=true
-
-# Full dry run (includes signed Android build & staging; no public release or live website deploy)
 gh workflow run deploy.yml --ref main -f dry_run=true
-
-# Full authorized public APK deploy (default: packaging only; checks ran before push)
-gh workflow run deploy.yml --ref main -f release_notes="Public listener-facing summary of this release."
-
-# Full deploy with CI re-running JVM tests and release lint
-gh workflow run deploy.yml --ref main -f run_checks=true -f release_notes="Public listener-facing summary of this release."
 ```
 
 ## Website deployment via the `website-release` branch
@@ -154,7 +134,7 @@ Before publishing:
 
 ## Public publisher
 
-Keep build, tests and signing in private CI. After the source evidence above is resolved, configure a fine-grained credential restricted to **only `nixolas1/kvekk-audiobook-library-releases`**, with **Contents: read/write**, stored as the private Actions secret `PUBLIC_RELEASE_TOKEN`; a similarly scoped GitHub App installation token is an alternative. Give the ordinary workflow token only the access needed for the private build, and expose the public credential only to its publishing step.
+Keep tests and signing in the production-approved cloud build. Complete protected tags and publication with the authenticated local handoff described in [remote deployment](#remote-github-actions-deployment); no publication token is needed in CI.
 
 The publishing step must explicitly select `--repo nixolas1/kvekk-audiobook-library-releases`, upload the verified universal and arm64 APKs, `SHA256SUMS`, notices and corresponding-source archive, and use a reviewed `--notes-file`. Do not use generated private-repository notes or publish private commit, issue, comparison or source URLs. Create the public release tag against a public repository commit using `--target`; use `--verify-tag` only if that public tag was deliberately created first. Never push private source history to supply a public release tag. From code76, publish only Kvekk-named universal and arm64 APKs. The generated schema1 manifest uses package `no.nixo.kvekk` and the primary Kvekk universal `apkUrl`; no compatibility aliases or optional branded URL bridge are generated.
 
