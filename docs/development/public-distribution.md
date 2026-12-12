@@ -9,13 +9,13 @@ General signing, version allocation, build gates and tag handoff belong in [phon
 Two GitHub Actions workflows serve distinct roles:
 
 - `.github/workflows/release.yml` runs only on manual `workflow_dispatch` from `main` (gated by the `production` environment) to test and build a signed Android release without publishing to the public channel or touching the website.
-- `.github/workflows/deploy.yml` runs on manual `workflow_dispatch` from `main` and performs the full public Android release, anonymous asset verification, and `https://kvekk.no` website deployment (see [Remote GitHub Actions deployment](#remote-github-actions-deployment) below). On a real local machine with local signing credentials, default to the local Mac pipeline (`scripts/deploy.py --execute`) for faster Apple Silicon builds; use `.github/workflows/deploy.yml` on cloud/server environments without local signing keys, or whenever the user explicitly asks to **`deploy ci`** (e.g. to trigger a release and close their Mac).
+- `.github/workflows/deploy.yml` runs on manual `workflow_dispatch` from `main` and performs the public Android release and anonymous asset verification (see [Remote GitHub Actions deployment](#remote-github-actions-deployment) below). The website deploys independently. On a real local machine with local signing credentials, default to the local Mac pipeline (`scripts/deploy.py --execute`) for faster Apple Silicon builds; use `.github/workflows/deploy.yml` on cloud/server environments without local signing keys, or whenever the user explicitly asks to **`deploy ci`** (e.g. to trigger a release and close their Mac).
 
 No token belongs in the app or public notes. The public channel is active; see [the 2026.12.02 release receipt](verification-2026-12-02-public-release.md) (and earlier [2026.11.10.1 verification](verification-2026-11-10-public-release.md)).
 
 ## Remote GitHub Actions deployment
 
-`.github/workflows/deploy.yml` (backed by `scripts/deploy_ci.py`) runs the full public Android release and `https://kvekk.no` website deployment remotely on GitHub Actions via `workflow_dispatch` on `main`.
+`.github/workflows/deploy.yml` (backed by `scripts/deploy_ci.py`) runs the public Android release remotely on GitHub Actions via `workflow_dispatch` on `main`. The website deploys independently through `website-release`; this workflow does not build or verify it.
 
 ### Required Actions secrets
 
@@ -39,9 +39,9 @@ Or add them in GitHub under **Settings → Secrets and variables → Actions →
 ### Secret isolation and safety guarantees
 
 - **Strict step-level secret isolation:** signing credentials are exposed only to the Android signing step (and removed immediately afterward), `PUBLIC_RELEASE_TOKEN` is exposed only to the public release publishing step, and no Vercel credential exists in CI at all — the website deploys through Vercel's GitHub connection on the `website-release` branch.
-- **Fast-forward `main` updates:** version allocation and release metadata commits fast-forward `main` without force-pushing; if `main` advances concurrently, the run fails safely rather than overwriting history.
+- **Protected `main` handoff:** version allocation and deployment evidence are pushed to `codex/release-<version>`, never directly to `main`. The summary links to the pull-request creation page. A coordinator creates `Release Kvekk <version>` using an account that can trigger the required PR checks, then merges after those checks pass. Repository Actions are not allowed to create PRs. If `main` advances concurrently, the run fails safely rather than overwriting history.
 - **Fast preflight & split checks:** tests and lint run before push via `.githooks/pre-push` (`git config core.hooksPath .githooks`), so `deploy.yml` defaults to `run_checks=false` (passing `--skip-checks` to `scripts/build_release.py`, running `:app:assembleRelease -x lintVitalRelease` plus full `apksigner`/ABI/version verification) for ~5–6 minute remote deploys. Pass `-f run_checks=true` to re-run JVM unit tests and `:app:lintRelease` on CI.
-- **Fast preflight-only validation:** pass `-f preflight_only=true` to validate branch, all required Actions secrets (`RELEASE_KEYSTORE_*`, `PUBLIC_RELEASE_TOKEN`, `VERCEL_TOKEN`), FFmpeg AAR/corresponding-source archive match, headless Chrome preflight, version allocation, and website tests/build in under 1 minute without running Gradle or publishing.
+- **Fast preflight-only validation:** pass `-f preflight_only=true` to validate branch, required signing/publication secrets, FFmpeg AAR/corresponding-source archive match, headless Chrome preflight and version allocation without running Gradle or publishing.
 - **Full dry-run validation:** pass `-f dry_run=true` to also run the signed Android build and public asset staging without pushing tags or publishing a public release.
 
 ### Triggering a remote deploy
@@ -49,13 +49,13 @@ Or add them in GitHub under **Settings → Secrets and variables → Actions →
 From the GitHub UI, open the **Actions** tab, select the `.github/workflows/deploy.yml` workflow, and choose **Run workflow** on `main` (with optional `release_notes`, `preflight_only`, `dry_run`, and `run_checks`), or trigger via CLI:
 
 ```sh
-# Fast preflight check (~30-60s: tokens, FFmpeg archive, Chrome preflight, website build/tests)
+# Fast preflight check (tokens, FFmpeg archive, Chrome preflight; no website build)
 gh workflow run deploy.yml --ref main -f preflight_only=true
 
 # Full dry run (includes signed Android build & staging; no public release or live website deploy)
 gh workflow run deploy.yml --ref main -f dry_run=true
 
-# Full authorized public APK + kvekk.no deploy (default: packaging only; checks ran before push)
+# Full authorized public APK deploy (default: packaging only; checks ran before push)
 gh workflow run deploy.yml --ref main -f release_notes="Public listener-facing summary of this release."
 
 # Full deploy with CI re-running JVM tests and release lint

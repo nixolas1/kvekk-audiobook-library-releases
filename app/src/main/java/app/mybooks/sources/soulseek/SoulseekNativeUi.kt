@@ -70,6 +70,7 @@ import app.mybooks.sources.sourceEnabled
 import app.mybooks.ui.DownloadProgressIndicator
 import app.mybooks.ui.LocalDetailDownloads
 import app.mybooks.ui.LocalDetailSnackbar
+import app.mybooks.ui.SourceOfferActionLabel
 import app.mybooks.ui.SourceCardFooter
 import app.mybooks.ui.SourceLogo
 import app.mybooks.ui.sources.NativeSourceUi
@@ -215,7 +216,7 @@ internal class SoulseekNativeUi(
                                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                                 Spacer(Modifier.width(6.dp))
                             }
-                            Text(if (busy) "Starting…" else "Download")
+                            if (busy) Text("Starting…") else SourceOfferActionLabel("Download")
                         }
                     }
                     errorMessage?.let {

@@ -196,6 +196,12 @@ class DeployCiPrepareTest(unittest.TestCase):
                  patch.object(deploy_ci, 'run', side_effect=fake_site_run), \
                  patch.dict(os.environ, {'GITHUB_OUTPUT': str(gh_out)}, clear=False):
                 state = deploy_ci.cmd_prepare(output, None, self.cfg)
+                # Exercise the actual prepare output, rather than inventing
+                # a website hash that Android preparation never records.
+                self.assertNotIn('website', state)
+                with patch.object(deploy, 'build') as build_mock:
+                    deploy_ci.cmd_build(output, self.cfg)
+                    build_mock.assert_called_once_with(output.resolve(), self.cfg, skip_checks=False)
 
             self.assertEqual(real_git('status', '--porcelain'), '')
             self.assertEqual(real_git('rev-parse', 'HEAD'), state['source'])
@@ -242,6 +248,9 @@ class DeployCiPrepareTest(unittest.TestCase):
 class DeployCiPublishTest(unittest.TestCase):
     def setUp(self):
         self.cfg = deploy.defaults()
+        origin = patch.object(deploy_ci, 'verify_private_origin', return_value=['nixolas1/kvekk-audiobook-library-app'])
+        origin.start()
+        self.addCleanup(origin.stop)
 
     def _stage_fixture(self, folder, version='2026.12.02.1', code=120):
         output = Path(folder) / 'evidence'
@@ -338,6 +347,41 @@ class DeployCiPublishTest(unittest.TestCase):
             self.assertIn('--latest', edit_calls[0])
             self.assertNotIn('--clobber', str(calls))
 
+    def test_same_repository_stage_targets_frozen_source(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder)
+            state = dict(source='a' * 40, version='2026.12.02.1')
+            deploy_ci.save_state(output, state)
+
+            def stage(out, cfg):
+                (out / 'stage.json').write_text(json.dumps(dict(publicTarget='b' * 40)))
+
+            with patch.object(deploy_ci, 'verify_frozen_source'), \
+                 patch.object(deploy_ci, 'resolve_output', return_value=output), \
+                 patch.object(deploy_ci, 'verify_private_origin', return_value=[deploy.PUBLIC]), \
+                 patch.object(deploy, 'stage', side_effect=stage):
+                deploy_ci.cmd_stage(output, self.cfg)
+            self.assertEqual(json.loads((output / 'stage.json').read_text())['publicTarget'], state['source'])
+
+    def test_existing_tag_allowed_only_for_exact_frozen_commit(self):
+        tag = 'v2026.12.02.1'
+        commit = 'a' * 40
+
+        def read(path, paginate=False):
+            if '/releases/tags/' in path:
+                raise deploy.NotFound(path)
+            if '/commits/' in path:
+                return dict(sha=commit)
+            if paginate:
+                return [[]]
+            return dict(object=dict(sha='annotated-tag-object'))
+
+        deploy.require_unused_tag(deploy.PUBLIC, tag, read=read, expected_tag_commit=commit)
+        with self.assertRaisesRegex(ValueError, 'already exists'):
+            deploy.require_unused_tag(deploy.PUBLIC, tag, read=read, expected_tag_commit='b' * 40)
+        with self.assertRaisesRegex(ValueError, 'already exists'):
+            deploy.require_unused_tag(deploy.PUBLIC, tag, read=read)
+
     def test_publish_public_refuses_mismatched_uploaded_digest(self):
         with tempfile.TemporaryDirectory() as folder:
             output, state, receipt = self._stage_fixture(folder)
@@ -385,14 +429,11 @@ class DeployCiPublishTest(unittest.TestCase):
     def test_build_and_stage_verify_frozen_source_and_save_stage_hash(self):
         with tempfile.TemporaryDirectory() as folder:
             root, _, git = _make_git_fixture(folder)
-            dist = root / 'website/dist'
-            dist.mkdir(parents=True)
-            (dist / 'index.html').write_text('<html>site</html>')
             head = git('rev-parse', 'HEAD')
             output = Path(folder) / 'evidence'
             deploy_ci.save_state(output, dict(
                 version='2026.12.02.1', code=120, tag='v2026.12.02.1',
-                base=head, source=head, website=dp.tree_hash(dist),
+                base=head, source=head,
             ))
 
             def fake_stage(out, cfg):
@@ -410,10 +451,10 @@ class DeployCiPublishTest(unittest.TestCase):
             updated = deploy_ci.load_state(output)
             self.assertEqual(updated['stageHash'], deploy.sha(output / 'stage.json'))
 
-            # Mutating website/dist causes cmd_build to refuse.
-            (dist / 'index.html').write_text('<html>tampered</html>')
+            # Mutating committed source still causes cmd_build to refuse.
+            (root / 'app/build.gradle.kts').write_text('// tampered')
             with patch.object(deploy, 'ROOT', root), patch.object(deploy, 'build') as build_mock:
-                with self.assertRaisesRegex(ValueError, 'website dist changed'):
+                with self.assertRaisesRegex(ValueError, 'unexpected uncommitted changes'):
                     deploy_ci.cmd_build(output, self.cfg)
                 build_mock.assert_not_called()
 
@@ -490,15 +531,19 @@ class DeployCiGitPushAndEvidenceTest(unittest.TestCase):
             with patch.object(deploy, 'ROOT', root), \
                  patch.object(deploy_ci, 'verify_private_origin', return_value=['nixolas1/kvekk-audiobook-library-releases']):
                 deploy_ci.cmd_push_release(output, self.cfg)
-            remote_head = subprocess.check_output(['git', '--git-dir', str(remote), 'rev-parse', 'refs/heads/main'], text=True).strip()
+            remote_head = subprocess.check_output(['git', '--git-dir', str(remote), 'rev-parse', 'refs/heads/codex/release-2026.12.02.1'], text=True).strip()
             self.assertEqual(remote_head, source)
+            self.assertEqual(subprocess.check_output(['git', '--git-dir', str(remote), 'rev-parse', 'refs/heads/main'], text=True).strip(), base)
 
     def test_record_evidence_commits_and_pushes(self):
         with tempfile.TemporaryDirectory() as folder:
             root, remote, git = _make_git_fixture(folder)
             source = git('rev-parse', 'HEAD')
             output = Path(folder) / 'evidence'
-            deploy_ci.save_state(output, dict(version='2026.12.02.2', code=121, tag='v2026.12.02.2', base=source, source=source))
+            branch = 'codex/release-2026.12.02.2'
+            git('checkout', '-b', branch)
+            git('push', 'origin', branch)
+            deploy_ci.save_state(output, dict(version='2026.12.02.2', code=121, tag='v2026.12.02.2', base=source, source=source, releaseBranch=branch))
 
             env = {
                 'GITHUB_SERVER_URL': 'https://github.com',
@@ -517,8 +562,20 @@ class DeployCiGitPushAndEvidenceTest(unittest.TestCase):
             self.assertIn(f'https://github.com/{deploy.PUBLIC}/releases/tag/v2026.12.02.2', text)
             self.assertIn('https://kvekk.no', text)
             self.assertEqual(git('log', '-1', '--pretty=%s'), 'Record Kvekk 2026.12.02.2 deployment evidence')
-            remote_head = subprocess.check_output(['git', '--git-dir', str(remote), 'rev-parse', 'refs/heads/main'], text=True).strip()
+            remote_head = subprocess.check_output(['git', '--git-dir', str(remote), 'rev-parse', 'refs/heads/' + branch], text=True).strip()
             self.assertEqual(remote_head, git('rev-parse', 'HEAD'))
+
+    def test_matching_main_tree_still_creates_evidence_branch(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root, remote, git = _make_git_fixture(folder)
+            source = git('rev-parse', 'HEAD')
+            output = Path(folder) / 'evidence'
+            deploy_ci.save_state(output, dict(version='2026.12.02.3', base=source, source=source))
+            with patch.object(deploy, 'ROOT', root), \
+                 patch.object(deploy_ci, 'verify_private_origin', return_value=[deploy.PUBLIC]):
+                deploy_ci.cmd_push_release(output, self.cfg)
+            self.assertEqual(deploy_ci.load_state(output)['releaseBranch'], 'codex/release-2026.12.02.3')
+            self.assertEqual(git('branch', '--show-current'), 'codex/release-2026.12.02.3')
 
 
 class DeployCiWebsiteAndSummaryTest(unittest.TestCase):

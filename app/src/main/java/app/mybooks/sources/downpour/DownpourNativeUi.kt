@@ -33,6 +33,7 @@ import app.mybooks.data.hasAudio
 import app.mybooks.sources.CatalogBook
 import app.mybooks.ui.LocalCompactSourceCard
 import app.mybooks.ui.LocalSourceCardPrice
+import app.mybooks.ui.SourceOfferActionLabel
 import app.mybooks.ui.SourceCardFooter
 import app.mybooks.ui.LocalDetailDownloads
 import app.mybooks.ui.sources.NativeSourceUi
@@ -91,10 +92,8 @@ internal class DownpourNativeUi(private val app: AudiobookApp, private val repos
 /** Product checkout and verified ownership remain separate. A local book or a pasted URL is never an entitlement. */
 @Composable internal fun DownpourBookActions(app: AudiobookApp, repository: DownpourDownloads, book: CatalogBook, targetBook: Book? = null) {
     val productUrl = DownpourSource.productUrlOrNull(book.id) ?: return
-    if (targetBook?.hasAudio == true) {
-        Text("Audio is already on this device.", style = MaterialTheme.typography.bodySmall)
-        return
-    }
+    val audioOnDevice = targetBook?.hasAudio == true
+    if (audioOnDevice && !LocalCompactSourceCard.current) return
     val uri = LocalUriHandler.current
     val observed by repository.access.states.collectAsStateWithLifecycle()
     var tick by remember { mutableLongStateOf(0) }
@@ -134,15 +133,16 @@ internal class DownpourNativeUi(private val app: AudiobookApp, private val repos
                 TextButton(onClick = { browserEntry = DownpourAccessStore.LIBRARY_URL }) {
                     Text("Check library", style = MaterialTheme.typography.labelMedium)
                 }
-                if (access.status == DownpourAccessStatus.DOWNLOADABLE && access.providerEntryUrl != null) {
-                    FilledTonalButton(onClick = { browserEntry = access.providerEntryUrl }) { Text("Download") }
-                } else if (access.status !in setOf(DownpourAccessStatus.OWNED, DownpourAccessStatus.APP_ONLY)) {
+                if (!audioOnDevice && access.status == DownpourAccessStatus.DOWNLOADABLE && access.providerEntryUrl != null) {
+                    FilledTonalButton(onClick = { browserEntry = access.providerEntryUrl }) { SourceOfferActionLabel("Download") }
+                } else if (!audioOnDevice && access.status !in setOf(DownpourAccessStatus.OWNED, DownpourAccessStatus.APP_ONLY)) {
                     FilledTonalButton(onClick = {
                         runCatching { uri.openUri(productUrl) }.onFailure { error = app.getString(R.string.book_support_browser_error) }
-                    }) { Text("Buy") }
+                    }) { SourceOfferActionLabel("Buy") }
                 }
             }
-            if (access.status == DownpourAccessStatus.DOWNLOADABLE) Text(stringResource(R.string.downpour_provider_download), style = MaterialTheme.typography.bodySmall)
+            if (audioOnDevice) Text("Audio is on this device", style = MaterialTheme.typography.bodySmall)
+            else if (access.status == DownpourAccessStatus.DOWNLOADABLE) Text(stringResource(R.string.downpour_provider_download), style = MaterialTheme.typography.bodySmall)
         } else {
         OutlinedButton(onClick = {
             runCatching { uri.openUri(productUrl) }.onFailure { error = app.getString(R.string.book_support_browser_error) }
