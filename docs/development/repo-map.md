@@ -44,7 +44,9 @@ python3 scripts/deploy.py
 python3 scripts/deploy.py --execute --notes /tmp/public-notes.md
 # Add --skip-checks when JVM tests & lint already ran on this exact commit
 
-# Remote GitHub Actions deploy — default on cloud/server, or when user asks "deploy ci"
+# Cloud signed build + authenticated local publication (production approval still required)
+python3 scripts/ship.py --notes "..." --watch
+# Manual cloud runs retain artifacts; use ship.py --from-run <id> --watch to publish
 gh workflow run deploy.yml --ref main -f release_notes="..."
 gh workflow run deploy.yml --ref main -f preflight_only=true
 gh workflow run deploy.yml --ref main -f dry_run=true
@@ -98,7 +100,8 @@ All paths below live under `app/src/main/java/app/mybooks/` unless noted otherwi
 |---|---|
 | `scripts/deploy.py` | Local Mac deploy CLI (offline plan by default; `--execute` runs full resumable deploy) |
 | `scripts/deploy_pipeline.py` | Shared orchestration logic for version allocation, staging, release, and website deploy |
-| `scripts/deploy_ci.py` | Remote GitHub Actions deploy runner invoked by `.github/workflows/deploy.yml` |
+| `scripts/ship.py` | Resumable cloud build handoff, local authenticated protected tag/publication, anonymous verification and release PR |
+| `scripts/deploy_ci.py` | Shared cloud signed-build/staging and authenticated publication helpers |
 | `scripts/build_release.py` | Runs flavor JVM tests and `lintDirectRelease`/`lintPlayRelease`, signs `direct` universal + arm64 APKs, verifies certs/ABIs, writes `dist/` |
 | `scripts/verify_public_release.py` | Anonymously downloads and verifies public release APKs, `update.json`, checksums, and notices |
 | `scripts/verify_website_release.py` | Verifies live `https://kvekk.no` responses, version/links, and homepage screenshot |
@@ -110,7 +113,7 @@ All paths below live under `app/src/main/java/app/mybooks/` unless noted otherwi
 
 - **Real-app safety:** Never uninstall or clear `no.nixo.kvekk` or legacy `app.mybooks` to resolve a signature mismatch; user books, accounts, and folder grants live there. Run instrumentation only on a disposable emulator or isolated QA package.
 - **`lintDebug` vs release lint:** `androidTest` files contain pre-existing `StateFlowValueCalledInComposition` lint findings when running debug lint; `:app:lintDirectRelease` and `:app:lintPlayRelease` are the clean release lint gates.
-- **`release.yml` vs `deploy.yml`:** `.github/workflows/release.yml` builds and publishes only to the private source repository on `v*` tag pushes; `.github/workflows/deploy.yml` runs the full public APK release plus `kvekk.no` website deployment via `workflow_dispatch`.
+- **`release.yml` vs `deploy.yml`:** `release.yml` manually builds without publication; `deploy.yml` manually builds and retains a signed publication handoff. `ship.py --watch` creates the protected tag, publishes and anonymously verifies with local GitHub authentication. The website deploys independently.
 - **Play distribution flavor:** `play` is a separate Gradle product flavor built only via `:app:bundlePlayRelease` / `scripts/prepare_play_internal.py`; ordinary GitHub/website deploys build `direct`.
 - **Website staging:** Always run `bun run build`, `python3 backend/generate-discovery.py`, and `node backend/stage.mjs` inside `website/` so `website/dist` is complete before deploying to Vercel.
 - **Landing PRs:** After merging a PR with `gh pr merge <n> --rebase`, fast-forward the main checkout with `git pull --ff-only`.
