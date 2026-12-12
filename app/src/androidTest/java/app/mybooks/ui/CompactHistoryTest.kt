@@ -7,6 +7,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import app.mybooks.AudiobookApp
 import app.mybooks.data.*
+import app.mybooks.design.DesignCapture
+import java.time.LocalDate
+import java.time.ZoneId
 import app.mybooks.playback.*
 import org.junit.*
 import org.junit.Assert.*
@@ -57,6 +60,57 @@ class CompactHistoryTest {
         File(app.getExternalFilesDir(null), "$name.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
         bitmap.recycle()
     }
+    @Test fun sessionCardsKeepClockColumnSleepReturnAndSavedDestinations() {
+        history.removeBook(book.id); history.beginPlayback(book.id)
+        val today = LocalDate.now()
+        fun at(day: LocalDate, hour: Int, minute: Int) = day.atTime(hour, minute).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val older = ListeningEvent(id = "night-start", bookId = book.id, action = "Resumed",
+            occurredAt = at(today.minusDays(1), 22, 10), trackIndex = 0, positionMs = 67_180_000, chapter = "Chapter 153: A New Dawn")
+        val timer = older.copy(id = "timer-ended", action = "Stopped by sleep timer", occurredAt = at(today.minusDays(1), 22, 40), positionMs = 67_210_000)
+        val resumed = older.copy(id = "morning-start", action = "Resumed", occurredAt = at(today, 7, 52), positionMs = 67_210_000)
+        val seek = resumed.copy(id = "morning-seek", action = "Seek", occurredAt = at(today, 8, 1), positionMs = 67_240_000,
+            before = HistoryPosition(0, 67_210_000, "Chapter 153: A New Dawn"))
+        val paused = resumed.copy(id = "morning-pause", action = "Paused", occurredAt = at(today, 8, 15), positionMs = 67_240_000)
+        listOf(older, timer, resumed, seek, paused).forEach { history.append(it) }
+        val sleep = LastSleepSession(book.id, older.positionMs, timer.positionMs, timer.occurredAt)
+        var returnedSleep: LastSleepSession? = null
+        compose.setContent { AppTheme(ThemeMode.DARK) {
+            ListeningHistorySheet(book, current, chapters, { returned = it }, {}, sleep, { returnedSleep = it })
+        } }
+        compose.onNodeWithText("This morning").assertIsDisplayed()
+        val clock = compose.onNodeWithTag("history-clock-morning-pause").fetchSemanticsNode().boundsInRoot
+        val action = compose.onNodeWithText("Paused").fetchSemanticsNode().boundsInRoot
+        assertTrue("Clock has an independent leading column", clock.right < action.left)
+        DesignCapture.capture(compose, "history-session-morning-walnut", hasText("This morning"),
+            "Native shared book journal with synthetic morning pause, seek and resume; distinct clock column", ThemeMode.DARK, "history-sessions")
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Last night"))
+        compose.onNodeWithText("Back to where the timer started").performScrollTo().assertIsEnabled().performClick()
+        assertEquals(sleep, returnedSleep)
+        DesignCapture.capture(compose, "history-session-night-walnut", hasText("Back to where the timer started"),
+            "Native shared book journal, synthetic previous-night sleep stop and preserved timer-start return", ThemeMode.DARK, "history-sessions")
+        compose.onNode(hasContentDescription("Go to Rewind 25s") and hasAnyAncestor(hasTestTag("history-event-morning-seek"))).performScrollTo().performClick()
+        assertEquals("morning-seek", returned!!.id)
+        assertEquals(67_210_000L, returned!!.returnPosition.positionMs)
+    }
+
+    @Test fun inactiveProfileJournalDoesNotClaimLinkedAudioIsMissing() {
+        compose.setContent { AppTheme(ThemeMode.LIGHT) {
+            ListeningHistorySheet(book, current, chapters, {}, {}, allowReturn = false)
+        } }
+        compose.onNodeWithText("Open this book in the player to return to an event.").assertIsDisplayed()
+        compose.onNodeWithText("This audio file is no longer linked.").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Go to Rewind 35s").assertIsNotEnabled()
+    }
+
+    @Test fun missingAudioKeepsSavedPositionsVisibleAndDisablesReturn() {
+        val missing = book.copy(tracks = listOf(book.tracks.single().copy(uri = "missing:fixture")))
+        compose.setContent { AppTheme(ThemeMode.LIGHT) {
+            ListeningHistorySheet(missing, current, chapters, {}, {})
+        } }
+        compose.onAllNodesWithText("This audio file is no longer linked.").onFirst().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Go to Rewind 35s").assertIsNotEnabled()
+    }
+
     @Test fun compactRowsShowTransitionsAndContextualContentSizedReturns() {
         show()
         compose.onNodeWithText("Latest").assertIsDisplayed()
@@ -64,22 +118,22 @@ class CompactHistoryTest {
         compose.onNodeWithText("Newest first").assertDoesNotExist()
         compose.onNodeWithText("remaining", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Chapter changed").assertDoesNotExist()
-        compose.onNodeWithText("+30s").assertIsDisplayed()
-        compose.onNodeWithText("Chapter 152").assertIsDisplayed()
-        compose.onNodeWithText("Chapter 153").assertIsDisplayed()
+        compose.onNodeWithText("+30s").performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithText("Chapter 152", substring = true).onFirst().performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithText("Chapter 153", substring = true).onFirst().performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Already here").assertIsNotEnabled()
         val button = compose.onNodeWithContentDescription("Go to Rewind 35s")
         val width = button.fetchSemanticsNode().boundsInRoot.width
         val headerWidth = app.resources.displayMetrics.widthPixels
         assertTrue("Button should size to its label", width < headerWidth * .8f)
         screenshot("compact-history-walnut")
-        button.performClick()
+        button.performScrollTo().performClick()
         assertEquals("Seek", returned!!.action)
         assertEquals(67_200_000L, returned!!.returnPosition.positionMs)
     }
     @Test fun chapterReturnShowsChapterLocalTimeAndKeepsPreActionPosition() {
         show()
-        compose.onNodeWithContentDescription("Go to Chapter 152 · 18:20").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("Go to Chapter 152 · 18:20").performScrollTo().assertIsDisplayed().performClick()
         assertEquals("Chapter selected", returned!!.action)
         assertEquals(67_100_000L, returned!!.returnPosition.positionMs)
         screenshot("compact-history-return")
@@ -87,7 +141,7 @@ class CompactHistoryTest {
 
     @Test fun historyRestoreAlsoReturnsToItsPreActionPosition() {
         show()
-        compose.onNodeWithContentDescription("Go to Rewind 5s").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("Go to Rewind 5s").performScrollTo().assertIsDisplayed().performClick()
         assertEquals("Restored from history", returned!!.action)
         assertEquals(67_230_000L, returned!!.returnPosition.positionMs)
     }
@@ -110,6 +164,6 @@ class CompactHistoryTest {
 
     @Test fun returnDirectionFollowsCurrentPlaybackPosition() {
         show(HistoryPosition(0, 67_180_000, "Chapter 153: A New Dawn"))
-        compose.onNodeWithContentDescription("Go to Forward 20s").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Go to Forward 20s").performScrollTo().assertIsDisplayed()
     }
 }

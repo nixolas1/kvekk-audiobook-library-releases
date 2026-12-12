@@ -8,6 +8,8 @@ import app.mybooks.playback.ChapterNavigation
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import kotlin.math.abs
 
 private val chapterNumber = Regex("^(?:chapter|ch\\.?)\\s*[#:]?\\s*(\\d+(?:\\.\\d+)?)(?=\\s|[:.\\-–—]|$)", RegexOption.IGNORE_CASE)
@@ -78,4 +80,59 @@ internal fun historyDateHeading(timestamp: Long, previousTimestamp: Long?, today
     val day = Instant.ofEpochMilli(timestamp).atZone(zone).toLocalDate()
     val previousDay = previousTimestamp?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
     return day.takeIf { it != today && it != previousDay }
+}
+
+internal data class HistorySessionGroup(val events: List<ListeningEvent>)
+
+internal fun historyActionLabel(action: String): String = when (action) {
+    "Started" -> "Started listening"
+    "Resumed" -> "Resumed listening"
+    "Seek" -> "Moved playback"
+    "Skip back" -> "Skipped back"
+    "Skip forward" -> "Skipped forward"
+    "Chapter selected" -> "Changed chapter"
+    "Restored from history" -> "Returned to saved position"
+    "Stopped by sleep timer" -> "Sleep timer ended"
+    "Finished" -> "Finished listening"
+    else -> action
+}
+
+private fun historyDayPart(hour: Int): String = when (hour) {
+    in 5..11 -> "morning"
+    in 12..16 -> "afternoon"
+    in 17..20 -> "evening"
+    else -> "night"
+}
+
+/** Visual journal groups, not measured playback sessions. Input order is never sorted by wall clock. */
+internal fun historySessionGroups(newestFirst: List<ListeningEvent>, zone: ZoneId): List<HistorySessionGroup> {
+    val groups = mutableListOf<MutableList<ListeningEvent>>()
+    newestFirst.filter(::historyVisibleEvent).asReversed().forEach { event ->
+        val previous = groups.lastOrNull()?.lastOrNull()
+        val gap = previous?.let { event.occurredAt - it.occurredAt } ?: 0
+        val stopped = previous?.action?.let { action ->
+            action.equals("Paused", true) || action.contains("Stopped", true) || action.contains("Finished", true)
+        } == true
+        // A long play remains one group across midnight/dayparts. Only recorded idle boundaries split it.
+        val startsNew = event.action.equals("Started", true) || (stopped && gap > 30 * 60_000L)
+        if (previous == null || startsNew) groups.add(mutableListOf(event)) else groups.last().add(event)
+    }
+    return groups.asReversed().map { HistorySessionGroup(it.asReversed().toList()) }
+}
+
+internal fun historySessionHeading(timestamp: Long, today: LocalDate, zone: ZoneId): String {
+    val local = Instant.ofEpochMilli(timestamp).atZone(zone)
+    val part = historyDayPart(local.hour)
+    return when (local.toLocalDate()) {
+        today -> if (local.hour < 5) "Early this morning" else if (part == "night") "Tonight" else "This $part"
+        today.minusDays(1) -> if (local.hour < 5) "Yesterday before dawn" else if (part == "night") "Last night" else "Yesterday $part"
+        else -> "${DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).format(local)} · $part"
+    }
+}
+
+/** Saved chapter boundaries make chapter-local times truthful; unknown boundaries stay file times. */
+internal fun historyPositionLabel(position: HistoryPosition, chapters: List<AudioChapter>): String {
+    val chapter = chapters.getOrNull(ChapterNavigation.indexAt(chapters, position.trackIndex, position.positionMs))
+    return if (chapter != null) "${historyChapter(position.copy(chapter = chapter.title))} · ${clock((position.positionMs - chapter.startMs).coerceAtLeast(0))}"
+    else "${historyChapter(position)} · file time ${clock(position.positionMs)}"
 }

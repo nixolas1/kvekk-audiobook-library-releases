@@ -232,6 +232,8 @@ internal fun activityDuration(ms: Long): String = when {
     val today = LocalDate.now()
     val insights = remember(activity, books, period, today) { listeningInsights(activity, books, period, today) }
     val booksById = remember(books) { books.associateBy { it.id } }
+    val sessions = remember(activity.sessions, period, today) { recentListeningSessions(activity, period, today) }
+    var expandedSessions by remember(period) { mutableStateOf(false) }
     val totals = listeningTotals(activity, period, today)
     val dayFormat = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
     val emptyPeriod = totals.durationMs == 0L && insights.finishedBooks.isEmpty() && insights.activity.isEmpty()
@@ -266,7 +268,26 @@ internal fun activityDuration(ms: Long): String = when {
                 if (!activity.enabled) Text("Activity tracking is paused", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
             }
         }
+        item { ListeningHeatmaps(activity, period, today) }
         if (emptyPeriod) return@LazyColumn
+        item {
+            Row(Modifier.fillMaxWidth().padding(top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Recent sessions", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (sessions.size > 3) TextButton(onClick = { expandedSessions = !expandedSessions }) {
+                    Text(if (expandedSessions) "Show fewer" else "Show all (${sessions.size})")
+                }
+            }
+            Text("Started listening · time listened", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (sessions.isEmpty()) Text("No sessions recorded in this period.", style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 8.dp))
+        }
+        items(if (expandedSessions) sessions else sessions.take(3), key = { "session:${it.id}" }) { session ->
+            val started = java.time.Instant.ofEpochMilli(session.startedAt).atZone(java.time.ZoneId.systemDefault())
+            HistoryBookRow(booksById[session.bookId]?.title ?: session.title, booksById[session.bookId], onEvents,
+                details = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).format(started),
+                summary = exactListeningDuration(session.durationMs))
+        }
         item {
             Text("Finished books", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 24.dp, bottom = 8.dp))
             if (insights.finishedBooks.isEmpty()) {
