@@ -29,6 +29,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
@@ -295,6 +296,12 @@ class LibbyClient internal constructor(
     private suspend fun awaitSetupCodeApproval(identity: String, onCode: suspend (LibbyPairingCode) -> Unit): String {
         fun approval(code: String?) = auth(api.resolve("chip/clone/code")!!.newBuilder().addQueryParameter("role", "pointer")
             .apply { code?.let { addQueryParameter("code", it) } }.build(), identity).build()
+        fun approvalBlessing(response: JSONObject): String? {
+            if (response.optString("result") != "fulfilled") return null
+            val blessing = response.getString("blessing")
+            if (blessing == "failure") throw IOException("Libby did not approve this code. Try again with a new code.")
+            return blessing
+        }
         while (true) {
             currentCoroutineContext().ensureActive()
             val generated = json(approval(null))
@@ -304,16 +311,32 @@ class LibbyClient internal constructor(
             while (System.currentTimeMillis() < deadline) {
                 delay(pairingPollMs)
                 currentCoroutineContext().ensureActive()
-                val poll = json(approval(code))
-                if (poll.optString("result") == "fulfilled") {
-                    val blessing = poll.getString("blessing")
-                    if (blessing == "failure") throw IOException("Libby did not approve this code. Try again with a new code.")
-                    return blessing
+                // A connectivity blip must not abandon the pairing; the displayed code is valid until its deadline.
+                var unusable = false
+                val poll = try {
+                    json(approval(code))
+                } catch (e: LibbyHttpFailure) {
+                    pairingDiagnostic("poll failed status=${e.status} result=${e.result ?: "unclassified"}")
+                    if (e.status == 408 || e.status == 429 || e.status in 500..599) null else { unusable = true; null }
+                } catch (e: IOException) {
+                    pairingDiagnostic("poll network failure type=${e.javaClass.simpleName}")
+                    null
+                } catch (e: JSONException) {
+                    pairingDiagnostic("poll response invalid type=${e.javaClass.simpleName}")
+                    null
                 }
+                if (unusable) break
+                if (poll == null) continue
+                pairingDiagnostic("poll result=${poll.optString("result")} blessingPresent=${poll.has("blessing")}")
+                approvalBlessing(poll)?.let { return it }
                 val renewed = poll.optString("code").takeIf { it.isNotBlank() && it != code } ?: continue
                 code = renewed; deadline = code.expiry(poll)
                 onCode(LibbyPairingCode(code, deadline))
             }
+            // The process may have been frozen in the background past the deadline. Check the old code once more
+            // before replacing it, so an approval made just before the freeze is not lost.
+            val late = try { json(approval(code)) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            if (late != null) approvalBlessing(late)?.let { return it }
         }
     }
 
