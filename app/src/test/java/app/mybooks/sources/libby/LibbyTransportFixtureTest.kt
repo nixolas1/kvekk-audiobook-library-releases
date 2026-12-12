@@ -347,6 +347,99 @@ class LibbyTransportFixtureTest {
         } finally { server.shutdown() }
     }
 
+    @Test fun pairingRetriesTransientPollFailures() = runBlocking {
+        val secrets = Secrets()
+        val server = MockWebServer()
+        val polls = java.util.concurrent.atomic.AtomicInteger()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty().substringBefore('?')
+                val auth = request.getHeader("Authorization")
+                return when (path) {
+                    "/" -> MockResponse().setBody("version: '1.2.3'")
+                    "/chip" -> MockResponse().setBody(if (auth == null) """{"identity":"initial","chip":"chip-one"}""" else """{"identity":"tok-one","chip":"chip-one"}""")
+                    "/chip/clone/code" -> if (request.requestUrl!!.queryParameter("code") == null) {
+                        MockResponse().setBody("""{"result":"regenerated","code":"12345678","expiry":${System.currentTimeMillis() / 1000 + 60}}""")
+                    } else if (polls.incrementAndGet() == 1) MockResponse().setResponseCode(503)
+                    else MockResponse().setBody("""{"result":"fulfilled","code":"12345678","blessing":"blessed"}""")
+                    "/chip/clone" -> MockResponse().setBody("""{"result":"cloned"}""")
+                    "/chip/sync" -> MockResponse().setBody("""{"cards":[{"cardId":"card-1","cardName":"One","library":{"baseKey":"deichman","name":"Deichman"}}],"loans":[]}""")
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+        try {
+            val client = LibbyClient(secrets, OkHttpClient(), server.url("/"), server.url("/"), server.url("/"), pairingPollMs = 10)
+            client.connectWithLibbyApp {}
+            assertTrue(client.connected)
+            assertEquals(listOf("card-1"), client.cards.value.map { it.cardId })
+            assertTrue(polls.get() >= 2)
+        } finally { server.shutdown() }
+    }
+
+    @Test fun pairingChecksExpiredCodeOnceBeforeRenewing() = runBlocking {
+        val secrets = Secrets()
+        val server = MockWebServer()
+        val generated = java.util.concurrent.atomic.AtomicInteger()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty().substringBefore('?')
+                val auth = request.getHeader("Authorization")
+                return when (path) {
+                    "/" -> MockResponse().setBody("version: '1.2.3'")
+                    "/chip" -> MockResponse().setBody(if (auth == null) """{"identity":"initial","chip":"chip-one"}""" else """{"identity":"tok-one","chip":"chip-one"}""")
+                    "/chip/clone/code" -> if (request.requestUrl!!.queryParameter("code") == null) {
+                        generated.incrementAndGet()
+                        // Already expired, as after a background freeze past the code deadline.
+                        MockResponse().setBody("""{"result":"regenerated","code":"12345678","expiry":${System.currentTimeMillis() / 1000 - 1}}""")
+                    } else MockResponse().setBody("""{"result":"fulfilled","code":"12345678","blessing":"blessed"}""")
+                    "/chip/clone" -> MockResponse().setBody("""{"result":"cloned"}""")
+                    "/chip/sync" -> MockResponse().setBody("""{"cards":[{"cardId":"card-1","cardName":"One","library":{"baseKey":"deichman","name":"Deichman"}}],"loans":[]}""")
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+        try {
+            val client = LibbyClient(secrets, OkHttpClient(), server.url("/"), server.url("/"), server.url("/"), pairingPollMs = 10)
+            client.connectWithLibbyApp {}
+            assertTrue(client.connected)
+            assertEquals(1, generated.get())
+        } finally { server.shutdown() }
+    }
+
+    @Test fun pairingRenewsCodeAfterUnusableResponse() = runBlocking {
+        val secrets = Secrets()
+        val server = MockWebServer()
+        val generated = java.util.concurrent.atomic.AtomicInteger()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val path = request.path.orEmpty().substringBefore('?')
+                val auth = request.getHeader("Authorization")
+                return when (path) {
+                    "/" -> MockResponse().setBody("version: '1.2.3'")
+                    "/chip" -> MockResponse().setBody(if (auth == null) """{"identity":"initial","chip":"chip-one"}""" else """{"identity":"tok-one","chip":"chip-one"}""")
+                    "/chip/clone/code" -> if (request.requestUrl!!.queryParameter("code") == null) {
+                        generated.incrementAndGet()
+                        MockResponse().setBody("""{"result":"regenerated","code":"12345678","expiry":${System.currentTimeMillis() / 1000 + 60}}""")
+                    } else if (generated.get() == 1) MockResponse().setResponseCode(404)
+                    else MockResponse().setBody("""{"result":"fulfilled","code":"12345678","blessing":"blessed"}""")
+                    "/chip/clone" -> MockResponse().setBody("""{"result":"cloned"}""")
+                    "/chip/sync" -> MockResponse().setBody("""{"cards":[{"cardId":"card-1","cardName":"One","library":{"baseKey":"deichman","name":"Deichman"}}],"loans":[]}""")
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+        }
+        server.start()
+        try {
+            val client = LibbyClient(secrets, OkHttpClient(), server.url("/"), server.url("/"), server.url("/"), pairingPollMs = 10)
+            client.connectWithLibbyApp {}
+            assertTrue(client.connected)
+            assertEquals(2, generated.get())
+        } finally { server.shutdown() }
+    }
+
     @Test fun borrowUsesResolvedVersionWhenHomepageLaterFails() = runBlocking { fixture(false, true, versionFailure = "cached") }
 
     @Test fun borrowWithoutResolvableVersionMakesNoCirculationPost() = runBlocking { fixture(false, true, versionFailure = "missing") }

@@ -330,7 +330,9 @@ internal fun libbyFilterLoans(
                 cards = client.cards.value; onSyncCards(cards)
                 onLinked()
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) {
+            catch (e: Exception) {
+                if (app.mybooks.BuildConfig.DEBUG) android.util.Log.w("LibbyPairing", "connect failed type=${e.javaClass.name}" +
+                    (e as? java.io.IOException)?.let { " message=${it.message}" }.orEmpty())
                 onFailure(if (connected) "Could not refresh your loans. Try again or open this title in Libby."
                     else "Could not connect. Try again, then copy and paste the new code in Libby.")
             } finally { pairing = null; pairingJob = null; refreshed = true; busy = false }
