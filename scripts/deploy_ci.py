@@ -354,6 +354,23 @@ def cmd_stage(output, cfg):
     print(f"Staged public release assets for Kvekk {state['version']}.")
 
 
+def cmd_handoff(output, cfg):
+    output = resolve_output(output)
+    state = load_state(output)
+    verify_frozen_source(state, cfg)
+    receipt, _ = verify_public_release.expected_stage(output, cfg)
+    if (receipt['version'], receipt['code'], receipt['commit'], receipt['publicTarget']) != (
+        state['version'], state['code'], state['source'], state['source']
+    ) or d.sha(output / 'stage.json') != state.get('stageHash'):
+        raise ValueError('Handoff does not match the frozen staged release.')
+    if d.sha(output / 'public-notes.md') != state['notes']:
+        raise ValueError('Handoff notes changed.')
+    state.update(handoffReady=True, runAttempt=int(os.environ['GITHUB_RUN_ATTEMPT']))
+    save_state(output, state)
+    print('Signed artifacts retained; public release has NOT been published.')
+    print('Complete with: python3 scripts/ship.py --from-run ' + state['run'] + ' --watch')
+
+
 def cmd_tag(output, cfg):
     output = resolve_output(output)
     log_dir = output / 'logs'
@@ -377,11 +394,11 @@ def cmd_tag(output, cfg):
     print(f"Tagged private source release {tag} at {state['source']}.")
 
 
-def cmd_publish_public(output, cfg):
+def cmd_publish_public(output, cfg, local_auth=False):
     token = os.environ.get('GH_TOKEN', '').strip()
-    if not token:
+    if not token and not local_auth:
         raise ValueError(
-            'Missing GH_TOKEN (PUBLIC_RELEASE_TOKEN) for public publication; '
+            'Missing GH_TOKEN for public publication; '
             'see docs/development/public-distribution.md.'
         )
     output = resolve_output(output)
@@ -407,46 +424,58 @@ def cmd_publish_public(output, cfg):
     same_repository = d.PUBLIC in verify_private_origin(log_dir=log_dir)
     if same_repository and receipt['publicTarget'] != state['source']:
         raise ValueError('Public target differs from frozen source commit.')
-    d.require_unused_tag(
-        d.PUBLIC, tag,
-        read=lambda p, paginate=False: api(p, paginate=paginate, log_dir=log_dir),
-        expected_tag_commit=state['source'] if same_repository else None,
-    )
-
     marker = f"<!-- kvekk-deploy:{state['run']} -->"
     endpoint = f'repos/{d.PUBLIC}/releases'
-    payload = output / 'draft-request.json'
-    dp.atomic(payload, dict(
-        tag_name=tag,
-        target_commitish=receipt['publicTarget'],
-        name='Kvekk ' + state['version'],
-        draft=True,
-        body=notes_path.read_text() + '\n' + marker,
-    ))
-    release = json.loads(
-        run(['gh', 'api', '--method', 'POST', endpoint, '--input', str(payload)], log_dir=log_dir)
-    )
+    existing = None
+    if local_auth:
+        pages = api(endpoint + '?per_page=100', paginate=True, log_dir=log_dir)
+        matches = [r for page in pages for r in page if r['tag_name'] == tag]
+        if len(matches) > 1:
+            raise ValueError('Ambiguous public release.')
+        existing = matches[0] if matches else None
+    if existing is None:
+        d.require_unused_tag(
+            d.PUBLIC, tag,
+            read=lambda p, paginate=False: api(p, paginate=paginate, log_dir=log_dir),
+            expected_tag_commit=state['source'] if same_repository else None,
+        )
+        payload = output / 'draft-request.json'
+        dp.atomic(payload, dict(
+            tag_name=tag, target_commitish=receipt['publicTarget'],
+            name='Kvekk ' + state['version'], draft=True,
+            body=notes_path.read_text() + '\n' + marker,
+        ))
+        release = json.loads(run(['gh', 'api', '--method', 'POST', endpoint, '--input', str(payload)], log_dir=log_dir))
+    else:
+        release = existing
     if marker not in release.get('body', '') or release.get('target_commitish') != receipt['publicTarget']:
         raise ValueError('Public draft release is not owned by this run or targets a different commit.')
 
-    for name in sorted(expected):
+    def uploaded_assets():
+        pages = api(f"{endpoint}/{release['id']}/assets?per_page=100", paginate=True, log_dir=log_dir)
+        seen = set()
+        for asset in [a for page in pages for a in page]:
+            name = asset['name']
+            if name not in expected or name in seen:
+                raise ValueError(f'Unexpected or duplicate public asset: {name}')
+            if asset.get('size') != (output / 'public-stage' / name).stat().st_size or asset.get('digest') != 'sha256:' + expected[name]:
+                raise ValueError(f'Public asset size/digest differs; refusing to publish: {name}')
+            seen.add(name)
+        return seen
+
+    present = uploaded_assets() if local_auth else set()
+    if not release.get('draft', True):
+        if present != set(expected):
+            raise ValueError('Published release is incomplete; never append or overwrite published assets.')
+        print(f'Existing public release {tag} matches; anonymous verification still required.')
+        return
+    for name in sorted(set(expected) - present):
         run(
             ['gh', 'release', 'upload', tag, str(output / 'public-stage' / name), '--repo', d.PUBLIC],
             log_dir=log_dir,
         )
 
-    pages = api(f"{endpoint}/{release['id']}/assets?per_page=100", paginate=True, log_dir=log_dir)
-    assets = [a for page in pages for a in page]
-    seen = set()
-    for asset in assets:
-        name = asset['name']
-        if name not in expected or name in seen:
-            raise ValueError(f'Unexpected or duplicate public asset: {name}')
-        staged_size = (output / 'public-stage' / name).stat().st_size
-        if asset.get('size') != staged_size or asset.get('digest') != 'sha256:' + expected[name]:
-            raise ValueError(f'Public asset size/digest differs; refusing to publish: {name}')
-        seen.add(name)
-    if seen != set(expected):
+    if uploaded_assets() != set(expected):
         raise ValueError('Incomplete uploaded public assets; refusing to publish.')
 
     run(['gh', 'release', 'edit', tag, '--repo', d.PUBLIC, '--draft=false', '--latest'], log_dir=log_dir)
@@ -560,8 +589,8 @@ def cmd_summary(output, dry_run, cfg, preflight_only=False):
         heading = '## Kvekk Deployment Summary (Dry Run)'
         mode_line = '- **Mode**: Dry run (build and stage only; nothing published or pushed)'
     else:
-        heading = '## Kvekk Deployment Summary'
-        mode_line = '- **Mode**: Production'
+        heading = '## Kvekk Signed Build Handoff'
+        mode_line = '- **Mode**: Production-approved build; public publication requires the local authenticated ship command.'
     lines = [heading, '', mode_line]
 
     state_file = state_path(output)
@@ -569,6 +598,8 @@ def cmd_summary(output, dry_run, cfg, preflight_only=False):
         state = json.loads(state_file.read_text())
         lines.append(f"- **Version**: `{state['version']}` (versionCode `{state['code']}`, tag `{state['tag']}`)")
         lines.append(f"- **Source commit**: `{state['source']}`")
+        if state.get('handoffReady'):
+            lines.append('- **Not published**. Complete: `python3 scripts/ship.py --from-run ' + state['run'] + ' --watch`')
         if state.get('releaseBranch'):
             repo = os.environ.get('GITHUB_REPOSITORY', d.PUBLIC)
             lines.append(f"- **Release pull request**: https://github.com/{repo}/compare/main...{state['releaseBranch']}?expand=1 (create and merge after required checks)")
@@ -633,7 +664,7 @@ def build_parser():
 
     for name in (
         'stage', 'tag', 'publish-public', 'verify-public',
-        'push-release', 'record-evidence',
+        'push-release', 'record-evidence', 'handoff',
     ):
         p = sub.add_parser(name)
         p.add_argument('--output', type=Path, required=True)
@@ -659,6 +690,8 @@ def main(argv=None):
         cmd_build(args.output, cfg, skip_checks=args.skip_checks)
     elif args.command == 'stage':
         cmd_stage(args.output, cfg)
+    elif args.command == 'handoff':
+        cmd_handoff(args.output, cfg)
     elif args.command == 'tag':
         cmd_tag(args.output, cfg)
     elif args.command == 'publish-public':

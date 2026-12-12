@@ -676,7 +676,7 @@ class DeployWorkflowStaticAssertionsTest(unittest.TestCase):
 
     def test_all_actions_pinned_to_full_commit_shas(self):
         uses_lines = re.findall(r'^\s*(?:-\s*)?uses:\s*([^\s#]+)', self.text, re.MULTILINE)
-        self.assertGreaterEqual(len(uses_lines), 7)
+        self.assertGreaterEqual(len(uses_lines), 6)
         for ref in uses_lines:
             self.assertRegex(ref, r'^[^@]+@[0-9a-f]{40}$', f'Action not pinned to full SHA: {ref}')
 
@@ -723,7 +723,7 @@ class DeployWorkflowStaticAssertionsTest(unittest.TestCase):
                 self.assertEqual(found_secrets, set(), f"Verify step {step['name']!r} must not receive secrets")
                 self.assertNotIn('github.token', raw, f"Verify step {step['name']!r} must not receive github.token")
 
-        self.assertEqual(len(public_steps), 3, f'Unexpected PUBLIC_RELEASE_TOKEN steps: {public_steps}')
+        self.assertEqual(len(public_steps), 0, f'Unexpected PUBLIC_RELEASE_TOKEN steps: {public_steps}')
         self.assertEqual(len(vercel_steps), 0, f'Vercel secrets must not appear in the deploy workflow: {vercel_steps}')
         self.assertNotIn('VERCEL_TOKEN', self.text)
         self.assertGreaterEqual(len(signing_steps), 2)
@@ -733,11 +733,15 @@ class DeployWorkflowStaticAssertionsTest(unittest.TestCase):
         self.assertEqual(cleanup[0]['if'], 'always()')
 
         upload = [s for s in self.steps if 'actions/upload-artifact@' in s['uses']]
-        self.assertEqual(len(upload), 1)
-        self.assertEqual(upload[0]['if'], 'always()')
-        self.assertNotIn('.apk', upload[0]['raw'])
-        self.assertNotIn('.tar.gz', upload[0]['raw'])
-        self.assertNotIn('public-stage', upload[0]['raw'])
+        self.assertEqual(len(upload), 2)
+        evidence = [s for s in upload if 'kvekk-deploy-evidence-' in s['raw']][0]
+        handoff = [s for s in upload if 'kvekk-release-handoff-' in s['raw']][0]
+        self.assertEqual(evidence['if'], 'always()')
+        self.assertNotIn('public-stage', evidence['raw'])
+        self.assertIn('public-stage/**', handoff['raw'])
+        self.assertIn('!inputs.dry_run && !inputs.preflight_only', handoff['if'])
+        self.assertNotIn('publish-public', self.text)
+        self.assertNotIn('deploy_ci.py tag', self.text)
 
 
 if __name__ == '__main__':

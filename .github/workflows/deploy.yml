@@ -25,7 +25,7 @@ on:
         type: boolean
         default: false
       preflight_only:
-        description: Run token, source archive and browser preflights (skip Android build and publish)
+        description: Check signing configuration, source archive and version allocation (no Android build or publication)
         required: false
         type: boolean
         default: false
@@ -90,18 +90,6 @@ jobs:
         if: ${{ !inputs.preflight_only }}
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '22'
-
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-
-      - name: Install website dependencies
-        working-directory: website
-        run: bun install --frozen-lockfile
-
       - name: Check signing secrets
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
@@ -117,14 +105,6 @@ jobs:
             fi
           done
           exit "$missing"
-
-      - name: Check public release token
-        env:
-          GH_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
-        run: python3 scripts/deploy_ci.py check-public-token
-
-      - name: Check browser verification preflight
-        run: python3 scripts/verify_website_release.py --preflight
 
       - name: Check FFmpeg source archive
         run: python3 scripts/deploy_ci.py check-source-archive
@@ -184,33 +164,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/deploy_ci.py stage --output "$RUNNER_TEMP/kvekk-deploy"
 
-      - name: Tag private source release
+      - name: Prepare authenticated local publication handoff
         if: ${{ !inputs.dry_run && !inputs.preflight_only }}
-        env:
-          GIT_PUSH_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
-          GIT_CONFIG_COUNT: 1
-          GIT_CONFIG_KEY_0: credential.helper
-          GIT_CONFIG_VALUE_0: '!f() { printf "username=x-access-token\n"; printf "password=%s\n" "$GIT_PUSH_TOKEN"; }; f'
-        run: python3 scripts/deploy_ci.py tag --output "$RUNNER_TEMP/kvekk-deploy"
+        run: python3 scripts/deploy_ci.py handoff --output "$RUNNER_TEMP/kvekk-deploy"
 
-      - name: Publish public GitHub release
+      - name: Retain signed publication handoff
         if: ${{ !inputs.dry_run && !inputs.preflight_only }}
-        env:
-          GH_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
-        run: python3 scripts/deploy_ci.py publish-public --output "$RUNNER_TEMP/kvekk-deploy"
-
-      - name: Verify public GitHub release
-        if: ${{ !inputs.dry_run && !inputs.preflight_only }}
-        run: python3 scripts/deploy_ci.py verify-public --output "$RUNNER_TEMP/kvekk-deploy"
-
-      - name: Push release branch for pull request
-        if: ${{ !inputs.dry_run && !inputs.preflight_only }}
-        env:
-          GIT_PUSH_TOKEN: ${{ github.token }}
-          GIT_CONFIG_COUNT: 1
-          GIT_CONFIG_KEY_0: credential.helper
-          GIT_CONFIG_VALUE_0: '!f() { printf "username=x-access-token\n"; printf "password=%s\n" "$GIT_PUSH_TOKEN"; }; f'
-        run: python3 scripts/deploy_ci.py push-release --output "$RUNNER_TEMP/kvekk-deploy"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kvekk-release-handoff-${{ github.run_id }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            ${{ runner.temp }}/kvekk-deploy/ci-state.json
+            ${{ runner.temp }}/kvekk-deploy/build.json
+            ${{ runner.temp }}/kvekk-deploy/stage.json
+            ${{ runner.temp }}/kvekk-deploy/public-notes.md
+            ${{ runner.temp }}/kvekk-deploy/public-stage/**
 
       - name: Write deployment summary
         if: always()
