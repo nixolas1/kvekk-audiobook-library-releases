@@ -1,8 +1,19 @@
 name: Public Android deploy
+run-name: ${{ inputs.request_id && format('Ship {0}', inputs.request_id) || 'Public Android deploy' }}
 
 on:
   workflow_dispatch:
     inputs:
+      request_id:
+        description: Unique local ship request identifier
+        required: false
+        type: string
+        default: ''
+      source_commit:
+        description: Frozen merged main commit (optional for manual dispatch)
+        required: false
+        type: string
+        default: ''
       release_notes:
         description: Optional reviewed public release notes (never private commit messages)
         required: false
@@ -129,6 +140,12 @@ jobs:
         id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
+          EXPECTED_SOURCE: ${{ inputs.source_commit }}
+          PERSIST_PREPARATION: ${{ !inputs.dry_run && !inputs.preflight_only }}
+          GIT_PUSH_TOKEN: ${{ github.token }}
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: credential.helper
+          GIT_CONFIG_VALUE_0: '!f() { printf "username=x-access-token\n"; printf "password=%s\n" "$GIT_PUSH_TOKEN"; }; f'
         run: |
           python3 scripts/deploy_ci.py prepare \
             --output "$RUNNER_TEMP/kvekk-deploy" \
@@ -170,7 +187,7 @@ jobs:
       - name: Tag private source release
         if: ${{ !inputs.dry_run && !inputs.preflight_only }}
         env:
-          GIT_PUSH_TOKEN: ${{ github.token }}
+          GIT_PUSH_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
           GIT_CONFIG_COUNT: 1
           GIT_CONFIG_KEY_0: credential.helper
           GIT_CONFIG_VALUE_0: '!f() { printf "username=x-access-token\n"; printf "password=%s\n" "$GIT_PUSH_TOKEN"; }; f'
@@ -194,15 +211,6 @@ jobs:
           GIT_CONFIG_KEY_0: credential.helper
           GIT_CONFIG_VALUE_0: '!f() { printf "username=x-access-token\n"; printf "password=%s\n" "$GIT_PUSH_TOKEN"; }; f'
         run: python3 scripts/deploy_ci.py push-release --output "$RUNNER_TEMP/kvekk-deploy"
-
-      - name: Record deployment evidence
-        if: ${{ !inputs.dry_run && !inputs.preflight_only }}
-        env:
-          GIT_PUSH_TOKEN: ${{ github.token }}
-          GIT_CONFIG_COUNT: 1
-          GIT_CONFIG_KEY_0: credential.helper
-          GIT_CONFIG_VALUE_0: '!f() { printf "username=x-access-token\n"; printf "password=%s\n" "$GIT_PUSH_TOKEN"; }; f'
-        run: python3 scripts/deploy_ci.py record-evidence --output "$RUNNER_TEMP/kvekk-deploy"
 
       - name: Write deployment summary
         if: always()

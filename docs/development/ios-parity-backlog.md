@@ -2,6 +2,14 @@
 
 The [native iPhone plan](../future-plans/ios-app.md) owns scope and architecture. This file owns actionable Android-to-iOS deltas, platform fallbacks and implementation evidence. Android remains primary; iOS catch-up must not hold an unrelated Android release.
 
+## IOS-SOURCE-HISTORY-20261212 — Source actions and listening history
+
+Android reference: `64fd9b3f..a892d82d`; [PR #31](https://github.com/nixolas1/kvekk-audiobook-library/pull/31) owns review and Android evidence. Focused paths: `ui/BookDetailSourceCard.kt`, `sources/{downpour,audible}/`, native source action rows, `ui/{ProfileScreen,ListeningHistorySheet,ListeningHistoryFormat,ListeningHeatmaps}.kt`, and `data/{ListeningActivityRepository,ListeningHeatmaps}.kt`. Status / owner: **pending / native iOS source and Player owners**. No shared-core API changed; Android verification does not establish iOS parity.
+
+- [ ] Use concise source action icons with accessible labels; retain each recording's own storefront price and known access while preserving separate acquisition and product-page actions.
+- [ ] Present the shared Player/Profile event journal as session cards with a separate clock column, session-start daypart/date headings, clear actions and chapter-local positions. Preserve journal order, explicit seek-before returns, missing-file guards and sleep-timer-start returns; never infer devices or unrecorded interruptions.
+- [ ] Add a complete January–December listening calendar and selectable weekday/hour heatmap with exact durations and retained-year navigation. Record measured local-hour slices without filling pauses; migrate existing rows without inventing historical hours, label legacy approximations and retain empty states. Coalesce hour/day slices into compact recent sessions with per-book events.
+
 ## IOS-SERIES-COVER-ENTRANCE-20261210 — Series cover fan
 
 Android commit `1d9416f0` adds the entrance to [SeriesDetailScreen.kt](../../app/src/main/java/app/mybooks/ui/SeriesDetailScreen.kt). The [Android frame fixture](../../app/src/androidTest/java/app/mybooks/SeriesReadJourneyTest.kt) is `coversFanOutOncePerSeriesVisit`. Native iOS implementation and verification are pending.

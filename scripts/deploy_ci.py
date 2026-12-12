@@ -31,6 +31,7 @@ ALLOWED_SOURCE_REPOS = frozenset({
     'nixolas1/kvekk-audiobook-library-app',
 })
 SECRET_ENV_VARS = (
+    'GIT_PUSH_TOKEN',
     'GH_TOKEN',
     'GITHUB_TOKEN',
     'PUBLIC_RELEASE_TOKEN',
@@ -177,9 +178,7 @@ def default_public_notes(version, cfg):
     )
 
 
-def update_gradle_version(root, version, code):
-    gradle_path = Path(root) / 'app/build.gradle.kts'
-    text = gradle_path.read_text()
+def version_text(text, version, code):
     text, code_count = re.subn(
         r'(?m)^(\s*versionCode\s*=\s*)\d+',
         lambda m: m[1] + str(code),
@@ -192,7 +191,12 @@ def update_gradle_version(root, version, code):
     )
     if code_count != 1 or name_count != 1:
         raise ValueError('Expected one versionCode and one versionName in app/build.gradle.kts.')
-    gradle_path.write_text(text)
+    return text
+
+
+def update_gradle_version(root, version, code):
+    gradle_path = Path(root) / 'app/build.gradle.kts'
+    gradle_path.write_text(version_text(gradle_path.read_text(), version, code))
     if d.version(root) != (version, code):
         raise ValueError('Updated app/build.gradle.kts did not match allocated version.')
 
@@ -233,9 +237,36 @@ def cmd_prepare(output, notes_file, cfg):
         raise ValueError('Deploy workflow must prepare from branch main.')
     git('fetch', '--all', '--tags', log_dir=log_dir)
     base = git('rev-parse', 'HEAD', log_dir=log_dir)
+    expected = os.environ.get('EXPECTED_SOURCE', '').strip()
+    if expected and base != expected:
+        raise ValueError('main advanced beyond the requested frozen commit; dispatch again after review.')
     origin_main = git('rev-parse', 'origin/main', log_dir=log_dir)
     if base != origin_main:
         raise ValueError('HEAD must match origin/main before preparing a release.')
+
+    request = os.environ.get('GITHUB_RUN_ID', '')
+    persistent = os.environ.get('PERSIST_PREPARATION') == 'true'
+    branch = 'codex/release-run-' + request if persistent else None
+    recovered = None
+    if branch:
+        if not request.isdigit():
+            raise ValueError('Persistent preparation requires a numeric Actions run ID.')
+        ref = 'refs/remotes/origin/' + branch
+        if git('for-each-ref', '--format=%(refname)', ref, log_dir=log_dir):
+            source = git('rev-parse', ref, log_dir=log_dir)
+            parents = git('rev-list', '--parents', '-n', '1', source, log_dir=log_dir).split()
+            if parents != [source, base]:
+                raise ValueError('Prepared release branch has a different frozen base.')
+            if git('diff', '--name-only', base, source, log_dir=log_dir) != 'app/build.gradle.kts':
+                raise ValueError('Prepared release branch contains unexpected changes.')
+            candidate = git('show', source + ':app/build.gradle.kts', log_dir=log_dir)
+            recovered = android_version(candidate, source)
+            original = git('show', base + ':app/build.gradle.kts', log_dir=log_dir)
+            if candidate != version_text(original, *recovered):
+                raise ValueError('Prepared release changed Gradle beyond the version fields.')
+            if recovered[1] <= android_version(original, base)[1]:
+                raise ValueError('Prepared versionCode must increase.')
+            git('checkout', '-B', branch, source, log_dir=log_dir)
 
     versions = [d.version(d.ROOT)]
     refs = git('for-each-ref', '--format=%(refname)', 'refs/remotes', 'refs/tags', log_dir=log_dir).splitlines()
@@ -246,7 +277,7 @@ def cmd_prepare(output, notes_file, cfg):
             continue
     manifest = fetch_public_manifest()
     versions.append((manifest['versionName'], manifest['versionCode']))
-    name, code = dp.allocate(versions)
+    name, code = recovered or dp.allocate(versions)
 
     output.mkdir(parents=True, exist_ok=True, mode=0o700)
     custom_notes = ''
@@ -258,17 +289,20 @@ def cmd_prepare(output, notes_file, cfg):
     notes_out = output / 'public-notes.md'
     notes_out.write_text(notes_text)
 
-    update_gradle_version(d.ROOT, name, code)
-
-    git('add', 'app/build.gradle.kts', log_dir=log_dir)
-    git('commit', '-m', f'Release Kvekk {name}', log_dir=log_dir)
+    if not recovered:
+        update_gradle_version(d.ROOT, name, code)
+        git('add', 'app/build.gradle.kts', log_dir=log_dir)
+        git('commit', '-m', f'Release Kvekk {name}', log_dir=log_dir)
+    if branch:
+        git('checkout', '-B', branch, log_dir=log_dir)
+        git('push', 'origin', f'HEAD:refs/heads/{branch}', log_dir=log_dir)
     if git('status', '--porcelain', log_dir=log_dir):
         raise ValueError('Unexpected untracked or uncommitted files remain after release commit.')
     source = git('rev-parse', 'HEAD', log_dir=log_dir)
 
     state = dict(
         schemaVersion=1,
-        run=str(uuid.uuid4()),
+        run=request or str(uuid.uuid4()),
         version=name,
         code=code,
         tag='v' + name,
@@ -277,6 +311,8 @@ def cmd_prepare(output, notes_file, cfg):
         notes=d.sha(notes_out),
         publicRepository=d.PUBLIC,
     )
+    if branch:
+        state['releaseBranch'] = branch
     save_state(output, state)
 
     gh_output = os.environ.get('GITHUB_OUTPUT', '').strip()
@@ -451,8 +487,8 @@ def cmd_push_release(output, cfg):
     source_tree = git('rev-parse', state['source'] + '^{tree}', log_dir=log_dir)
     if remote_tree != source_tree and remote_main != state['base']:
         raise ValueError('origin/main advanced since release preparation; refusing non-fast-forward push.')
-    branch = 'codex/release-' + state['version']
-    git('checkout', '-b', branch, log_dir=log_dir)
+    branch = state.get('releaseBranch') or 'codex/release-' + state['version']
+    git('checkout', '-B', branch, log_dir=log_dir)
     git('push', 'origin', f'HEAD:refs/heads/{branch}', log_dir=log_dir)
     state['releaseBranch'] = branch
     save_state(output, state)

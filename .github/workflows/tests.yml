@@ -48,6 +48,7 @@ jobs:
             scripts/test_deploy.py \
             scripts/test_deploy_pipeline.py \
             scripts/test_deploy_ci.py \
+            scripts/test_ship.py \
             scripts/test_verify_website_release.py
       - name: Plugin catalog validation
         run: python3 -I check_addon.py --root marketplace --strict
