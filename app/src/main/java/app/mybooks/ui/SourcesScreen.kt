@@ -152,8 +152,11 @@ internal enum class SourcesLayout(val label: String) { DIRECTORY("Rows"), CARDS(
                         }
                     }
                     if (source.id == "no.deichman.libby") {
-                        LibbyDownloadMethodOption(libbyDownloadMethod, onLibbyDownloadMethod)
-                        LibbyDownloadOption(libbySingleM4b, onLibbySingleM4b)
+                        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            LibbyDownloadMethodOption(libbyDownloadMethod, onLibbyDownloadMethod)
+                            HorizontalDivider()
+                            LibbyDownloadOption(libbySingleM4b, onLibbySingleM4b)
+                        }
                     }
                     if (libraryChoice) TextButton(onClick = { close(); onChooseLibbyLibrary() }) { Text(if (libbyLibraryCount > 1) "Manage libraries" else "Change library") }
                     if (account?.signedIn == true && (source.id == "audible" || publicImport)) TextButton(onClick = { close(); onSignOut(source.id) }) { Text("Sign out") }
@@ -300,7 +303,7 @@ private fun sourceGroup(source: SourceInfo, accounts: List<SourceAccount>, manag
                     style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     primaryActions { details = false }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         extraActions { details = false }
                     }
                 }
@@ -310,7 +313,7 @@ private fun sourceGroup(source: SourceInfo, accounts: List<SourceAccount>, manag
                     Text(presentation.description, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     DiscoveryToggle(source.name, enabled, onEnabled)
                     primaryActions { details = false }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { extraActions { details = false } }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { extraActions { details = false } }
                 }
             }
         }
@@ -328,7 +331,7 @@ private fun sourceGroup(source: SourceInfo, accounts: List<SourceAccount>, manag
                 Text(presentation.description, style = MaterialTheme.typography.bodyMedium)
                 DiscoveryToggle(source.name, enabled, onEnabled)
                 primaryActions { details = false }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { extraActions { details = false } }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { extraActions { details = false } }
             }
         }
     }
