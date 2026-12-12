@@ -27,10 +27,34 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
-      - name: JVM unit tests (direct and play)
-        run: ./gradlew --max-workers=2 :app:testDirectDebugUnitTest :app:testPlayDebugUnitTest
-      - name: Release lint (direct and play)
-        run: ./gradlew --max-workers=2 :app:lintDirectRelease :app:lintPlayRelease
+      # Ordinary PRs check the direct flavor only; release PRs, main pushes and manual runs
+      # exercise both flavors so the signed public build is always fully covered.
+      - name: Choose coverage
+        id: coverage
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ] || [[ "$HEAD_REF" == codex/release-* ]]; then
+            echo "full=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "full=false" >> "$GITHUB_OUTPUT"
+          fi
+        shell: bash
+      - name: JVM unit tests
+        run: |
+          if [ "${{ steps.coverage.outputs.full }}" = "true" ]; then
+            ./gradlew --max-workers=2 :app:testDirectDebugUnitTest :app:testPlayDebugUnitTest
+          else
+            ./gradlew --max-workers=2 :app:testDirectDebugUnitTest
+          fi
+      - name: Release lint
+        run: |
+          if [ "${{ steps.coverage.outputs.full }}" = "true" ]; then
+            ./gradlew --max-workers=2 :app:lintDirectRelease :app:lintPlayRelease
+          else
+            ./gradlew --max-workers=2 :app:lintDirectRelease
+          fi
   scripts:
     name: scripts
     runs-on: ubuntu-latest

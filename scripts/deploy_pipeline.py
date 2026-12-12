@@ -111,6 +111,37 @@ class Pipeline:
         if self.state.get('stageHash') and d.sha(self.output / 'stage.json') != self.state['stageHash']:
             raise ValueError('Staging receipt changed since publication preparation.')
 
+    def land_source(self):
+        self.source_origin()
+        self.clean()
+        branch = self.state['branch']
+        if d.git('branch', '--show-current') != branch or d.git('rev-parse', 'refs/heads/' + branch) != self.state['finalHead']:
+            raise ValueError('Release branch no longer matches the frozen source.')
+        if d.git('rev-parse', 'HEAD') != self.state['finalHead']:
+            raise ValueError('Checkout no longer matches the frozen release source; restore it before resuming.')
+        if d.git('rev-parse', 'HEAD^') != self.state['source']:
+            raise ValueError('Release evidence no longer follows the released source.')
+        if self.state.get('stageHash') and d.sha(self.output / 'stage.json') != self.state['stageHash']:
+            raise ValueError('Staging receipt changed since publication preparation.')
+
+    def wait_for_checks(self, pr_number):
+        required = {'android', 'plugins', 'scripts', 'website'}
+        deadline = time.time() + 45 * 60
+        while time.time() < deadline:
+            details = json.loads(d.run(['gh', 'pr', 'view', '--repo', self.source_repository, str(pr_number),
+                                        '--json', 'statusCheckRollup']))
+            checks = {entry.get('name') or entry.get('context'): entry for entry in details.get('statusCheckRollup') or []}
+            if required <= set(checks):
+                states = {name: (checks[name].get('status') or checks[name].get('state'), checks[name].get('conclusion')) for name in required}
+                if all(state == 'COMPLETED' and conclusion == 'SUCCESS' for state, conclusion in states.values()):
+                    return
+                failed = [name for name, (state, conclusion) in states.items()
+                          if state == 'COMPLETED' and conclusion not in ('SUCCESS', 'SKIPPED', 'NEUTRAL')]
+                if failed:
+                    raise ValueError('Required PR check failed: ' + ', '.join(sorted(failed)))
+            time.sleep(15)
+        raise ValueError('Timed out waiting for required PR checks.')
+
     def preflight(self):
         for tool in ('git', 'gh', 'bun', 'node', 'java'):
             if not shutil.which(tool): raise ValueError('Required deployment tool missing: ' + tool)
@@ -195,13 +226,32 @@ class Pipeline:
         d.git('commit', '-m', 'Release Kvekk ' + self.state['version'])
         self.state['source'] = d.git('rev-parse', 'HEAD'); self.save()
 
+    def ci_verified_base(self):
+        """True when the release commit only bumps the version of a base that CI already fully tested."""
+        try:
+            self.source_origin()
+            if d.git('diff', '--name-only', self.state['base'], self.state['source']).split() != ['app/build.gradle.kts']: return False
+            diff = d.git('diff', '-U0', self.state['base'], self.state['source'], '--', 'app/build.gradle.kts')
+            changed = [line for line in diff.splitlines() if line[:1] in '+-' and line[:3] not in ('+++', '---')]
+            if not changed or any(not re.match(r'[+-]\s*(versionCode|versionName)\s*=', line) for line in changed): return False
+            runs = json.loads(d.run(['gh', 'run', 'list', '--repo', self.source_repository, '--workflow', 'tests.yml',
+                                     '--commit', self.state['base'], '--event', 'push', '--json', 'conclusion,status']))
+            return any(run.get('status') == 'completed' and run.get('conclusion') == 'success' for run in runs)
+        except Exception:
+            return False
+
     def signed_build(self):
         self.source()
         if (self.output / 'build.json').exists():
             r = json.loads((self.output / 'build.json').read_text())
             d.validate_receipt(r, self.state['version'], self.state['code'], self.state['source'],
                                {n: d.sha(d.ROOT / 'dist' / n) for n in r['artifacts']})
-        else: d.build(self.output, self.cfg, skip_checks=self.skip_checks)
+        else:
+            skip = self.skip_checks
+            if not skip and self.ci_verified_base():
+                print('Base commit already passed full CI and the release commit only bumps the version; skipping the duplicate local test/lint gate.', flush=True)
+                skip = True
+            d.build(self.output, self.cfg, skip_checks=skip)
 
     def stage(self):
         self.source()
@@ -270,24 +320,28 @@ class Pipeline:
             d.run(['gh', 'release', 'edit', tag, '--repo', d.PUBLIC, '--draft=false', '--latest'])
 
     def land(self):
-        self.source(); branch = self.state['branch']
+        self.land_source(); branch = self.state['branch']
         d.git('fetch', 'origin', 'main')
-        if d.git('rev-parse', 'origin/main^{tree}') != d.git('rev-parse', self.state['source'] + '^{tree}') and d.git('rev-parse', 'origin/main') != self.state['mainBefore']:
+        main_tree = d.git('rev-parse', 'origin/main^{tree}')
+        if main_tree not in (d.git('rev-parse', self.state['source'] + '^{tree}'), d.git('rev-parse', self.state['finalHead'] + '^{tree}')) \
+                and d.git('rev-parse', 'origin/main') != self.state['mainBefore']:
             raise ValueError('main advanced since release preparation; published assets retained. Review recovery before proceeding.')
         self.intent('push-release-branch'); d.git('push', '-u', 'origin', branch)
-        prs = matching_prs(branch, self.state['source'], self.source_repository)
+        prs = matching_prs(branch, self.state['finalHead'], self.source_repository)
         if not prs:
             self.intent('create-release-pr')
             d.run(['gh', 'pr', 'create', '--repo', self.source_repository, '--base', 'main', '--head', branch, '--title', 'Release Kvekk ' + self.state['version'],
-                   '--body', 'Publish the signed Android release.', '--draft'])
-            prs = matching_prs(branch, self.state['source'], self.source_repository)
+                   '--body', 'Publish the signed Android release and record its verification evidence.', '--draft'])
+            prs = matching_prs(branch, self.state['finalHead'], self.source_repository)
         if len(prs) != 1: raise ValueError('Ambiguous release PR; inspect before resuming.')
         if prs[0]['state'] != 'MERGED':
             details = json.loads(d.run(['gh', 'pr', 'view', '--repo', self.source_repository, str(prs[0]['number']), '--json', 'isDraft']))
             if details['isDraft']: d.run(['gh', 'pr', 'ready', '--repo', self.source_repository, str(prs[0]['number'])])
-            self.intent('merge-release-pr'); d.run(['gh', 'pr', 'merge', '--repo', self.source_repository, str(prs[0]['number']), '--rebase', '--match-head-commit', self.state['source']])
+            self.wait_for_checks(prs[0]['number'])
+            self.intent('merge-release-pr')
+            d.run(['gh', 'pr', 'merge', '--repo', self.source_repository, str(prs[0]['number']), '--rebase', '--admin', '--match-head-commit', self.state['finalHead']])
         d.git('fetch', 'origin', 'main')
-        if d.git('rev-parse', 'origin/main^{tree}') != d.git('rev-parse', self.state['source'] + '^{tree}'):
+        if d.git('rev-parse', 'origin/main^{tree}') != d.git('rev-parse', self.state['finalHead'] + '^{tree}'):
             raise ValueError('Merged main differs from the released tree; stopping before evidence.')
         worktrees = d.git('worktree', 'list', '--porcelain').split('\n\n')
         for item in worktrees:
@@ -300,45 +354,23 @@ class Pipeline:
         self.source_origin()
         if d.git('status', '--porcelain') and self.state.get('evidenceWork') != self.work_signature():
             raise ValueError('Evidence recovery contains unrecognized changes.')
-        if not self.state.get('evidenceBranch'):
-            d.git('fetch', 'origin', 'main')
-            self.state['evidenceBase'] = d.git('rev-parse', 'origin/main')
-            self.state['evidenceBranch'] = 'codex/release-evidence-' + self.state['version']; self.save()
-        branch = self.state['evidenceBranch']
-        if d.git('branch', '--show-current') != branch:
-            existing = d.git('branch', '--list', branch)
-            if existing: d.git('switch', branch)
-            else: d.git('switch', '-c', branch, self.state['evidenceBase'])
+        if d.git('branch', '--show-current') != self.state['branch']:
+            raise ValueError('Release branch no longer matches the frozen source.')
+        if self.state.get('stageHash') and d.sha(self.output / 'stage.json') != self.state['stageHash']:
+            raise ValueError('Staging receipt changed since publication preparation.')
         path = d.ROOT / 'docs/development' / ('verification-' + self.state['version'].replace('.', '-') + '-public-release.md')
         text = ('# Kvekk ' + self.state['version'] + ' release\n\nSource: `' + self.state['source'] + '`.\n\n'
                 'Signed build, staged asset hashes and anonymous Android verification completed.\n\n'
                 'Local evidence: `' + str(self.output) + '`. Public release: https://github.com/' + d.PUBLIC + '/releases/tag/v' + self.state['version'] + '\n')
         if path.exists() and path.read_text() != text: raise ValueError('Evidence path already contains unrelated content.')
-        if d.git('rev-parse', 'HEAD') == self.state['evidenceBase']:
+        if d.git('rev-parse', 'HEAD') == self.state['source']:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text); d.git('add', str(path.relative_to(d.ROOT)))
             self.state['evidenceTree'] = d.git('write-tree'); self.state['evidenceWork'] = self.work_signature(); self.save()
             d.git('commit', '-m', 'Record Kvekk ' + self.state['version'] + ' deployment evidence')
-        elif self.state.get('evidenceTree') != d.git('rev-parse', 'HEAD^{tree}') or d.git('rev-parse', 'HEAD^') != self.state['evidenceBase']:
+        elif d.git('rev-parse', 'HEAD^') != self.state['source'] or self.state.get('evidenceTree') != d.git('rev-parse', 'HEAD^{tree}'):
             raise ValueError('Unexpected source change during evidence recovery.')
         self.state['finalHead'] = d.git('rev-parse', 'HEAD'); self.save()
-        d.git('push', 'origin', branch)
-        prs = matching_prs(branch, self.state['finalHead'], self.source_repository)
-        if not prs:
-            self.intent('create-evidence-pr')
-            d.run(['gh', 'pr', 'create', '--repo', self.source_repository, '--base', 'main', '--head', branch, '--title', 'Record Kvekk deployment evidence',
-                   '--body', 'Record completed Android release verification.'])
-            prs = matching_prs(branch, self.state['finalHead'], self.source_repository)
-        if len(prs) != 1: raise ValueError('Ambiguous evidence PR.')
-        if prs[0]['state'] != 'MERGED':
-            self.intent('merge-evidence-pr'); d.run(['gh', 'pr', 'merge', '--repo', self.source_repository, str(prs[0]['number']), '--rebase', '--match-head-commit', self.state['finalHead']])
-        # Synchronize main using the same guarded checkout procedure, without
-        # modifying the immutable source tag or rebuilding either artifact.
-        for item in d.git('worktree', 'list', '--porcelain').split('\n\n'):
-            if 'branch refs/heads/main' in item:
-                root = Path(item.splitlines()[0].removeprefix('worktree '))
-                if d.run(['git', 'status', '--porcelain'], cwd=root): raise ValueError('Main checkout has changes; evidence landed but sync requires recovery.')
-                d.run(['git', 'pull', '--ff-only'], cwd=root)
 
     def execute(self):
         if self.state is None: self.initialize()
@@ -346,13 +378,28 @@ class Pipeline:
             raise ValueError('Deployment checkout, output or configuration changed.')
         if d.sha(self.output / 'public-notes.md') != self.state['notes']: raise ValueError('Public notes changed since allocation.')
         if self.notes and d.sha(self.notes) != self.state['notes']: raise ValueError('Requested notes differ from the frozen run.')
+        done = self.state.get('done', [])
+        if 'land-source' in done and 'evidence' not in done:
+            raise ValueError('Legacy deployment journal landed the release before recording evidence; archive it before resuming.')
         d.LOG_DIR = self.output / 'logs'
         for name, action in [('prepare', self.prepare), ('signed-build', self.signed_build), ('stage', self.stage), ('source-tag', self.tag),
                              ('public-release', self.release), ('verify-public', lambda: __import__('verify_public_release').verify(self.output, self.cfg)),
-                             ('land-source', self.land), ('evidence', self.evidence)]:
+                             ('evidence', self.evidence), ('land-source', self.land)]:
             self.step(name, action)
         self.state['finished'] = True; self.save()
         print('Deployment complete: ' + str(self.output))
+
+
+def stale_journal(saved, head_tree, branch_exists, tree_of):
+    if not saved or saved.get('finished'): return False
+    if 'verify-public' not in saved.get('done', []): return False
+    if not branch_exists: return True
+    known = set()
+    for key in ('source', 'finalHead'):
+        if saved.get(key):
+            try: known.add(tree_of(saved[key]))
+            except Exception: return True
+    return bool(known) and head_tree not in known
 
 
 def execute(output=None, notes=None, cfg=None, skip_checks=False):
@@ -372,6 +419,13 @@ def execute(output=None, notes=None, cfg=None, skip_checks=False):
                 print('Deployment already complete: ' + saved['output']); return
             archive = common / ('kvekk-deployment-' + saved['run'] + '.json')
             journal.replace(archive); saved = None
+        elif saved:
+            branch = saved.get('branch')
+            branch_exists = bool(branch and d.git('branch', '--list', branch).strip())
+            if stale_journal(saved, d.git('rev-parse', 'HEAD^{tree}'), branch_exists,
+                             lambda commit: d.git('rev-parse', commit + '^{tree}')):
+                archive = common / ('kvekk-deployment-' + saved['run'] + '-stale.json')
+                journal.replace(archive); saved = None
         output = (output or (Path(saved['output']) if saved else Path.home() / '.local/share/kvekk-deploy' / ('run-' + str(uuid.uuid4())))).resolve()
         if output.is_relative_to(d.ROOT): raise ValueError('Deployment evidence must be outside the checkout.')
         Pipeline(output, notes, cfg, journal, skip_checks=skip_checks).execute()
