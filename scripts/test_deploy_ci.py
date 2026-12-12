@@ -723,7 +723,7 @@ class DeployWorkflowStaticAssertionsTest(unittest.TestCase):
                 self.assertEqual(found_secrets, set(), f"Verify step {step['name']!r} must not receive secrets")
                 self.assertNotIn('github.token', raw, f"Verify step {step['name']!r} must not receive github.token")
 
-        self.assertEqual(len(public_steps), 2, f'Unexpected PUBLIC_RELEASE_TOKEN steps: {public_steps}')
+        self.assertEqual(len(public_steps), 3, f'Unexpected PUBLIC_RELEASE_TOKEN steps: {public_steps}')
         self.assertEqual(len(vercel_steps), 0, f'Vercel secrets must not appear in the deploy workflow: {vercel_steps}')
         self.assertNotIn('VERCEL_TOKEN', self.text)
         self.assertGreaterEqual(len(signing_steps), 2)

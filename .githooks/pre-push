@@ -115,6 +115,7 @@ if [ "$needs_deploy_scripts" = "1" ]; then
     scripts/test_deploy.py \
     scripts/test_deploy_pipeline.py \
     scripts/test_deploy_ci.py \
+    scripts/test_ship.py \
     scripts/test_verify_website_release.py
 fi
 
