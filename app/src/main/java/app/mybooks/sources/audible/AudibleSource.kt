@@ -3,6 +3,7 @@ package app.mybooks.sources.audible
 import android.os.Build
 import app.mybooks.sources.AcquisitionPlan
 import app.mybooks.sources.CatalogBook
+import app.mybooks.sources.CatalogDetailSource
 import app.mybooks.sources.CatalogSource
 import app.mybooks.sources.SearchRanking
 import app.mybooks.sources.SourceException
@@ -69,7 +70,7 @@ class AudibleSource internal constructor(
     /** Device fields for the Android registration; tests pass fixed values, production passes the real `android.os.Build`. */
     private val androidDevice: AudibleDeviceMetadata = AudibleDeviceMetadata.UPSTREAM_EMULATOR,
     private val frcEnvironment: () -> AudibleProtocol.FrcEnvironment = { AudibleProtocol.FrcEnvironment("00:00", "0.0.0.0") },
-) : CatalogSource {
+) : CatalogSource, CatalogDetailSource {
 
     constructor(secretStore: SecretStore, client: OkHttpClient = OkHttpClient()) :
         this(secretStore, client, HTTPS_ENDPOINTS, Instant::now, systemDevice(), { systemFrcEnvironment() })
@@ -198,6 +199,16 @@ class AudibleSource internal constructor(
         val market = signedInMarket() ?: AudibleMarkets.US
         val primary = catalogProducts(market, "keywords" to q)
         return expandSeries(q, market, primary)
+    }
+
+    /** Refresh an exact recording's public retail price even for a saved/owned library item. */
+    override suspend fun detail(book: CatalogBook): CatalogBook {
+        require(book.sourceId in setOf(CATALOG_SOURCE_ID, LIBRARY_SOURCE_ID))
+        if (!AudibleParsers.ASIN.matches(book.id)) return book
+        val market = signedInMarket() ?: AudibleMarkets.US
+        val exact = catalogProducts(market, "asins" to book.id).singleOrNull { it.id == book.id } ?: return book
+        // Public price evidence never establishes account ownership or download eligibility.
+        return book.copy(priceLabel = exact.priceLabel ?: book.priceLabel, preview = exact.preview ?: book.preview)
     }
 
     private suspend fun catalogProducts(market: AudibleMarket, param: Pair<String, String>): List<CatalogBook> =

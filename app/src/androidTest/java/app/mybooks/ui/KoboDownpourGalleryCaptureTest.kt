@@ -85,10 +85,10 @@ class KoboDownpourGalleryCaptureTest {
         capture("gallery-kobo-sync-error", "Could not load Kobo audiobooks. Sync to try again, or reconnect if authorization expired.", "Kobo account library request failed")
     }
 
-    private fun downpour(state: String) {
+    private fun downpour(state: String, audioOnDevice: Boolean = false) {
         val app = compose.activity.application as AudiobookApp
         assumeTrue(app.packageName == "app.mybooks.redesignqa")
-        val book = CatalogBook("downpour", "book-gallery-sample", "Sample audiobook", "Sample Author", isbn = "9781250395627")
+        val book = CatalogBook("downpour", "book-gallery-sample", "Sample audiobook", "Sample Author", isbn = "9781250395627", priceLabel = "USD 19.99")
         var clock = 1000L
         val repository = DownpourDownloads(app.library, clock = { clock })
         val session = requireNotNull(repository.access.beginAutomaticCheck(book))
@@ -108,7 +108,15 @@ class KoboDownpourGalleryCaptureTest {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(book.title, style = MaterialTheme.typography.headlineSmall)
                 Text(book.author)
-                DownpourBookActions(app, repository, book)
+                if (audioOnDevice) {
+                    val saved = Book(id = "sample-local-downpour", title = book.title, author = book.author,
+                        sourceId = book.sourceId, sourceBookId = book.id,
+                        tracks = listOf(AudioTrack("file:///sample-downpour-fixture.m4b", "Sample.m4b", durationMs = 60_000, managed = true)))
+                    BookDetailSourceCard(book, book, "Downpour", false, false, book.sourceUrl, "Download",
+                        onMoreResults = {}, onNarrator = {}, onCheckLibrary = {}, onSignIn = {}, onAcquire = {}, onOpenSource = {},
+                        suppressAcquisition = true, providerInformationOnly = true,
+                        downloadAction = { DownpourBookActions(app, repository, book, saved) })
+                } else DownpourBookActions(app, repository, book)
             }
         } } }
         val expected = when (state) {
@@ -119,12 +127,22 @@ class KoboDownpourGalleryCaptureTest {
             else -> "Downpour ownership not verified"
         }
         compose.onNodeWithText(expected).assertExists()
+        if (audioOnDevice) {
+            compose.onNodeWithText("USD 19.99").assertIsDisplayed()
+            compose.onNodeWithText("Audio is on this device").assertIsDisplayed()
+            compose.onNodeWithText("Check library").assertHasClickAction()
+            compose.onNodeWithText("Download").assertDoesNotExist()
+            compose.onNodeWithText("Buy").assertDoesNotExist()
+            capture("gallery-downpour-local-audio", "Audio is on this device", "Downpour source-card component with local audio, retained price and access; duplicate acquisition suppressed")
+            return
+        }
         capture("gallery-downpour-$state", "Open edition on Downpour", "Downpour $state provider access, constructed visible-page evidence")
     }
     @Test fun downpourSignedOut() = downpour("signed-out")
     @Test fun downpourUnmatched() = downpour("unmatched")
     @Test fun downpourEligible() = downpour("eligible")
     @Test fun downpourAppOnly() = downpour("app-only")
+    @Test fun localAudioKeepsDownpourPriceAndAccessWithoutDuplicateAcquisition() = downpour("eligible", audioOnDevice = true)
 
     @Test fun downpourEmptyShelf() = downpour("empty")
 

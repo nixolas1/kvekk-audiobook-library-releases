@@ -174,7 +174,7 @@ class BookDetailsRefinementTest {
         val suppressed = mutableStateOf(true)
         var downloads = 0
         var openings = 0
-        val book = CatalogBook("audible.owned", "B000000001", "Fixture", "Author", language = "English")
+        val book = CatalogBook("audible.owned", "B000000001", "Fixture", "Author", language = "English", priceLabel = "USD 13.49 retail · 1 credit")
         compose.setContent { DesignComponent(ThemeMode.DARK) {
             Column(Modifier.padding(24.dp)) {
                 BookDetailSourceCard(book, book, "Audible", true, true,
@@ -186,6 +186,7 @@ class BookDetailsRefinementTest {
             }
         } }
         compose.onNodeWithText("Download recording").assertDoesNotExist()
+        compose.onNodeWithText("USD 13.49 retail · 1 credit").assertIsDisplayed()
         sourceMenu("Audible", "Recording details")
         compose.onNodeWithText("English").assertIsDisplayed()
         compose.onNodeWithText("Close").performClick()

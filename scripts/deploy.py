@@ -111,10 +111,14 @@ def api(path, paginate=False):
         raise
 
 
-def require_unused_tag(repo, tag, read=api):
+def require_unused_tag(repo, tag, read=api, expected_tag_commit=None):
     for path in (f'repos/{repo}/releases/tags/{tag}', f'repos/{repo}/git/ref/tags/{tag}'):
         try: read(path)
         except NotFound: continue
+        if expected_tag_commit and '/git/ref/' in path:
+            resolved = read(f'repos/{repo}/commits/{tag}')
+            if resolved.get('sha') == expected_tag_commit:
+                continue
         raise ValueError('Public tag/release already exists; never overwrite it.')
     # The tag endpoint can omit drafts. Inspect every authenticated release page.
     pages = read(f'repos/{repo}/releases?per_page=100', paginate=True)

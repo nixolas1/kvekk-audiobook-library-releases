@@ -72,6 +72,7 @@ import app.mybooks.ui.DownloadProgressIndicator
 import app.mybooks.ui.LocalCompactSourceCard
 import app.mybooks.ui.LocalDetailDownloads
 import app.mybooks.ui.LocalSourceCardPrice
+import app.mybooks.ui.SourceOfferActionLabel
 import app.mybooks.ui.SourceCardFooter
 import app.mybooks.ui.SourceLogo
 import app.mybooks.ui.SourceNavigationRow
@@ -321,7 +322,7 @@ internal class HooplaNativeUi(
                                 Text("Stream now", style = MaterialTheme.typography.labelMedium)
                             }
                             FilledTonalButton(enabled = !actionBusy, onClick = ::downloadForOffline) {
-                                Text("Download")
+                                SourceOfferActionLabel("Download")
                             }
                         }
                         checkStatus == HooplaCheckStatus.CHECKING -> {

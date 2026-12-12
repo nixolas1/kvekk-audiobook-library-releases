@@ -271,8 +271,9 @@ class SourceRegistry(context: Context, private val nativeSources: NativeSourceRe
     }
 
     suspend fun detail(book: CatalogBook): CatalogBook = withContext(Dispatchers.IO) {
-        val source = runCatching { store.source(book.sourceId) }.getOrNull() as? CatalogDetailSource
-            ?: return@withContext book
+        val source = if (book.sourceId == AudibleSource.LIBRARY_SOURCE_ID) audible
+            else runCatching { store.source(book.sourceId) }.getOrNull() as? CatalogDetailSource
+        source ?: return@withContext book
         try { source.detail(book).normalizedMetadata() }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: SourceException) { throw e }

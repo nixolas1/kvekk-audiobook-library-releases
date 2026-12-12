@@ -1,0 +1,61 @@
+{
+  "products": [
+    {
+      "title": "This Is How You Lose The Time War",
+      "product_type": "",
+      "handle": "book-d1i2",
+      "metafields": [
+        {
+          "namespace": "book",
+          "value": "[\"Science Fiction & Fantasy\",\"Romance\",\"Science Fiction\",\"Time Travel\",\"Fantasy\"]",
+          "key": "category"
+        },
+        {
+          "namespace": "author",
+          "value": "[\"Amal El-Mohtar\",\"Max Gladstone\"]",
+          "key": "name"
+        },
+        {
+          "namespace": "book",
+          "value": "English",
+          "key": "language"
+        },
+        {
+          "namespace": "book",
+          "value": "Unabridged",
+          "key": "abridgement"
+        },
+        {
+          "namespace": "book",
+          "value": "Adult",
+          "key": "audience"
+        },
+        {
+          "namespace": "narrator",
+          "value": "[\"Cynthia Farrell\",\"Emily Woo Zeller\"]",
+          "key": "name"
+        }
+      ],
+      "variants": [
+        {
+          "price": "17.99",
+          "id": 49347162079536,
+          "sku": "BDd1i2",
+          "available": true,
+          "barcode": "9781508287056",
+          "price_usd": "17.99",
+          "title": "Audiobook"
+        },
+        {
+          "price": "29.99",
+          "id": 49347162112304,
+          "sku": "10d1i2",
+          "available": true,
+          "barcode": "9781508287070",
+          "price_usd": "29.99",
+          "title": "Audio CD"
+        }
+      ]
+    }
+  ]
+}

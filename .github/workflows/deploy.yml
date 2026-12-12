@@ -1,4 +1,4 @@
-name: Public Android and website deploy
+name: Public Android deploy
 
 on:
   workflow_dispatch:
@@ -14,7 +14,7 @@ on:
         type: boolean
         default: false
       preflight_only:
-        description: Run all preflights, token/source checks, and website build only (skip Android build and publish)
+        description: Run token, source archive and browser preflights (skip Android build and publish)
         required: false
         type: boolean
         default: false
@@ -186,7 +186,7 @@ jobs:
         if: ${{ !inputs.dry_run && !inputs.preflight_only }}
         run: python3 scripts/deploy_ci.py verify-public --output "$RUNNER_TEMP/kvekk-deploy"
 
-      - name: Push release commit to main
+      - name: Push release branch for pull request
         if: ${{ !inputs.dry_run && !inputs.preflight_only }}
         env:
           GIT_PUSH_TOKEN: ${{ github.token }}
@@ -197,6 +197,11 @@ jobs:
 
       - name: Record deployment evidence
         if: ${{ !inputs.dry_run && !inputs.preflight_only }}
+        env:
+          GIT_PUSH_TOKEN: ${{ github.token }}
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: credential.helper
+          GIT_CONFIG_VALUE_0: '!f() { printf "username=x-access-token\n"; printf "password=%s\n" "$GIT_PUSH_TOKEN"; }; f'
         run: python3 scripts/deploy_ci.py record-evidence --output "$RUNNER_TEMP/kvekk-deploy"
 
       - name: Write deployment summary

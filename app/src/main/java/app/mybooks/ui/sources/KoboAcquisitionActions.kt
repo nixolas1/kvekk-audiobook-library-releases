@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import app.mybooks.ui.LocalCompactSourceCard
 import app.mybooks.ui.LocalSourceCardPrice
+import app.mybooks.ui.SourceOfferActionLabel
 import app.mybooks.ui.SourceCardFooter
 import app.mybooks.sources.kobo.KoboSource
 import androidx.compose.ui.unit.dp
@@ -56,7 +57,7 @@ internal fun KoboAcquisitionActions(repository: KoboLibraryRepository, offer: Ca
                         Text("Check library", style = MaterialTheme.typography.labelMedium)
                     }
                     if (!checking && !libraryUnavailable && exactOwned == null && targetBook?.hasAudio != true) KoboSource.productUrl(offer.sourceUrl.orEmpty())?.let { url ->
-                        FilledTonalButton(onClick = { runCatching { uri.openUri(url) }.onFailure { notice = "No browser could open this edition." } }) { Text("Buy") }
+                        FilledTonalButton(onClick = { runCatching { uri.openUri(url) }.onFailure { notice = "No browser could open this edition." } }) { SourceOfferActionLabel("Buy") }
                     }
                 }
             }

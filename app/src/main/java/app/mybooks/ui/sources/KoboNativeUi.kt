@@ -40,7 +40,7 @@ internal class KoboNativeUi(
     )
 
     override fun hasCatalogActions(book: CatalogBook) = book.sourceId == sourceId
-    @Composable override fun CatalogActions(book: CatalogBook) { CatalogAcquisition(book) }
+    @Composable override fun CatalogActions(book: CatalogBook) { CatalogAcquisition(book, targetBook = null) }
     @Composable override fun CatalogAcquisition(book: CatalogBook, targetBook: Book?) {
         repository?.let { KoboAcquisitionActions(it, book, targetBook) }
         if (repository == null || !LocalCompactSourceCard.current) OfficialActions(book.sourceUrl)

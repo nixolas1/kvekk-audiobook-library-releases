@@ -665,6 +665,7 @@ internal fun detailNextInSeries(seed: CatalogBook, candidates: List<CatalogBook>
                                 isLibbySourceId(offer.sourceId) && access.loans.any { loan ->
                                     libbyLoanMatches(offer, loan) && libbyLoanMatches(targetBook.discoveryBook(), loan)
                                 }),
+                    providerInformationOnly = offer.sourceId == "downpour" && targetBook?.hasAudio == true,
                     libraryCheckUnavailable = libraryCheckUnavailable,
                     libraryAbsenceConfirmed = confirmedLibraryIds != null && app.sources.audible.libraryAbsenceConfirmed(offer),
                     releasePending = releasePending,

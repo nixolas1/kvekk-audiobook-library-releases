@@ -27,7 +27,7 @@ internal val LocalSourceCardPrice = staticCompositionLocalOf<String?> { null }
 
 @Composable internal fun SourceCardFooter(price: String?, status: String? = null, actions: @Composable RowScope.() -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 4.dp)) {
+        Column(Modifier.weight(1f).padding(end = 8.dp, top = 4.dp, bottom = 4.dp)) {
             price?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.titleSmall) }
             status?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Muted) }
         }
@@ -54,6 +54,7 @@ internal fun detailLoanStatusLabel(offer: CatalogBook): String =
     onCheckLibrary: () -> Unit, onSignIn: () -> Unit, onAcquire: () -> Unit, onOpenSource: () -> Unit,
     downloadAction: (@Composable () -> Unit)? = null,
     suppressAcquisition: Boolean = false,
+    providerInformationOnly: Boolean = false,
     libraryAbsenceConfirmed: Boolean = false,
     libraryCheckUnavailable: Boolean = false,
     releasePending: Boolean = detailReleaseIsFuture(offer.releaseDate),
@@ -77,7 +78,7 @@ internal fun detailLoanStatusLabel(offer: CatalogBook): String =
     var details by remember(offer.sourceId, offer.id) { mutableStateOf(false) }
     Surface(modifier = Modifier.testTag(detailSourceCardTag(offer.sourceId, cardTagSuffix)), shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.fillMaxWidth().padding(start = 12.dp, top = 4.dp, end = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 SourceLogo(offer.sourceId)
                 Spacer(Modifier.width(8.dp))
@@ -129,7 +130,7 @@ internal fun detailLoanStatusLabel(offer: CatalogBook): String =
                 if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodySmall)
                 Text(narrator, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
             } else if (facts.isNotEmpty()) Text(facts.joinToString(" · "), color = Muted, style = MaterialTheme.typography.bodySmall)
-            val providerFooter = downloadAction != null && !isAudible && !suppressAcquisition && matchingLoanCount <= 1
+            val providerFooter = downloadAction != null && !isAudible && (!suppressAcquisition || providerInformationOnly) && matchingLoanCount <= 1
             if (trustedLibby) {
                 // One card per edition: the shared recording facts stay above, each library gets its own row and action.
                 LibbyOfferRows(group = editions.ifEmpty { listOf(offer) }, sourceName = sourceName, connected = libbyConnected, loans = libbyLoans, holds = libbyHolds,
@@ -155,11 +156,12 @@ internal fun detailLoanStatusLabel(offer: CatalogBook): String =
                     if (!suppressAcquisition && matchingLoanCount <= 1 && !(isAudible && downloadable && downloadAction != null) && !(isAudible && isOwned && releasePending)) {
                         FilledTonalButton(onClick = if (isAudible && !isOwned) onOpenSource else onAcquire,
                             enabled = !isAudible || isOwned || landingPage != null) {
-                            Text(when {
+                            val label = when {
                                 isAudible && !isOwned -> "Buy"
                                 matchingLoanCount == 1 || acquisitionLabel == "Download from $sourceName" -> "Download"
                                 else -> acquisitionLabel
-                            })
+                            }
+                            SourceOfferActionLabel(label)
                         }
                     }
                 }
@@ -254,12 +256,12 @@ internal fun detailLoanStatusLabel(offer: CatalogBook): String =
                     })
                 }
                 rowLoans.size > 1 -> TextButton(onClick = onManageLoan) { Text("Manage loans") }
-                rowLoans.isNotEmpty() -> if (!suppressAcquisition) FilledTonalButton(onClick = acquire, modifier = Modifier.heightIn(min = 48.dp)) { Text("Download") }
+                rowLoans.isNotEmpty() -> if (!suppressAcquisition) FilledTonalButton(onClick = acquire, modifier = Modifier.heightIn(min = 48.dp)) { SourceOfferActionLabel("Download") }
                 hold != null || placed?.action == LibbyLendingAction.HOLD -> TextButton(onClick = openInLibby) { Text("Open in Libby") }
                 !connected -> FilledTonalButton(onClick = { onConnect(rowOffer) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Connect") }
                 libbyOfferAvailability(rowOffer) == null -> TextButton(onClick = openInLibby) { Text("Check in Libby") }
                 else -> FilledTonalButton(onClick = start, enabled = !busy, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(if (libbyOfferAvailability(rowOffer) == "Available now") "Borrow" else "Place hold")
+                    SourceOfferActionLabel(if (libbyOfferAvailability(rowOffer) == "Available now") "Borrow" else "Place hold")
                 }
             }
         }
@@ -269,4 +271,19 @@ internal fun detailLoanStatusLabel(offer: CatalogBook): String =
             TextButton(onClick = openInLibby) { Text("Open in Libby") }
         }
     }
+}
+
+/** Decorative icons reinforce the action while its text remains the accessible label. */
+@Composable internal fun RowScope.SourceOfferActionLabel(label: String) {
+    val icon = when {
+        label == "Buy" -> Icons.AutoMirrored.Rounded.OpenInNew
+        label == "Place hold" || label == "Borrow" || label == "Borrow or download" -> Icons.Rounded.LibraryBooks
+        label.startsWith("Download", ignoreCase = true) -> Icons.Rounded.Download
+        else -> null
+    }
+    if (icon != null) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+    }
+    Text(label)
 }

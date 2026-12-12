@@ -55,6 +55,37 @@ class AudibleReleasesTest {
 
     private fun fetch(author: String, s: AudibleSource = source()): List<CatalogBook> = runBlocking { s.newAudioByAuthor(author) }
 
+    @Test fun exactDetailAddsRetailPriceToOwnedRecordingWithoutChangingOwnership() = runBlocking {
+        val s = source(signedInStore(AudibleMarkets.UK.id))
+        val saved = CatalogBook(AudibleSource.LIBRARY_SOURCE_ID, "1508287058", "Saved title", "Saved author")
+        val product = product(saved.id, "Public title", "Public author").put("price", JSONObject()
+            .put("list_price", JSONObject().put("base", 13.489999771118164).put("currency_code", "GBP").put("type", "list"))
+            .put("credit_price", 1.0))
+        server.enqueue(page(product))
+        val detail = s.detail(saved)
+        assertEquals(saved.copy(priceLabel = "GBP 13.49 retail · 1 credit"), detail)
+        assertNull(s.confirmedLibraryIds.value)
+        val request = server.takeRequest()
+        assertEquals(saved.id, request.requestUrl!!.queryParameter("asins"))
+        assertNull(request.requestUrl!!.queryParameter("keywords"))
+        assertNull(request.getHeader("x-adp-signature"))
+        assertEquals(listOf("api.audible.co.uk"), hosts)
+    }
+
+    @Test fun exactDetailDoesNotTransferAnotherRecordingPriceOrEraseSavedPrice() = runBlocking {
+        val s = source()
+        val seed = CatalogBook(AudibleSource.CATALOG_SOURCE_ID, "1508287058", "Saved", "Author", priceLabel = "USD 13.49 retail")
+        server.enqueue(page(product("B000000001", "Wrong recording", "Author").put("price", JSONObject()
+            .put("list_price", JSONObject().put("base", 1).put("currency_code", "USD").put("type", "list")))))
+        assertEquals(seed, s.detail(seed))
+        server.takeRequest()
+        server.enqueue(page(product(seed.id, "Exact recording", "Author")))
+        assertEquals(seed, s.detail(seed))
+        server.takeRequest()
+        assertEquals(seed.copy(id = "invalid"), s.detail(seed.copy(id = "invalid")))
+        assertEquals(2, server.requestCount)
+    }
+
     @Test fun requestUsesAuthorFilterNewestFirstSortAndPublicHost() {
         server.enqueue(page(product("B000000001", "Soon", "Brandon Sanderson", date = "2026-12-10")))
         fetch("  Brandon   Sanderson ")

@@ -82,6 +82,14 @@ class DownpourSource(private val fetcher: HttpFetcher = OkHttpFetcher()) : Catal
                 val formats = variants.mapNotNull { (it["title"] as? JsonPrimitive)?.contentOrNull?.trim()?.lowercase() }
                 if (formats.isNotEmpty() && formats.none { it == "audiobook" }) return@mapNotNull null
                 val audiobookOnly = formats.isNotEmpty() && formats.all { it == "audiobook" }
+                // Boost's default price is product-wide and can belong to a physical edition.
+                // The explicitly named USD field belongs to this exact digital variant, but does
+                // not include storefront promotions. Keep that limitation visible to listeners.
+                val audioVariant = variants.singleOrNull { (it["title"] as? JsonPrimitive)?.contentOrNull?.trim()?.equals("Audiobook", true) == true }
+                val listPrice = audioVariant?.takeUnless { (it["available"] as? JsonPrimitive)?.booleanOrNull == false }
+                    ?.let { (it["price_usd"] as? JsonPrimitive)?.contentOrNull }
+                    ?.let { app.mybooks.sources.purchase.StorefrontPrice.amount(it, "USD") }
+                    ?.let { "$it (list price)" }
                 fun names(namespace: String): String? {
                     val fields = (item["metafields"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter {
                         (it["namespace"] as? JsonPrimitive)?.contentOrNull == namespace && (it["key"] as? JsonPrimitive)?.contentOrNull == "name"
@@ -97,7 +105,7 @@ class DownpourSource(private val fetcher: HttpFetcher = OkHttpFetcher()) : Catal
                     ?.let { UrlPolicy.allowedHttpsOrNull(it, setOf("cdn.shopify.com", "downpour.com", "www.downpour.com")) }
                 CatalogBook(ID, handle, title, names("author") ?: "Unknown author", description = app.mybooks.sources.TextSanitizer.paragraphs(text("body_html")),
                     coverUrl = image, sourceUrl = productUrl(handle), narrator = if (audiobookOnly) names("narrator") else null,
-                    availabilityLabel = "Check edition and availability on Downpour")
+                    priceLabel = listPrice, availabilityLabel = "Check edition and availability on Downpour")
             }.distinctBy { it.id }
         }
 
@@ -116,6 +124,52 @@ class DownpourSource(private val fetcher: HttpFetcher = OkHttpFetcher()) : Catal
                     sourceUrl = productUrl(handle), availabilityLabel = "Check edition and availability on Downpour")
             }.distinctBy { it.id }
         }
+        /** Mixed-format prices need an explicit offer-to-digital-variant link. */
+        private fun audiobookOfferPrice(doc: org.jsoup.nodes.Document, handle: String): String? {
+            fun objects(value: JsonElement?): List<JsonObject> = when (value) {
+                is JsonObject -> listOf(value) + value.values.flatMap(::objects)
+                is JsonArray -> value.flatMap(::objects)
+                else -> emptyList()
+            }
+            fun JsonObject.text(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
+            fun sameProduct(raw: String?): Boolean {
+                val url = raw?.toHttpUrlOrNull() ?: return false
+                return url.isHttps && url.host in setOf("downpour.com", "www.downpour.com") && url.port == 443 &&
+                    url.username.isEmpty() && url.password.isEmpty() && url.encodedPath.trimEnd('/') == "/products/$handle"
+            }
+            val json = doc.select("script[type=application/json], script[type=application/ld+json]")
+                .flatMap { runCatching { objects(SourceJson.parse(it.data())) }.getOrDefault(emptyList()) }
+            // Match a Shopify product object by its own handle; unrelated recommendations cannot
+            // nominate a cheaper variant. Unknown or duplicate digital variants remain unpriced.
+            val variants = json.filter { it.text("handle") == handle }
+                .flatMap { (it["variants"] as? JsonArray).orEmpty() }.mapNotNull { it as? JsonObject }
+                .filter { it.text("title")?.equals("Audiobook", true) == true }
+                .distinctBy { it.text("id") to it.text("sku") }
+            val variant = variants.singleOrNull() ?: return null
+            if ((variant["available"] as? JsonPrimitive)?.booleanOrNull == false) return null
+            val prices = json.filter { row ->
+                val types = when (val type = row["@type"]) {
+                    is JsonArray -> type.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                    is JsonPrimitive -> listOf(type.content)
+                    else -> emptyList()
+                }
+                types.any { it in setOf("Product", "Audiobook") } && (sameProduct(row.text("url")) || sameProduct(row.text("@id")))
+            }.flatMap { objects(it["offers"]) }.mapNotNull { offer ->
+                if (offer.text("@type") != "Offer" || offer.containsKey("eligibleCustomerType")) return@mapNotNull null
+                if (offer.text("availability")?.substringAfterLast('/') in setOf("OutOfStock", "Discontinued", "SoldOut")) return@mapNotNull null
+                val offerUrl = offer.text("url")?.toHttpUrlOrNull()
+                val variantMatch = sameProduct(offer.text("url")) && variant.text("id")?.let { it == offerUrl?.queryParameter("variant") } == true
+                val skuMatch = !variant.text("sku").isNullOrBlank() && variant.text("sku") == offer.text("sku")
+                // Conflicting identifiers must not let the digital SKU relabel a CD offer.
+                if (offer.text("sku") != null && variant.text("sku") != null && !skuMatch) return@mapNotNull null
+                if (offerUrl?.queryParameter("variant") != null && !variantMatch) return@mapNotNull null
+                if (!variantMatch && !skuMatch) return@mapNotNull null
+                val currency = offer.text("priceCurrency")?.takeIf { it.matches(Regex("[A-Z]{3}")) } ?: return@mapNotNull null
+                app.mybooks.sources.purchase.StorefrontPrice.amount(offer.text("price"), currency)?.takeUnless { "currency unreported" in it }
+            }.distinct()
+            return prices.singleOrNull()
+        }
+
         /** Labels and audiobook variant markers are observed on the official recording page. */
         fun enrichProduct(book: CatalogBook, html: String): CatalogBook {
             val doc = Jsoup.parse(html, productUrl(book.id))
@@ -153,7 +207,7 @@ class DownpourSource(private val fetcher: HttpFetcher = OkHttpFetcher()) : Catal
                 durationMs = ((hours * 60 + minutes) * 60_000).takeIf { it > 0 && hours < 1000 } ?: book.durationMs,
                 releaseDate = field("Release")?.takeIf { it.matches(Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}")) } ?: book.releaseDate,
                 language = field("Language") ?: book.language, isbn = isbn ?: book.isbn,
-                priceLabel = if (doc.select("[data-variant-options]").isEmpty() || doc.select("[data-variant-options]").any { !it.attr("data-variant-options").equals("audiobook", true) }) book.priceLabel
+                priceLabel = audiobookOfferPrice(doc, book.id) ?: if (doc.select("[data-variant-options]").isEmpty() || doc.select("[data-variant-options]").any { !it.attr("data-variant-options").equals("audiobook", true) }) book.priceLabel
                     else app.mybooks.sources.purchase.StorefrontPrice.product(doc, productUrl(book.id)) ?: book.priceLabel)
         }
     }

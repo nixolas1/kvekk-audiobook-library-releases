@@ -32,6 +32,7 @@ import app.mybooks.downloads.TransferStates
 import app.mybooks.sources.CatalogBook
 import app.mybooks.ui.LocalCompactSourceCard
 import app.mybooks.ui.LocalSourceCardPrice
+import app.mybooks.ui.SourceOfferActionLabel
 import app.mybooks.ui.SourceCardFooter
 import app.mybooks.ui.LocalDetailDownloads
 import app.mybooks.ui.Cover
@@ -70,7 +71,7 @@ internal class LibroNativeUi(private val app: AudiobookApp, private val reposito
     private val acquisitionRefresh by lazy { LibroAcquisitionRefresh(accountAdapter) }
     @Composable private fun account(): LibroAccountUi = accountAdapter
     override fun hasCatalogActions(book: CatalogBook) = book.sourceId == sourceId
-    @Composable override fun CatalogActions(book: CatalogBook) { CatalogAcquisition(book) }
+    @Composable override fun CatalogActions(book: CatalogBook) { CatalogAcquisition(book, targetBook = null) }
     @Composable override fun CatalogAcquisition(book: CatalogBook, targetBook: Book?) {
         Acquisition(book, targetBook, showPurchase = true)
     }
@@ -152,7 +153,7 @@ internal class LibroNativeUi(private val app: AudiobookApp, private val reposito
                         }
                         if (showPurchase && state.mayOfferPurchase()) FilledTonalButton(onClick = {
                             runCatching { uri.openUri(LibroSource.productUrl(book.id)) }.onFailure { browserError = "No browser could open this edition." }
-                        }) { Text("Buy") }
+                        }) { SourceOfferActionLabel("Buy") }
                     }
                 }
                 if (state == LibroAcquisitionState.FILES) Text("Use Files in your Libro.fm library for this recording's MP3 download.", style = MaterialTheme.typography.bodySmall)
@@ -219,7 +220,8 @@ internal class LibroNativeUi(private val app: AudiobookApp, private val reposito
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(8.dp))
             }
-            Text(if (queued) "Queued in Downloads" else if (busy) "Starting…" else if (LocalCompactSourceCard.current) "Download" else "Download M4B from Libro.fm")
+            if (queued || busy) Text(if (queued) "Queued in Downloads" else "Starting…")
+            else SourceOfferActionLabel(if (LocalCompactSourceCard.current) "Download" else "Download M4B from Libro.fm")
         }
         notice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }

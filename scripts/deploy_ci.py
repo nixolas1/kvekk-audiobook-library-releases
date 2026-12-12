@@ -155,10 +155,9 @@ def verify_clean_at(commit, log_dir=None):
 
 
 def verify_frozen_source(state, cfg, log_dir=None):
+    # Android releases freeze the committed app source. The website deploys
+    # independently; prepare does not build or record website/dist.
     verify_clean_at(state['source'], log_dir=log_dir)
-    dist = d.ROOT / cfg['website']['dist']
-    if dp.tree_hash(dist) != state['website']:
-        raise ValueError('Prepared website dist changed since prepare; refusing to proceed.')
 
 
 def fetch_public_manifest():
@@ -307,6 +306,13 @@ def cmd_stage(output, cfg):
     verify_frozen_source(state, cfg, log_dir=log_dir)
     d.LOG_DIR = log_dir
     d.stage(output, cfg)
+    # When source and releases share a repository, cmd_tag publishes the frozen
+    # source commit, rather than the older default-branch head used by staging.
+    if d.PUBLIC in verify_private_origin(log_dir=log_dir):
+        receipt_path = output / 'stage.json'
+        receipt = json.loads(receipt_path.read_text())
+        receipt['publicTarget'] = state['source']
+        dp.atomic(receipt_path, receipt)
     state['stageHash'] = d.sha(output / 'stage.json')
     save_state(output, state)
     print(f"Staged public release assets for Kvekk {state['version']}.")
@@ -362,7 +368,14 @@ def cmd_publish_public(output, cfg):
     if tag != 'v' + state['version']:
         raise ValueError('State tag disagrees with state version.')
 
-    d.require_unused_tag(d.PUBLIC, tag, read=lambda p, paginate=False: api(p, paginate=paginate, log_dir=log_dir))
+    same_repository = d.PUBLIC in verify_private_origin(log_dir=log_dir)
+    if same_repository and receipt['publicTarget'] != state['source']:
+        raise ValueError('Public target differs from frozen source commit.')
+    d.require_unused_tag(
+        d.PUBLIC, tag,
+        read=lambda p, paginate=False: api(p, paginate=paginate, log_dir=log_dir),
+        expected_tag_commit=state['source'] if same_repository else None,
+    )
 
     marker = f"<!-- kvekk-deploy:{state['run']} -->"
     endpoint = f'repos/{d.PUBLIC}/releases'
@@ -436,13 +449,14 @@ def cmd_push_release(output, cfg):
     remote_main = git('rev-parse', 'origin/main', log_dir=log_dir)
     remote_tree = git('rev-parse', 'origin/main^{tree}', log_dir=log_dir)
     source_tree = git('rev-parse', state['source'] + '^{tree}', log_dir=log_dir)
-    if remote_tree == source_tree:
-        print('origin/main already matches the released tree.')
-        return
-    if remote_main != state['base']:
+    if remote_tree != source_tree and remote_main != state['base']:
         raise ValueError('origin/main advanced since release preparation; refusing non-fast-forward push.')
-    git('push', 'origin', 'HEAD:refs/heads/main', log_dir=log_dir)
-    print(f"Pushed release commit {state['source']} to origin/main.")
+    branch = 'codex/release-' + state['version']
+    git('checkout', '-b', branch, log_dir=log_dir)
+    git('push', 'origin', f'HEAD:refs/heads/{branch}', log_dir=log_dir)
+    state['releaseBranch'] = branch
+    save_state(output, state)
+    print(f"Pushed release commit {state['source']} to {branch}; merge through a pull request.")
 
 
 def actions_run_url():
@@ -462,10 +476,10 @@ def cmd_record_evidence(output, cfg):
     git('fetch', 'origin', 'main', log_dir=log_dir)
     if git('status', '--porcelain', log_dir=log_dir):
         raise ValueError('Working tree must be clean before recording deployment evidence.')
-    if git('branch', '--show-current', log_dir=log_dir) != 'main':
-        raise ValueError('Evidence commit must be recorded on branch main.')
-    if git('rev-parse', 'HEAD', log_dir=log_dir) != git('rev-parse', 'origin/main', log_dir=log_dir):
-        raise ValueError('origin/main differs from HEAD; refusing to push evidence.')
+    branch = state.get('releaseBranch')
+    if branch != 'codex/release-' + state['version'] or git('branch', '--show-current', log_dir=log_dir) != branch:
+        raise ValueError('Evidence commit must be recorded on the prepared release branch.')
+    verify_clean_at(state['source'], log_dir=log_dir)
 
     version = state['version']
     rel_path = Path('docs/development') / f"verification-{version.replace('.', '-')}-public-release.md"
@@ -479,7 +493,7 @@ def cmd_record_evidence(output, cfg):
         '',
         f"Source: `{state['source']}`.",
         '',
-        'Signed build, staged asset hashes, anonymous Android verification, live HTTPS checks and actual homepage screenshot completed via remote GitHub Actions deployment.',
+        'Signed build, staged asset hashes and anonymous Android verification completed via remote GitHub Actions deployment. The website deploys independently and was not verified by this run.',
         '',
         f'- Public release: {release_url}',
         f'- Production website: {website_url}',
@@ -496,7 +510,7 @@ def cmd_record_evidence(output, cfg):
     if git('status', '--porcelain', log_dir=log_dir):
         git('add', str(rel_path), log_dir=log_dir)
         git('commit', '-m', f'Record Kvekk {version} deployment evidence', log_dir=log_dir)
-        git('push', 'origin', 'HEAD:refs/heads/main', log_dir=log_dir)
+        git('push', 'origin', f'HEAD:refs/heads/{branch}', log_dir=log_dir)
     print(f'Recorded deployment evidence at {rel_path}.')
     return evidence_path
 
@@ -505,7 +519,7 @@ def cmd_summary(output, dry_run, cfg, preflight_only=False):
     output = resolve_output(output)
     if preflight_only:
         heading = '## Kvekk Deployment Summary (Preflight Only)'
-        mode_line = '- **Mode**: Preflight only (tokens, source archive, browser preflight, and website build/tests; Android build and publish skipped)'
+        mode_line = '- **Mode**: Preflight only (tokens, source archive and browser preflight; Android build and publish skipped)'
     elif dry_run:
         heading = '## Kvekk Deployment Summary (Dry Run)'
         mode_line = '- **Mode**: Dry run (build and stage only; nothing published or pushed)'
@@ -519,6 +533,9 @@ def cmd_summary(output, dry_run, cfg, preflight_only=False):
         state = json.loads(state_file.read_text())
         lines.append(f"- **Version**: `{state['version']}` (versionCode `{state['code']}`, tag `{state['tag']}`)")
         lines.append(f"- **Source commit**: `{state['source']}`")
+        if state.get('releaseBranch'):
+            repo = os.environ.get('GITHUB_REPOSITORY', d.PUBLIC)
+            lines.append(f"- **Release pull request**: https://github.com/{repo}/compare/main...{state['releaseBranch']}?expand=1 (create and merge after required checks)")
     else:
         lines.append('- **Status**: Stopped before release preparation completed.')
 
