@@ -30,12 +30,12 @@ def run_info(repo, run_id):
 
 def validate_run(state, info):
     repo = state['repository']
+    title = 'Ship ' + state['request'] if state.get('request') else 'Public Android deploy'
     if (info.get('databaseId') != state['runId'] or info.get('headSha') != state['source']
             or info.get('event') != 'workflow_dispatch' or info.get('path') != '.github/workflows/deploy.yml'
             or info.get('headBranch') != 'main' or info.get('repository') != repo
-            or info.get('headRepository') != repo or info.get('workflowName') != 'Public Android deploy'):
+            or info.get('headRepository') != repo or info.get('workflowName') not in ('Public Android deploy', title)):
         raise ValueError('Run does not match the frozen production dispatch.')
-    title = 'Ship ' + state['request'] if state.get('request') else 'Public Android deploy'
     if info.get('displayTitle') != title:
         raise ValueError('Run request identifier differs from the journal.')
 

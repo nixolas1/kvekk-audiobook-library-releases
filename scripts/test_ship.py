@@ -60,6 +60,25 @@ class ShipTests(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 ship.validate_run(state, self.production_info(**changes))
 
+    def test_rest_dynamic_run_name_matches_frozen_request(self):
+        state = dict(repository=ship.ci.d.PUBLIC, runId=48982909436, source='a' * 40,
+                     request='2524097a7f4a4ce583320b27ae1bc5c6')
+        title = 'Ship ' + state['request']
+        raw = dict(id=state['runId'], status='queued', conclusion=None,
+                   html_url='https://github.com/' + state['repository'] + '/actions/runs/' + str(state['runId']),
+                   head_sha=state['source'], event='workflow_dispatch', name=title, display_title=title,
+                   path='.github/workflows/deploy.yml', head_branch='main',
+                   repository=dict(full_name=state['repository']), head_repository=dict(full_name=state['repository']),
+                   run_attempt=1)
+        with patch.object(ship, 'gh', return_value=json.dumps(raw)):
+            info = ship.run_info(state['repository'], state['runId'])
+        ship.validate_run(state, info)
+        ship.validate_run(state, dict(info, workflowName='Public Android deploy'))
+        for changes in [dict(workflowName='Ship other'), dict(displayTitle='Ship other'),
+                        dict(workflowName='Ship other', displayTitle='Ship other')]:
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                ship.validate_run(state, dict(info, **changes))
+
     def test_prepare_recovery_rejects_gradle_injection(self):
         from test_deploy_ci import _make_git_fixture
         with tempfile.TemporaryDirectory() as folder:
