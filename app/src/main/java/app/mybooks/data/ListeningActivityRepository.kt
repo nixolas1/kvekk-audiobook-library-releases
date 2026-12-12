@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 data class ListeningDay(val date: String, val durationMs: Long)
 data class ListeningCompletion(val workKey: String, val day: String, val kind: String, val bookId: String? = null, val title: String = "", val completedAt: Long? = null, val sessionId: String? = null)
-data class ListeningSession(val id: String, val bookId: String, val title: String, val startedAt: Long, val durationMs: Long, val day: String = "")
+data class ListeningSession(val id: String, val bookId: String, val title: String, val startedAt: Long, val durationMs: Long, val day: String = "", val recordedHour: Int? = null)
 data class ListeningActivityState(
     val trackingStartedAt: Long = 0,
     val enabled: Boolean = true,
@@ -105,7 +105,7 @@ class ListeningActivityRepository private constructor(context: Context) {
     }
     private val events = Channel<Event>(Channel.UNLIMITED)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private data class Slice(val session: String, val book: Book, val day: String, val start: Long, var duration: Long)
+    private data class Slice(val session: String, val book: Book, val day: String, val start: Long, val hour: Int, var duration: Long)
     init {
         var awaiting: CompletableDeferred<Unit>? = null
         val writer = scope.launch(CoroutineExceptionHandler { _, _ -> /* Published and propagated below. */ }) {
@@ -125,11 +125,11 @@ class ListeningActivityRepository private constructor(context: Context) {
                     db.beginTransaction()
                     try {
                         pending.forEach { slice ->
-                            // One row per session/day, including across successive bounded checkpoints.
-                            val id = "${slice.session}:${slice.day}"
+                            // One compact row per session/day/hour; measured intervals never fill playback pauses.
+                            val id = "${slice.session}:${slice.day}:${slice.hour}"
                             db.insertWithOnConflict("activity_slices", null, ContentValues().apply {
                                 put("id", id); put("session", slice.session); put("bookId", slice.book.id)
-                                put("title", slice.book.title); put("day", slice.day); put("startedAt", slice.start); put("durationMs", 0)
+                                put("title", slice.book.title); put("day", slice.day); put("hour", slice.hour); put("startedAt", slice.start); put("durationMs", 0)
                             }, SQLiteDatabase.CONFLICT_IGNORE)
                             db.execSQL("UPDATE activity_slices SET durationMs=durationMs+? WHERE id=?", arrayOf(slice.duration, id))
                         }
@@ -148,10 +148,10 @@ class ListeningActivityRepository private constructor(context: Context) {
                     val book = cachedBook ?: continue
                     if (lastBook != book.id || event.startedAt - lastEnd !in -5_000L..30_000L) { flush(true); session = UUID.randomUUID().toString() }
                     var offset = 0L
-                    splitListeningDays(event.startedAt, event.duration, event.zone).forEach { part ->
+                    splitListeningHours(event.startedAt, event.duration, event.zone).forEach { part ->
                         val prior = pending.lastOrNull()
-                        if (prior != null && prior.session == session && prior.day == part.date) prior.duration += part.durationMs
-                        else pending += Slice(session, book, part.date, event.startedAt + offset, part.durationMs)
+                        if (prior != null && prior.session == session && prior.day == part.date && prior.hour == part.hour) prior.duration += part.durationMs
+                        else pending += Slice(session, book, part.date, event.startedAt + offset, part.hour, part.durationMs)
                         offset += part.durationMs
                     }
                     lastBook = book.id; lastEnd = event.startedAt + event.duration
@@ -230,8 +230,8 @@ class ListeningActivityRepository private constructor(context: Context) {
         db.rawQuery("SELECT startedAt,enabled,startedDay FROM activity_meta WHERE id=1", null).use { if (it.moveToFirst()) { started = it.getLong(0); enabled = it.getInt(1) != 0; startedDay = it.getString(2) } }
         val days = buildList { db.rawQuery("SELECT day,SUM(durationMs) FROM activity_slices GROUP BY day ORDER BY day", null).use { while (it.moveToNext()) add(ListeningDay(it.getString(0), it.getLong(1))) } }
         val completions = buildList { db.rawQuery("SELECT workKey,day,kind,bookId,title,id,completedAt,sessionId FROM activity_completions", null).use { while (it.moveToNext()) add(ListeningCompletion(it.getString(0), it.getString(1), it.getString(2), it.getString(3) ?: legacyCompletionBookId(it.getString(5)), it.getString(4).orEmpty(), if (it.isNull(6)) null else it.getLong(6), it.getString(7) ?: legacyCompletionSessionId(it.getString(5)))) } }
-        val sessions = buildList { db.rawQuery("SELECT session,bookId,title,startedAt,durationMs,day FROM activity_slices ORDER BY startedAt DESC", null).use {
-            while (it.moveToNext()) add(ListeningSession(it.getString(0), it.getString(1), it.getString(2), it.getLong(3), it.getLong(4), it.getString(5)))
+        val sessions = buildList { db.rawQuery("SELECT session,bookId,title,startedAt,durationMs,day,hour FROM activity_slices ORDER BY startedAt DESC", null).use {
+            while (it.moveToNext()) add(ListeningSession(it.getString(0), it.getString(1), it.getString(2), it.getLong(3), it.getLong(4), it.getString(5), if (it.isNull(6)) null else it.getInt(6)))
         } }
         return ListeningActivityState(trackingStartedAt = started, enabled = enabled, trackingStartedDay = startedDay, days = days, completions = completions, sessions = sessions)
     }
@@ -241,14 +241,15 @@ class ListeningActivityRepository private constructor(context: Context) {
     }
 }
 
-private class ActivityDatabase(context: Context) : SQLiteOpenHelper(context, "listening-activity-v1.db", null, 2) {
+internal class ActivityDatabase(context: Context, name: String = "listening-activity-v1.db") : SQLiteOpenHelper(context, name, null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE activity_meta(id INTEGER PRIMARY KEY,startedAt INTEGER NOT NULL,enabled INTEGER NOT NULL,startedDay TEXT NOT NULL)")
-        db.execSQL("CREATE TABLE activity_slices(id TEXT PRIMARY KEY,session TEXT NOT NULL,bookId TEXT NOT NULL,title TEXT NOT NULL,day TEXT NOT NULL,startedAt INTEGER NOT NULL,durationMs INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE activity_slices(id TEXT PRIMARY KEY,session TEXT NOT NULL,bookId TEXT NOT NULL,title TEXT NOT NULL,day TEXT NOT NULL,startedAt INTEGER NOT NULL,durationMs INTEGER NOT NULL,hour INTEGER)")
         db.execSQL("CREATE INDEX activity_day ON activity_slices(day)")
         db.execSQL("CREATE TABLE activity_completions(id TEXT PRIMARY KEY,workKey TEXT NOT NULL,day TEXT NOT NULL,kind TEXT NOT NULL,bookId TEXT,title TEXT NOT NULL DEFAULT '',completedAt INTEGER,sessionId TEXT)")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 3) db.execSQL("ALTER TABLE activity_slices ADD COLUMN hour INTEGER")
         if (oldVersion < 2) {
             db.execSQL("ALTER TABLE activity_completions ADD COLUMN bookId TEXT")
             db.execSQL("ALTER TABLE activity_completions ADD COLUMN title TEXT NOT NULL DEFAULT ''")

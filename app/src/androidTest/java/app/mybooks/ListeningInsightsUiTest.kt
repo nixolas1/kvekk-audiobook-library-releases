@@ -32,6 +32,45 @@ class ListeningInsightsUiTest {
         repeat(minutes * 12) { index -> ledger.recordInterval(book.id, 5_000, at(daysAgo) + index * 5_000L) }
         ledger.flush()
     }
+    private fun seedAt(book: Book, day: LocalDate, hour: Int, minute: Int, seconds: Int, startSecond: Int = 0) {
+        val start = day.atTime(hour, minute, startSecond).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        repeat(seconds / 5) { index -> ledger.recordInterval(book.id, 5_000, start + index * 5_000L) }
+        ledger.flush()
+    }
+    @Test fun heatmapsUseExactRecordedDaysAndSelectableHours() {
+        val previousYear = LocalDate.of(today.year - 1, 12, 31)
+        val yesterday = today.minusDays(if (today.minusDays(1) == previousYear) 2 else 1)
+        seedAt(ongoing, today, 9, 0, 90)
+        seedAt(ongoing, yesterday, 18, 0, 125)
+        // Synthetic measured intervals span the year boundary; each side gets only its 30 seconds.
+        seedAt(finished, previousYear, 23, 59, 60, startSecond = 30)
+        (1..60).forEach { index ->
+            val day = today.minusDays(index * 5L)
+            if (day != previousYear && day != previousYear.plusDays(1))
+                seedAt(ongoing, day, listOf(6, 12, 21, 23)[index % 4], 0, 30 + index % 10 * 30)
+        }
+        runBlocking { ledger.checkpoint() }
+        openHistory(ThemeMode.DARK)
+        compose.onNodeWithTag("listening-calendar").performScrollTo()
+        compose.onNodeWithTag("listening-day-$today").performScrollTo().performClick()
+        compose.onNodeWithTag("listening-day-selection").performScrollTo().assertTextContains(if (today == previousYear.plusDays(1)) "2m" else "1m 30s", substring = true)
+        DesignCapture.capture(compose, "history-heatmaps-calendar-walnut", hasTestTag("listening-day-selection"),
+            "Actual Profile history, selected current day from synthetic 90-second measured sample", ThemeMode.DARK, "history-heatmaps")
+        compose.onNodeWithContentDescription("Previous listening year").performScrollTo().performClick()
+        compose.onNodeWithTag("listening-day-$previousYear").performScrollTo().performClick()
+        compose.onNodeWithTag("listening-day-selection").performScrollTo().assertTextContains("30s", substring = true)
+        DesignCapture.capture(compose, "history-heatmaps-previous-year-walnut", hasTestTag("listening-day-selection"),
+            "Actual Profile history, retained previous-year day receives only its 30 measured seconds", ThemeMode.DARK, "history-heatmaps")
+        compose.onNodeWithContentDescription("Next listening year").performScrollTo().performClick()
+        compose.onNode(hasText("Last 7 days") and hasClickAction()).performScrollTo().performClick()
+        compose.onNode(hasText("All retained") and hasClickAction()).performClick()
+        compose.onNodeWithTag("listening-hours").performScrollTo()
+        val slot = "listening-hour-${yesterday.dayOfWeek.value - 1}-18"
+        compose.onNodeWithTag(slot).performScrollTo().performClick()
+        compose.onNodeWithTag("listening-hour-selection").performScrollTo().assertTextContains("2m 5s", substring = true)
+        DesignCapture.capture(compose, "history-heatmaps-hours-walnut", hasTestTag("listening-hour-selection"),
+            "Actual Profile history, selected weekday/hour from synthetic 125-second measured sample", ThemeMode.DARK, "history-heatmaps")
+    }
     @Before fun setup() {
         assumeTrue(app.packageName == "app.mybooks.redesignqa")
         original = app.preferences.state.value
@@ -73,20 +112,24 @@ class ListeningInsightsUiTest {
         Assert.assertEquals(95 * 60_000L, listeningTotals(ledger.state.value, ListeningPeriod.WEEK, today).durationMs)
         ListeningHistory.get(app).append(ListeningEvent(bookId = finished.id, action = "Paused", trackIndex = 0, positionMs = 60_000, chapter = "Chapter 1"))
         openHistory(ThemeMode.DARK)
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Finished books"))
         compose.onNodeWithText("Finished books").assertIsDisplayed()
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("14 days to finish · 3 sessions · 1h 30m listened"))
         compose.onNodeWithText("14 days to finish · 3 sessions · 1h 30m listened").assertIsDisplayed()
-        DesignCapture.capture(compose, "history-insights-populated-walnut", hasText("Listening history"),
+        DesignCapture.capture(compose, "history-insights-populated-walnut", hasText("14 days to finish · 3 sessions · 1h 30m listened"),
             "Actual Profile history: synthetic finished and ongoing books, previous-period session contributes 14-day finish span", ThemeMode.DARK, "listening-insights")
+        compose.onNode(hasScrollToNodeAction()).performScrollToIndex(0)
         compose.onNode(hasText("Last 7 days") and hasClickAction()).performClick()
         compose.onNode(hasText("Last 30 days") and hasClickAction()).performClick()
         compose.onNodeWithText("1h 55m listened · 1 book finished").assertIsDisplayed()
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("14 days to finish · 3 sessions · 1h 30m listened"))
         compose.onNodeWithText("14 days to finish · 3 sessions · 1h 30m listened").assertIsDisplayed()
-        DesignCapture.capture(compose, "history-insights-month-walnut", hasText("Last 30 days"),
+        DesignCapture.capture(compose, "history-insights-month-walnut", hasText("14 days to finish · 3 sessions · 1h 30m listened"),
             "Actual Profile history switched to 30-day period", ThemeMode.DARK, "listening-insights")
         compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("Events for ${ongoing.title}"))
         DesignCapture.capture(compose, "history-insights-activity-walnut", hasText(ongoing.title),
             "Actual Profile history scrolled to period activity and long-title ongoing book", ThemeMode.DARK, "listening-insights")
-        compose.onNode(hasScrollToNodeAction()).performScrollToIndex(0)
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasContentDescription("Events for ${finished.title}"))
         compose.onAllNodesWithContentDescription("Events for ${finished.title}").onFirst().performClick()
         DesignCapture.awaitDisplayed(compose, hasText("Paused"))
         compose.onNodeWithText("Open this book in the player to return to an event.").assertIsDisplayed()
@@ -100,5 +143,14 @@ class ListeningInsightsUiTest {
         compose.onNodeWithText("0 min listened · 0 books finished").assertDoesNotExist()
         DesignCapture.capture(compose, "history-insights-empty-parchment", hasText("Listening history"),
             "Actual Profile history with finished library flag and no measured playback", ThemeMode.LIGHT, "listening-insights")
+        compose.onNodeWithTag("listening-calendar").performScrollTo()
+        compose.onNodeWithTag("listening-day-$today").performScrollTo().performClick()
+        compose.onNodeWithTag("listening-day-selection").performScrollTo().assertTextContains("0 seconds", substring = true)
+        DesignCapture.capture(compose, "history-heatmaps-empty-calendar-parchment", hasTestTag("listening-day-selection"),
+            "Actual Profile history, zero-recording calendar day remains inspectable", ThemeMode.LIGHT, "history-heatmaps")
+        compose.onNodeWithText("No timed listening recorded in this period.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("listening-hours").assertDoesNotExist()
+        DesignCapture.capture(compose, "history-heatmaps-empty-hours-parchment", hasText("No timed listening recorded in this period."),
+            "Actual Profile history, no timed listening keeps an explicit empty state", ThemeMode.LIGHT, "history-heatmaps")
     }
 }

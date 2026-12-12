@@ -15,6 +15,43 @@ import java.time.ZoneOffset
 import java.time.ZonedDateTime
 
 class ListeningHistoryFormatTest {
+    @Test fun actionLabelsDescribeOnlyRecordedActions() {
+        assertEquals("Moved playback", historyActionLabel("Seek"))
+        assertEquals("Sleep timer ended", historyActionLabel("Stopped by sleep timer"))
+        assertEquals("Returned to saved position", historyActionLabel("Restored from history"))
+        assertEquals("Sleep timer started · 30m", historyActionLabel("Sleep timer started · 30m"))
+        assertEquals("Unknown future action", historyActionLabel("Unknown future action"))
+    }
+    @Test fun longContinuousListenStaysTogetherAcrossMidnight() {
+        val play = event(0, 0, null).copy(id = "play", action = "Started", occurredAt = at(oslo, 2026, 3, 9, 22))
+        val pause = play.copy(id = "pause", action = "Paused", occurredAt = at(oslo, 2026, 3, 10, 2))
+        val groups = historySessionGroups(listOf(pause, play), oslo)
+        assertEquals(listOf(listOf("pause", "play")), groups.map { it.events.map(ListeningEvent::id) })
+        assertEquals("Last night", historySessionHeading(groups.single().events.last().occurredAt, LocalDate.of(2026, 3, 10), oslo))
+    }
+
+    @Test fun recordedIdleGapSeparatesSessionsWithoutSortingClockChanges() {
+        val play = event(0, 0, null).copy(id = "play", action = "Started", occurredAt = 100_000)
+        val pause = play.copy(id = "pause", action = "Paused", occurredAt = 200_000)
+        val resume = play.copy(id = "resume", action = "Resumed", occurredAt = 2_100_000)
+        val seek = play.copy(id = "seek", action = "Seek", occurredAt = 100_000)
+        val groups = historySessionGroups(listOf(seek, resume, pause, play), oslo)
+        assertEquals(listOf(listOf("seek", "resume"), listOf("pause", "play")), groups.map { it.events.map(ListeningEvent::id) })
+    }
+
+    @Test fun earlyMorningAndOlderHeadingDoNotClaimTonight() {
+        val today = LocalDate.of(2026, 3, 10)
+        assertEquals("Early this morning", historySessionHeading(at(oslo, 2026, 3, 10, 2), today, oslo))
+        assertEquals("This morning", historySessionHeading(at(oslo, 2026, 3, 10, 9), today, oslo))
+        assertEquals("Yesterday before dawn", historySessionHeading(at(oslo, 2026, 3, 9, 2), today, oslo))
+        org.junit.Assert.assertTrue(historySessionHeading(at(oslo, 2026, 3, 8, 9), today, oslo).contains("2026"))
+    }
+
+    @Test fun positionUsesChapterLocalTimeAndHonestFileFallback() {
+        val chapters = listOf(AudioChapter("Chapter 4: Arrival", 0, 60_000, 180_000))
+        assertEquals("Chapter 4 · 0:30", historyPositionLabel(HistoryPosition(0, 90_000, "Chapter 4: Arrival"), chapters))
+        assertEquals("File 2 · file time 0:30", historyPositionLabel(HistoryPosition(1, 30_000), chapters))
+    }
     private fun position(chapter: String, trackIndex: Int = 0) = HistoryPosition(trackIndex, 0, chapter)
 
     private fun book(vararg durations: Long) = Book(
