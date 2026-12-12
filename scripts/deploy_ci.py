@@ -584,7 +584,7 @@ def cmd_summary(output, dry_run, cfg, preflight_only=False):
     output = resolve_output(output)
     if preflight_only:
         heading = '## Kvekk Deployment Summary (Preflight Only)'
-        mode_line = '- **Mode**: Preflight only (tokens, source archive and browser preflight; Android build and publish skipped)'
+        mode_line = '- **Mode**: Preflight only (signing configuration, source archive and version allocation; Android build and publish skipped)'
     elif dry_run:
         heading = '## Kvekk Deployment Summary (Dry Run)'
         mode_line = '- **Mode**: Dry run (build and stage only; nothing published or pushed)'
