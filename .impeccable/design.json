@@ -1,24 +1,64 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-02T20:27:47.103099+00:00",
+  "generatedAt": "2026-12-13T14:00:05.000000+00:00",
   "title": "Design System: Kvekk native interface",
   "extensions": {
     "colorMeta": {
       "light-primary": {
         "role": "primary",
-        "displayName": "Burnt orange \u2014 light"
+        "displayName": "Burnt orange — light"
       },
-      "dark-primary": {
+      "light-on-primary": {
         "role": "primary",
-        "displayName": "Warm orange \u2014 dark and OLED"
+        "displayName": "Warm ivory on primary — light"
       },
       "light-background": {
         "role": "neutral",
         "displayName": "Parchment"
       },
+      "light-surface": {
+        "role": "neutral",
+        "displayName": "Warm cream surface — light"
+      },
+      "light-ink": {
+        "role": "neutral",
+        "displayName": "Espresso ink — light"
+      },
+      "light-muted": {
+        "role": "neutral",
+        "displayName": "Muted brown — light"
+      },
+      "light-outline": {
+        "role": "neutral",
+        "displayName": "Warm taupe outline — light"
+      },
+      "dark-primary": {
+        "role": "primary",
+        "displayName": "Warm orange — dark and OLED"
+      },
+      "dark-on-primary": {
+        "role": "primary",
+        "displayName": "Deep umber on primary — dark and OLED"
+      },
       "dark-background": {
         "role": "neutral",
         "displayName": "Walnut"
+      },
+      "dark-surface": {
+        "role": "neutral",
+        "displayName": "Walnut surface — dark"
+      },
+      "dark-ink": {
+        "role": "neutral",
+        "displayName": "Warm parchment ink — dark and OLED"
+      },
+      "dark-muted": {
+        "role": "neutral",
+        "displayName": "Muted sand — dark and OLED"
+      },
+      "dark-outline": {
+        "role": "neutral",
+        "displayName": "Warm cocoa outline — dark and OLED"
       },
       "oled-background": {
         "role": "neutral",
@@ -29,7 +69,7 @@
   "components": [],
   "narrative": {
     "northStar": "A personal listening room and working bookshelf",
-    "overview": "Preserve the native Android interface: warm parchment by day, walnut at night, pure black for OLED, with burnt-orange actions.",
+    "overview": "Preserve the native Android interface: warm parchment by day, walnut at night, pure black for OLED, with burnt-orange actions. This records the incumbent interface, not a redesign brief. The Impeccable sidecar records extracted color roles; its component preview list is empty because native Compose has no truthful HTML/CSS preview. Render native examples through the repository harness. Android Compose `Theme.kt` remains the executable token authority; use Material color roles in components. Native iOS follows its own platform conventions and the parity backlog.",
     "keyCharacteristics": [
       "Comfortable reading, compact controls and truthful recording comparisons.",
       "Cover artwork and listening controls provide character; utility screens stay practical.",

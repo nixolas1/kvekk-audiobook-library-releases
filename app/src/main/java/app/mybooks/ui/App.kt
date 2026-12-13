@@ -81,8 +81,6 @@ import kotlinx.coroutines.*
 import app.mybooks.R
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 
 private data class PendingBookDownload(val title: String, val reference: String, val kind: TransferKind, val sourceId: String? = null)
 
@@ -94,19 +92,20 @@ internal val Ink @Composable get() = MaterialTheme.colorScheme.onSurface
 @Composable
 fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: String? = null, onInstallUrlConsumed: () -> Unit = {}, releaseKey: String? = null, onReleaseConsumed: () -> Unit = {}) {
     val settings by app.preferences.state.collectAsStateWithLifecycle()
-    AppTheme(effectiveTheme(settings, currentLocalHour())) {
+    NighttimeAppTheme(settings) {
       BookPreviewHost(playback) {
       AudiobookshelfUploadHost(app.audiobookshelf) {
       Box(Modifier.fillMaxSize()) {
         val colors = MaterialTheme.colorScheme
         val books by app.library.books.collectAsStateWithLifecycle(emptyList())
         val cloudState by app.audiobookshelf.state.collectAsStateWithLifecycle()
-        val libraryLists by app.library.lists.collectAsStateWithLifecycle(emptyList())
+        val loadedLibraryLists by app.library.lists.collectAsStateWithLifecycle(initialValue = null)
+        val libraryLists = loadedLibraryLists.orEmpty()
         val libraryMemberships by app.library.listMemberships.collectAsStateWithLifecycle(emptyList())
         var selectedListId by rememberSaveable { mutableStateOf<String?>(null) }
         var listSelectorOpen by remember { mutableStateOf(false) }
         var listsBook by remember { mutableStateOf<Book?>(null) }
-        LaunchedEffect(libraryLists) { if (selectedListId != null && selectedListId != "default" && libraryLists.none { it.id == selectedListId }) selectedListId = null }
+        LaunchedEffect(loadedLibraryLists) { if (loadedLibraryLists != null && selectedListId != null && selectedListId != "default" && libraryLists.none { it.id == selectedListId }) selectedListId = null }
         val follows by app.library.follows.collectAsStateWithLifecycle(emptyList())
         val taste by app.discovery.feedback.collectAsStateWithLifecycle(emptyList())
         val player by playback.stable.collectAsStateWithLifecycle()
@@ -354,25 +353,31 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
         val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
         /** Open the selected Web route for this exact queued loan. */
         fun downloadLibbyWithWebPlayer(job: TransferJob) {
-            if (job.libbyDownloadMethod != LibbyDownloadMethod.WEB || job.id in preparingLibbyWeb) return
-            if (job.state !in setOf(TransferStates.WAITING_LIBBY, TransferStates.FAILED, TransferStates.PAUSED)) return
-            val reference = LibbyReference.decode(job.source) ?: return
-            preparingLibbyWeb = preparingLibbyWeb + job.id
+            val requested = app.transfers.jobs.value.firstOrNull { it.id == job.id }
+            if (!isLiveLibbyWebRecovery(job, requested) || !app.transfers.canPrepareLibbyWebDownload(job.id, job.source) ||
+                job.id in preparingLibbyWeb) return
+            val request = checkNotNull(requested)
+            preparingLibbyWeb = preparingLibbyWeb + request.id
             scope.launch {
                 try {
-                    val loan = app.libby.loans().singleOrNull { it.cardId == reference.first && it.id == reference.second }
-                    if (loan == null || libbyDownloadRecoveryUrl(job.source, emptyList(), loan.libraryKey) == null) {
-                        message("Refresh your Libby loans before opening this title.")
-                        return@launch
+                    // Validate again when the coroutine starts, before refreshing any loan data.
+                    if (!isLiveLibbyWebRecovery(request, app.transfers.jobs.value.firstOrNull { it.id == request.id }) ||
+                        !app.transfers.canPrepareLibbyWebDownload(request.id, request.source)) return@launch
+                    val loans = app.libby.loans()
+                    if (!app.transfers.canPrepareLibbyWebDownload(request.id, request.source)) return@launch
+                    when (val decision = libbyWebRecoveryDecision(request,
+                        app.transfers.jobs.value.firstOrNull { it.id == request.id }, loans)) {
+                        LibbyWebRecoveryDecision.Ignore -> Unit
+                        LibbyWebRecoveryDecision.RefreshLoans -> message("Refresh your Libby loans before opening this title.")
+                        is LibbyWebRecoveryDecision.Open -> LibbyBrowserActivity.openForLoan(context, decision.loan, request.id)
                     }
-                    val current = app.transfers.jobs.value.firstOrNull { it.id == job.id }
-                    if (current == null || current.source != job.source || current.kind != TransferKind.LIBBY ||
-                        current.libbyDownloadMethod != LibbyDownloadMethod.WEB ||
-                        current.state !in setOf(TransferStates.WAITING_LIBBY, TransferStates.FAILED, TransferStates.PAUSED)) return@launch
-                    LibbyBrowserActivity.openForLoan(context, loan, job.id)
                 } catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { message("Could not open this Libby loan. Check your connection and try again.") }
-                finally { preparingLibbyWeb = preparingLibbyWeb - job.id }
+                catch (_: Exception) {
+                    if (isLiveLibbyWebRecovery(request, app.transfers.jobs.value.firstOrNull { it.id == request.id }) &&
+                        app.transfers.canPrepareLibbyWebDownload(request.id, request.source))
+                        message("Could not open this Libby loan. Check your connection and try again.")
+                }
+                finally { preparingLibbyWeb = preparingLibbyWeb - request.id }
             }
         }
         fun startDownload(title: String, reference: String, kind: TransferKind, sourceId: String? = null) {
@@ -833,8 +838,8 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                                     .onFailure { message("No browser could open this page.") }
                             } },
                             books = books, activeBookId = player.bookId,
-                            current = HistoryPosition(player.trackIndex, player.positionMs),
-                            chapters = player.chapters, onReturn = playback::returnToHistory,
+                            current = { HistoryPosition(player.trackIndex, position.value, player.chapters.getOrNull(player.currentChapterIndex)?.title.orEmpty()) },
+                            chapters = player.chapters, onReturn = playback::returnToHistory, playing = player.playing,
                             onLink = { downloadTitle = ""; downloadSeed = ""; selectedDownloadKind = TransferKind.HTTP; downloadOpen = true })
                     }
                 }

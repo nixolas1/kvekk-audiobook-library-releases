@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import app.mybooks.AudiobookApp
 import app.mybooks.data.*
 import app.mybooks.design.DesignCapture
+import app.mybooks.design.SleepFixtureState
 import app.mybooks.playback.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -31,8 +32,7 @@ class ReviewPlayerDesignTest {
         compose.runOnUiThread { compose.activity.enableEdgeToEdge(); connection = PlaybackConnection(app, initialUiActive = false) }
         @Suppress("UNCHECKED_CAST")
         val playbackFlow = PlaybackConnection::class.java.getDeclaredField("mutable").apply { isAccessible = true }.get(connection) as MutableStateFlow<PlaybackState>
-        @Suppress("UNCHECKED_CAST")
-        val sleepFlow = SleepController::class.java.getDeclaredField("mutable").apply { isAccessible = true }.get(app.sleep) as MutableStateFlow<SleepState>
+        val sleepFlow = SleepFixtureState(app.sleep)
         compose.runOnIdle {
             playbackFlow.value = state
             SleepController::class.java.getDeclaredField("lastSession").apply { isAccessible = true }.set(app.sleep, fixtureSleep.lastSession)
@@ -107,9 +107,91 @@ class ReviewPlayerDesignTest {
             app.library.dao.removeBook(book)
         } }
     }
-    @Test fun sleepSheetThemes() = themes("review-sleep-sheet", hasText("Stop playing after")) {
+    @Test fun sleepSheetThemes() = themes("review-sleep-sheet", hasText("Start 30 min timer")) {
         PlayerPanel(app, requireNotNull(connection), state, book, 30, {}, {})
-        SleepSheet(fixtureSleep, 30, {}, {}, {}, {}, {}, onChapterEnd = {}, onReturnToStart = {})
+        SleepSheet(fixtureSleep, 30, {}, {}, {}, {}, {}, onChapterEnd = { true }, onReturnToStart = {})
+    }
+    @Test fun sleepSheetSelectsEndOfChapter() {
+        var chapterStarted = false
+        var dismissed = false
+        compose.setContent { AppTheme(ThemeMode.LIGHT) { Surface(Modifier.fillMaxSize()) { Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+            PlayerPanel(app, requireNotNull(connection), state, book, 30, {}, {})
+            SleepSheet(fixtureSleep, 30, { error("Chapter selection must not start a duration timer") },
+                {}, {}, {}, { dismissed = true }, onChapterEnd = { chapterStarted = true; true })
+        } } } }
+        compose.onNodeWithText("End of chapter").performClick().assertIsSelected()
+        compose.onNodeWithContentDescription("Sleep timer duration").assertDoesNotExist()
+        DesignCapture.capture(compose, "review-sleep-end-of-chapter-selected-light", hasText("End of chapter"),
+            "Native SleepSheet after selecting End of chapter; synthetic 840-second chapter remainder", ThemeMode.LIGHT,
+            "review-player-chapter-selection", "full-screen")
+        compose.onNodeWithText("Stop at end of chapter").performClick()
+        compose.runOnIdle { Assert.assertTrue(chapterStarted); Assert.assertTrue(dismissed) }
+    }
+    @Test fun sleepSheetRetainsUnavailableChapterAndRejectsWithoutFallback() {
+        val live = mutableStateOf(fixtureSleep.copy(lastSession = null))
+        var durationStarts = 0
+        var attempts = 0
+        var dismissed = false
+        compose.setContent { AppTheme(ThemeMode.DARK) { Surface(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                PlayerPanel(app, requireNotNull(connection), state, book, 30, {}, {})
+                SleepSheet(live.value, 30, { durationStarts++ }, {}, {}, {}, { dismissed = true },
+                    onChapterEnd = { end ->
+                        Assert.assertEquals(1_800_000L, end)
+                        attempts++
+                        live.value = live.value.copy(chapterEndPositionMs = 2_400_000L, chapterRemainingSeconds = 600L)
+                        false
+                    })
+            }
+        } } }
+        compose.onNodeWithText("End of chapter").performClick().assertIsSelected()
+        compose.onNodeWithText("Stop at end of chapter").performClick()
+        compose.onNodeWithText("About 10 min left").assertIsDisplayed()
+        compose.onNodeWithText("Chapter end changed. Try again or choose duration.").assertIsDisplayed()
+        compose.onNodeWithText("Choose duration").assertIsDisplayed()
+        compose.runOnIdle { Assert.assertEquals(1, attempts); Assert.assertEquals(0, durationStarts); Assert.assertFalse(dismissed) }
+        compose.runOnIdle { live.value = live.value.copy(chapterEndPositionMs = null, chapterRemainingSeconds = null) }
+        compose.onNodeWithText("End of chapter").assertIsSelected()
+        compose.onNodeWithText("Chapter end unavailable").assertIsDisplayed()
+        compose.onNodeWithText("Stop at end of chapter").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Sleep timer duration").assertDoesNotExist()
+        DesignCapture.capture(compose, "review-sleep-chapter-unavailable-dark", hasText("Choose duration"),
+            "Unavailable selected chapter remains explicit; no duration fallback or dismissal", ThemeMode.DARK,
+            "listener-sleep-history", "full-screen")
+        compose.onNodeWithText("Choose duration").performClick()
+        compose.onNodeWithText("Duration").assertIsSelected()
+        compose.onNodeWithText("30 min").assertIsDisplayed()
+        compose.onNodeWithText("Start 30 min timer").performClick()
+        compose.runOnIdle { Assert.assertEquals(1, durationStarts); Assert.assertTrue(dismissed) }
+    }
+
+    @Test fun runningLegacyDurationIsAnUnconfirmedChoiceUntilUpdate() {
+        var accepted = 0
+        val live = mutableStateOf(SleepState(remainingSeconds = 2_200, target = SleepTarget.Minutes(37)))
+        compose.setContent { AppTheme(ThemeMode.DARK) {
+            SleepSheet(live.value, 20, { accepted = it }, {}, {}, {}, {})
+        } }
+        compose.onNodeWithText("37 min").assertIsDisplayed()
+        compose.onNodeWithText("Update to 37 min").assertIsDisplayed()
+        compose.onNodeWithText("Snooze").assertIsDisplayed()
+        compose.onNodeWithText("Cancel timer").assertIsDisplayed()
+        compose.runOnIdle { live.value = live.value.copy(remainingSeconds = 2_199) }
+        compose.onNodeWithText("37 min").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Sleep timer duration")
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(7f) }
+        compose.runOnIdle { Assert.assertEquals(0, accepted); Assert.assertEquals(SleepTarget.Minutes(37), live.value.target) }
+        compose.onNodeWithText("Update to 50 min").performClick()
+        compose.runOnIdle { Assert.assertEquals(50, accepted) }
+    }
+
+    @Test fun sleepChapterThemes() = themes("review-sleep-chapter", hasText("Stop at end of chapter")) {
+        PlayerPanel(app, requireNotNull(connection), state, book, 30, {}, {})
+        SleepSheet(fixtureSleep.copy(target = SleepTarget.ChapterEnd(1_800_000)), 30, {}, {}, {}, {}, {}, onChapterEnd = { true })
+    }
+    @Test fun sleepRunningThemes() = themes("review-sleep-running", hasText("Update to 50 min")) {
+        PlayerPanel(app, requireNotNull(connection), state, book, 30, {}, {})
+        SleepSheet(fixtureSleep.copy(remainingSeconds = 2_400, target = SleepTarget.Minutes(50), lastSession = null),
+            20, {}, {}, {}, {}, {}, onChapterEnd = { true })
     }
     @Test fun aboutThemes() = themes("review-about", hasText("Check for updates")) {
         AboutHelpScreen()

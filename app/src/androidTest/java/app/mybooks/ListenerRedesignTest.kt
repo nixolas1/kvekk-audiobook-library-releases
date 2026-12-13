@@ -18,6 +18,7 @@ import app.mybooks.data.*
 import app.mybooks.playback.*
 import app.mybooks.downloads.audible.NativeAudiblePreference
 import app.mybooks.sources.CatalogSource
+import app.mybooks.sources.SourceStore
 import app.mybooks.sources.auth.SecretStore
 import app.mybooks.sources.audible.AudibleSource
 import app.mybooks.ui.readableBookSummary
@@ -339,18 +340,41 @@ class ListenerRedesignTest {
     }
 
     @Test fun sourcesUseBriefRowsWithLibraryPresent() {
-        save(Book(id = "source-copy-fixture", title = "A book already in your library", author = "A. Reader"))
-        launch(); waitText("A book already in your library")
-        compose.onNode(hasText("Profile") and hasClickAction()).performClick()
-        click("Sources")
-        waitText("Search & discovery")
-        compose.onNodeWithText("Marketplace").assertIsDisplayed()
-        compose.onAllNodesWithText("Audiobook Guild", substring = true).assertCountEquals(0)
-        designScreenshot("redesign-sources-populated-black", "Marketplace", "sources")
-        compose.onNodeWithText("AudiobookBay").performScrollTo().assertIsDisplayed()
-        screenshot("redesign-sources-abb-black")
-        compose.onNodeWithText(app.sources.sources.value.first { it.id == "no.deichman.libby" }.name).performScrollTo().assertIsDisplayed()
-        screenshot("redesign-sources-libby-black")
+        // ABB is optional on fresh installs; this case explicitly exercises an installed row.
+        val addedAbb = app.sources.sources.value.none { it.id == "audiobookbay" }
+        val enabledBefore = app.sources.sources.value.filter { app.sources.discoveryEnabled(it.id) }.map { it.id }.toSet()
+        if (addedAbb) runBlocking {
+            val bundled = app.assets.open("plugins/audiobookbay.source.json").bufferedReader().use { it.readText() }
+            app.sources.install(bundled, SourceStore.ORIGIN_BUNDLED)
+        }
+        try {
+            save(Book(id = "source-copy-fixture", title = "A book already in your library", author = "A. Reader"))
+            launch(); waitText("A book already in your library")
+            compose.onNode(hasText("Profile") and hasClickAction()).performClick()
+            click("Sources")
+            waitText("Marketplace")
+            compose.onNodeWithText("Marketplace").assertIsDisplayed()
+            compose.onAllNodesWithText("Audiobook Guild", substring = true).assertCountEquals(0)
+            designScreenshot("redesign-sources-populated-black", "Marketplace", "sources")
+            compose.onNode(hasText("Audible") and hasClickAction()).performClick()
+            waitText("Search & discovery")
+            compose.onNodeWithText("Search & discovery").assertIsDisplayed()
+            compose.onNode(hasContentDescription("Use Audible for discovery") and hasAnyAncestor(isDialog())).assertIsOn()
+            DesignCapture.pressBack()
+            waitText("Marketplace")
+            compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("AudiobookBay"))
+            compose.onNodeWithText("AudiobookBay").performScrollTo().assertIsDisplayed()
+            screenshot("redesign-sources-abb-black")
+            val libbyName = app.sources.sources.value.first { it.id == "no.deichman.libby" }.name
+            compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(libbyName))
+            compose.onNodeWithText(libbyName).performScrollTo().assertIsDisplayed()
+            screenshot("redesign-sources-libby-black")
+        } finally {
+            if (addedAbb) runBlocking {
+                app.sources.remove("audiobookbay")
+                app.sources.selectDiscoverySources(enabledBefore)
+            }
+        }
     }
 
     @Test fun freshLibraryIsEmptyAndOledBackgroundIsBlack() {
@@ -543,8 +567,14 @@ class ListenerRedesignTest {
         }
         val other = save(Book(id = "different-series-author", title = "Another Author's Player",
             author = "Other Writer", series = "Player Reached the Top Series #1", addedAt = 1))
-        ListeningHistory.get(app).append(ListeningEvent(bookId = books.last().id, action = "Paused",
+        val history = ListeningHistory.get(app)
+        // This fixed synthetic ID may have been removed by an earlier isolated QA run.
+        history.removeBook(books.last().id)
+        history.beginPlayback(books.last().id)
+        history.append(ListeningEvent(bookId = books.last().id, action = "Paused",
             trackIndex = 0, positionMs = 1100, chapter = "Imported", remainingMs = 2900))
+        assertEquals("The preservation assertion needs one seeded event before the bulk action", 1,
+            history.events.value.count { it.bookId == books.last().id })
         app.preferences.update(app.preferences.state.value.copy(librarySort = LibrarySort.ADDED))
         app.getSharedPreferences("library_display", 0).edit().remove("source_filter").remove("excluded_source_ids").commit()
         launch(); waitText(books.first().title)
@@ -848,17 +878,41 @@ class ListenerRedesignTest {
         val book = save(Book(id = "timeline", title = "A journey in two chapters", author = "Fixture Author",
             tracks = listOf(AudioTrack(Uri.fromFile(audio).toString(), "The departure", 4000),
                 AudioTrack(Uri.fromFile(audio).toString(), "The arrival", 4000))))
+        val history = ListeningHistory.get(app)
+        history.removeBook(book.id)
+        assertTrue("This synthetic timeline must start without saved events", history.events.value.none { it.bookId == book.id })
         launch(); waitText(book.title)
         compose.onNodeWithContentDescription("Play ${book.title}").performClick()
         compose.waitUntil(15_000) { connection.state.value.playing && connection.position.value > 100 }
-        compose.runOnUiThread { connection.pause(); connection.seekTrack(0, 1000) }
-        compose.waitUntil(10_000) { !connection.state.value.playing && connection.position.value in 950..1050 }
+        val servicePlayerField = SleepController::class.java.getDeclaredField("player").apply { isAccessible = true }
+        var rawService = ""
+        fun servicePausedAtFirstFile(positioned: Boolean): Boolean {
+            var matches = false
+            compose.runOnUiThread {
+                val player = servicePlayerField.get(app.sleep) as? androidx.media3.common.Player
+                rawService = "position=${player?.currentPosition} index=${player?.currentMediaItemIndex} ready=${player?.playWhenReady} playing=${player?.isPlaying} state=${player?.playbackState}"
+                matches = player != null && !player.playWhenReady && !player.isPlaying &&
+                    (!positioned || player.currentMediaItemIndex == 0 && player.currentPosition in 950..1050)
+            }
+            return matches
+        }
+        compose.runOnUiThread { connection.pause() }
+        compose.waitUntil(10_000) {
+            servicePausedAtFirstFile(positioned = false) && !connection.state.value.playing &&
+                history.events.value.any { it.bookId == book.id && it.action == "Paused" }
+        }
+        compose.runOnUiThread { connection.seekTrack(0, 1000) }
+        compose.waitUntil(10_000) {
+            servicePausedAtFirstFile(positioned = true) && !connection.state.value.playing &&
+                connection.state.value.trackIndex == 0 && connection.position.value in 950..1050
+        }
+        val serviceBeforeCrossFile = rawService
         compose.runOnUiThread { connection.seekTrack(1, 2500) }
-        val history = ListeningHistory.get(app)
         compose.waitUntil(10_000) { history.events.value.any { it.bookId == book.id && it.action == "Seek" && it.trackIndex == 1 } }
         val seek = history.events.value.last { it.bookId == book.id && it.action == "Seek" && it.trackIndex == 1 }
         assertEquals(0, seek.before!!.trackIndex)
-        assertTrue(seek.before.positionMs in 950..1050)
+        assertTrue("Paused cross-file seek must keep its actual prior position: seek=$seek; rawBefore=$serviceBeforeCrossFile; fixtureEvents=${history.events.value.filter { it.bookId == book.id }}; playback=${connection.state.value}",
+            seek.before.positionMs in 950..1050)
         assertEquals(2500L, seek.positionMs)
         compose.waitUntil(10_000) { connection.state.value.chapters.size == 2 }
         compose.onNodeWithContentDescription("More player options").performClick()

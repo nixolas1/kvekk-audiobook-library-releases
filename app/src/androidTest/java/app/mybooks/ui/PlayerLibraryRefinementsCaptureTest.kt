@@ -26,6 +26,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import app.mybooks.AudiobookApp
 import app.mybooks.data.*
 import app.mybooks.design.DesignCapture
+import app.mybooks.design.SleepFixtureState
 import app.mybooks.playback.*
 import app.mybooks.sources.*
 import app.mybooks.support.SupportLinks
@@ -97,9 +98,9 @@ class PlayerLibraryRefinementsCaptureTest {
         durationMs = 3 * chapterMs, trackIndex = 0, chapters = chapters, currentChapterIndex = 1, seekable = true, speed = speed)
 
     @Suppress("UNCHECKED_CAST")
-    private fun flows(): Pair<MutableStateFlow<PlaybackState>, MutableStateFlow<SleepState>> {
+    private fun flows(): Pair<MutableStateFlow<PlaybackState>, SleepFixtureState> {
         val playback = PlaybackConnection::class.java.getDeclaredField("mutable").apply { isAccessible = true }.get(connection) as MutableStateFlow<PlaybackState>
-        val sleep = SleepController::class.java.getDeclaredField("mutable").apply { isAccessible = true }.get(app.sleep) as MutableStateFlow<SleepState>
+        val sleep = SleepFixtureState(app.sleep)
         return playback to sleep
     }
 

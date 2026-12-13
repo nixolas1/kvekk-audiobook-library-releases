@@ -32,8 +32,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -164,6 +163,8 @@ internal fun miniPlayerShowsFinished(state: PlaybackState, book: Book?): Boolean
     val settings by app.preferences.state.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
     var tool by rememberSaveable { mutableIntStateOf(-1) }
+    // Keep a draft while visiting EQ, but discard it when playback changes books.
+    val sleepDraft = key(book?.id) { rememberSaveableStateHolder() }
     val position = connection.position.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val seekPreference = remember(context) { SeekPreference.get(context) }
@@ -381,18 +382,19 @@ internal fun miniPlayerShowsFinished(state: PlaybackState, book: Book?): Boolean
             })
         if (tool == 0) PlaybackSpeedSheet(state.speed, sleep.sleepActive, app.sleep::setSpeed,
             onOpenSleep = { tool = 1 }, onDismiss = { tool = -1 })
-        if (tool == 1) SleepSheet(app.sleep.state.collectAsStateWithLifecycle().value, defaultSleepMinutes, app.sleep::start, app.sleep::snooze,
-            app.sleep::cancel, app.sleep::setSleepMode, onDismiss = { tool = -1 },
-            sleepSpeed = settings.sleepSpeed, sleepPitch = settings.sleepPitch, onOpenSleepEq = { tool = 3 }, onChapterEnd = app.sleep::startChapterEnd,
+        if (tool == 1) sleepDraft.SaveableStateProvider(book.id) { SleepSheet(app.sleep.state.collectAsStateWithLifecycle().value, defaultSleepMinutes, app.sleep::start, app.sleep::snooze,
+            app.sleep::cancel, app.sleep::setSleepMode, onDismiss = { tool = -1; sleepDraft.removeState(book.id) },
+            sleepSpeed = settings.sleepSpeed, sleepPitch = settings.sleepPitch, onOpenSleepEq = { tool = 3 }, onChapterEnd = { end -> app.sleep.startChapterEnd(book.id, end) },
             onReturnToStart = sleep.lastSession?.takeIf { it.bookId == book.id }?.let { session -> sleepReturnPosition(lengths, session.startMs)?.let { target ->
                 { connection.seekTrack(target.first, target.second) }
             } })
+        }
         if (tool == 3) SleepModeEqSheet(settings, app.preferences::update, onDismiss = { tool = 1 })
         if (historyOpen) ListeningHistorySheet(book, current = HistoryPosition(state.trackIndex, position.value, state.chapters.getOrNull(state.currentChapterIndex)?.title.orEmpty()), chapters = state.chapters, onReturn = { event ->
             connection.returnToHistory(event)
             historyOpen = false
         }, onDismiss = { historyOpen = false }, sleepSession = sleep.lastSession?.takeIf { it.bookId == book.id },
-            onSleepReturn = { session -> sleepReturnPosition(lengths, session.startMs)?.let { connection.seekTrack(it.first, it.second) }; historyOpen = false })
+            onSleepReturn = { session -> sleepReturnPosition(lengths, session.startMs)?.let { connection.seekTrack(it.first, it.second) }; historyOpen = false }, playing = state.playing)
         if (bookmarksOpen) BookmarksSheet(book, connection) { bookmarksOpen = false }
         if (playerSettings) PlayerPreferencesSheet(settings, app.preferences::update,
             onTimeDisplay = { playerSettings = false; timeOptions = true }, onDismiss = { playerSettings = false },
