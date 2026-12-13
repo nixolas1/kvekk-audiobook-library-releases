@@ -31,6 +31,7 @@ import app.mybooks.data.ThemeMode
 import app.mybooks.playback.ListeningHistory
 import app.mybooks.playback.AudioService
 import app.mybooks.playback.PlaybackState
+import app.mybooks.playback.SleepTarget
 import app.mybooks.playback.PlaybackConnection
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -284,7 +285,7 @@ class PlayerSheetsUiTest {
         compose.runOnIdle { assertTrue(app.sleep.state.value.sleepMode); assertFalse(app.sleep.state.value.sleepActive) }
         compose.onNodeWithContentDescription("Enable Sleep mode EQ").performClick()
         compose.runOnIdle { assertFalse(app.sleep.state.value.sleepMode) }
-        compose.onNodeWithText("Start timer").performClick()
+        compose.onNodeWithText("Start 20 min timer").performClick()
         compose.waitUntil { app.sleep.state.value.remainingSeconds?.let { it in 1190L..1200L } == true }
         compose.onNodeWithContentDescription("Sleep timer duration").assertDoesNotExist()
         compose.onNode(hasContentDescription("Sleep timer,", substring = true))
@@ -295,10 +296,18 @@ class PlayerSheetsUiTest {
         compose.onNodeWithContentDescription("Sleep timer duration").performSemanticsAction(SemanticsActions.SetProgress) { it(7f) }
         // Selecting a duration must not restart a running timer before Update is pressed.
         compose.runOnIdle { assertTrue(app.sleep.state.value.remainingSeconds!! <= 1200L) }
-        compose.onNodeWithText("Update timer").performClick()
+        compose.onNodeWithText("Update to 50 min").performClick()
         compose.waitUntil { app.sleep.state.value.remainingSeconds?.let { it in 2990L..3000L } == true }
         compose.onNodeWithContentDescription("Sleep timer duration").assertDoesNotExist()
         openSleep()
+        compose.onNodeWithText("50 min").assertIsDisplayed()
+        compose.onNodeWithText("Update to 50 min").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Sleep timer duration").performSemanticsAction(SemanticsActions.SetProgress) { it(6f) }
+        compose.onNodeWithText("Update to 40 min").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Edit Sleep mode EQ").performClick()
+        compose.onNodeWithContentDescription("Close Sleep mode EQ").performClick()
+        compose.onNodeWithText("Update to 40 min").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(SleepTarget.Minutes(50), app.sleep.state.value.target) }
         compose.onNodeWithContentDescription("Enable Sleep mode EQ").performClick()
         awaitPlayer(player) { abs(playbackParameters.speed - app.preferences.state.value.sleepSpeed) < .001f }
         capture("sleep-sheet-dark.png")
@@ -315,7 +324,7 @@ class PlayerSheetsUiTest {
         compose.waitUntil { app.sleep.state.value.remainingSeconds?.let { it in 2990L..3000L } == true }
         compose.onNodeWithText("Cancel timer").performClick()
         compose.waitUntil { app.sleep.state.value.remainingSeconds == null }
-        compose.onNodeWithText("Stop playing after").assertIsDisplayed()
+        compose.onNodeWithText("Duration").assertIsSelected()
         compose.onNodeWithContentDescription("Close sleep settings").performClick()
         compose.onNodeWithContentDescription("Close player").assertIsDisplayed()
         compose.runOnIdle { assertTrue(player.isPlaying); assertNull(player.playerError) }
@@ -326,7 +335,7 @@ class PlayerSheetsUiTest {
         compose.runOnUiThread { bookId = player.currentMediaItem!!.mediaId.substringBefore('/') }
         val history = ListeningHistory.get(app)
         openSleep()
-        compose.onNodeWithText("Start timer").performClick()
+        compose.onNodeWithText("Start 20 min timer").performClick()
         compose.waitUntil(5_000) {
             history.events.value.any { it.bookId == bookId && it.action == "Sleep timer started · 20m" }
         }

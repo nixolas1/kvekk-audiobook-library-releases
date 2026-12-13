@@ -157,10 +157,10 @@ import app.mybooks.downloads.*
     var detailsOpen by rememberSaveable(job.id) { mutableStateOf(false) }
     val files = job.files.filter { job.selectedFiles == null || it.index in job.selectedFiles }
     val running = job.state in TransferStates.active
-    val stage = if (job.isStartingTransfer()) "Starting…" else job.pipelineStep()?.let {
+    val stage = if (job.isStartingTransfer()) "Starting…" else job.pipelineStep()?.takeIf { running }?.let {
         "$it/4 · ${job.bookWorkLabel()}"
     } ?: job.bookWorkLabel()
-    val phaseProgress = job.measuredWorkProgress().takeUnless { job.isStartingTransfer() }
+    val phaseProgress = job.measuredWorkProgress()?.takeIf { it.isFinite() && !job.isStartingTransfer() }
     Surface(
         modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -218,7 +218,7 @@ import app.mybooks.downloads.*
             }
             job.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             if (job.kind == TransferKind.LIBBY && job.state in setOf(TransferStates.WAITING_LIBBY, TransferStates.FAILED) && libbyUrl != null) {
-                onLibbyWebDownload?.takeIf { job.libbyDownloadMethod == app.mybooks.downloads.LibbyDownloadMethod.WEB }?.let { start ->
+                onLibbyWebDownload?.takeIf { job.libbyDownloadMethod == app.mybooks.downloads.LibbyDownloadMethod.WEB && job.needsLibbyWebPreparation }?.let { start ->
                     Button(onClick = start, enabled = !libbyWebPreparing, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Text(if (libbyWebPreparing) "Opening Libby web player…" else "Open web player")
                     }
@@ -229,7 +229,8 @@ import app.mybooks.downloads.*
                     Text("Open in Libby")
                 }
             }
-            if (job.kind == TransferKind.LIBBY && job.state in setOf(TransferStates.WAITING_LIBBY, TransferStates.FAILED) && libbyUrl == null) {
+            if (job.kind == TransferKind.LIBBY && job.state in setOf(TransferStates.WAITING_LIBBY, TransferStates.FAILED) && libbyUrl == null &&
+                (job.libbyDownloadMethod != LibbyDownloadMethod.WEB || job.needsLibbyWebPreparation)) {
                 Text("Refresh your loans in Profile → Sources → Libby, then return here.", color = Muted, style = MaterialTheme.typography.bodySmall)
             }
             if (job.kind == TransferKind.LIBBY && job.state in setOf(TransferStates.FAILED, TransferStates.PAUSED, TransferStates.WAITING_LIBBY)) {

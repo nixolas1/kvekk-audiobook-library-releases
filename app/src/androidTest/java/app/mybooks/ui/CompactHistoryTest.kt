@@ -2,8 +2,14 @@ package app.mybooks.ui
 
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.platform.app.InstrumentationRegistry
 import app.mybooks.AudiobookApp
 import app.mybooks.data.*
@@ -149,7 +155,7 @@ class CompactHistoryTest {
     @Test fun returnLabelsRefreshEveryTenSecondsDuringPlayback() {
         val position = androidx.compose.runtime.mutableStateOf(current)
         compose.setContent {
-            AppTheme(ThemeMode.DARK) { ListeningHistorySheet(book, position.value, chapters, {}, {}) }
+            AppTheme(ThemeMode.DARK) { ProfileBookHistory(book, book.id, { position.value }, chapters, {}, {}, true) }
         }
         compose.onNodeWithContentDescription("Go to Rewind 35s").assertIsDisplayed()
         compose.mainClock.autoAdvance = false
@@ -160,6 +166,113 @@ class CompactHistoryTest {
         compose.runOnUiThread { position.value = current.copy(positionMs = current.positionMs + 10_000) }
         compose.mainClock.advanceTimeBy(10_000)
         compose.onNodeWithContentDescription("Go to Rewind 45s").assertIsDisplayed()
+    }
+
+    @Test fun returnFromStoppedRefreshesOnFirstDelayedPlaybackPositionWithoutTenSecondWait() {
+        lateinit var registry: LifecycleRegistry
+        val owner = object : LifecycleOwner { override val lifecycle: Lifecycle get() = registry }
+        val position = mutableStateOf(current)
+        compose.runOnUiThread { registry = LifecycleRegistry(owner).apply { currentState = Lifecycle.State.STARTED } }
+        compose.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                AppTheme(ThemeMode.DARK) {
+                    ProfileBookHistory(book, book.id, { position.value }, chapters, {}, {}, playing = true)
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Go to Rewind 35s").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Already here").assertIsNotEnabled()
+        compose.mainClock.autoAdvance = false
+        // Background while playback keeps running, then return before the first fresh position arrives.
+        compose.runOnUiThread { registry.currentState = Lifecycle.State.CREATED }
+        compose.mainClock.advanceTimeByFrame()
+        compose.runOnUiThread { registry.currentState = Lifecycle.State.STARTED }
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNodeWithContentDescription("Go to Rewind 35s").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Already here").assertIsNotEnabled()
+        // First real position delivered after ON_START updates labels promptly without waiting 10 s.
+        compose.runOnUiThread { position.value = current.copy(positionMs = current.positionMs + 45_000) }
+        compose.mainClock.advanceTimeBy(200)
+        compose.onNodeWithContentDescription("Go to Rewind 1m 20s").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Go to Rewind 45s").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Go to Rewind 35s").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Already here").assertDoesNotExist()
+        // Subsequent continuous ticks retain the calm 10-second cadence.
+        compose.runOnUiThread { position.value = current.copy(positionMs = current.positionMs + 46_000) }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithContentDescription("Go to Rewind 1m 20s").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Go to Rewind 1m 21s").assertDoesNotExist()
+        // Complete the 10-second window after the prompt refresh.
+        compose.mainClock.advanceTimeBy(9_200)
+        compose.onNodeWithContentDescription("Go to Rewind 1m 21s").assertIsDisplayed()
+    }
+
+    @Test fun pausedSeekRefreshesReturnLabelWithoutWaitingForTicker() {
+        val position = androidx.compose.runtime.mutableStateOf(current)
+        compose.setContent {
+            AppTheme(ThemeMode.DARK) { ListeningHistorySheet(book, position.value, chapters, {}, {}, playing = false) }
+        }
+        compose.onNodeWithContentDescription("Go to Rewind 35s").assertIsDisplayed()
+        compose.runOnUiThread { position.value = current.copy(positionMs = current.positionMs + 10_000) }
+        compose.onNodeWithContentDescription("Go to Rewind 45s").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Go to Rewind 35s").assertDoesNotExist()
+    }
+
+    @Test fun profileReadsLivePositionOnlyForOpenActiveHistoryAndUpdatesPausedDirection() {
+        val activity = ListeningActivityRepository.get(app)
+        kotlinx.coroutines.runBlocking { activity.checkpoint() }
+        @Suppress("UNCHECKED_CAST")
+        val fixtureActivity = activity.state as kotlinx.coroutines.flow.MutableStateFlow<ListeningActivityState>
+        val position = androidx.compose.runtime.mutableStateOf(current)
+        var reads = 0
+        var profileCompositions = 0
+        try {
+            compose.setContent { AppTheme(ThemeMode.DARK) {
+                ProfileScreen({}, {}, {}, books = listOf(book), activeBookId = book.id,
+                    current = { reads++; position.value }, chapters = chapters, onReturn = { returned = it },
+                    updateNotice = { androidx.compose.runtime.SideEffect { profileCompositions++ } })
+            } }
+            // Let the real Profile subscriber refresh the ledger before adding a nonpersistent session fixture.
+            kotlinx.coroutines.runBlocking { activity.checkpoint() }
+            compose.runOnIdle {
+                val now = System.currentTimeMillis()
+                fixtureActivity.value = fixtureActivity.value.copy(sessions = fixtureActivity.value.sessions +
+                    ListeningSession("compact-history-profile-session", book.id, book.title, now - 5_000, 5_000,
+                        LocalDate.now().toString()))
+            }
+            compose.runOnIdle { assertEquals(0, reads) }
+            compose.onNodeWithText("History", substring = false).performClick()
+            compose.runOnIdle { assertEquals(0, reads) }
+            // The book row is below the heatmaps and may not have been composed by the LazyColumn yet.
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasContentDescription("Events for ${book.title}"))
+            compose.onNodeWithContentDescription("Events for ${book.title}").performClick()
+            compose.onNodeWithContentDescription("Go to Rewind 35s").assertIsDisplayed()
+            var before = 0
+            compose.runOnIdle { before = profileCompositions; position.value = current.copy(positionMs = 67_180_000) }
+            compose.onNodeWithContentDescription("Go to Forward 20s").assertIsDisplayed()
+            compose.runOnIdle { assertEquals("Position reads must stay in the open history scope", before, profileCompositions) }
+            compose.runOnIdle { position.value = current.copy(positionMs = 67_200_000) }
+            compose.onNodeWithContentDescription("Already here").assertIsNotEnabled()
+            compose.runOnIdle { position.value = current }
+            DesignCapture.capture(compose, "review-profile-live-history-dark", hasContentDescription("Go to Rewind 35s"),
+                "Profile history reads live paused position; synthetic activity/event fixture, no playback claim",
+                ThemeMode.DARK, "listener-sleep-history", "full-screen")
+            compose.onNodeWithContentDescription("Go to Rewind 35s").performClick()
+            assertEquals(67_200_000L, returned!!.returnPosition.positionMs)
+        } finally {
+            // Reload the unchanged ledger, removing only the in-memory UI fixture.
+            kotlinx.coroutines.runBlocking { activity.checkpoint() }
+        }
+    }
+
+    @Test fun otherBookProfileHistoryDoesNotReadActivePositionOrOfferSeek() {
+        var reads = 0
+        compose.setContent { AppTheme(ThemeMode.DARK) {
+            ProfileBookHistory(book, "other-book", { reads++; current }, chapters, { returned = it }, {}, true)
+        } }
+        compose.onNodeWithText("Open this book in the player to return to an event.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Go to Rewind 35s").assertDoesNotExist()
+        compose.runOnIdle { assertEquals(0, reads); assertNull(returned) }
     }
 
     @Test fun returnDirectionFollowsCurrentPlaybackPosition() {

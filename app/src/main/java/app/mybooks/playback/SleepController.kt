@@ -260,7 +260,13 @@ class SleepController(context: Context, private val preferences: Preferences) : 
             chapterRemainingSeconds = chapterRemainingSeconds(position, end, player?.playbackParameters?.speed ?: normalSpeed),
             lastSession = lastSession)
     }
-    fun startChapterEnd() { chapterEnds.firstOrNull { it > positionMs }?.let { arm(SleepTarget.ChapterEnd(it), false) } }
+    /** Reject a choice rendered for an older book/chapter without disturbing the current timer. */
+    fun startChapterEnd(expectedBookId: String, expectedEndPositionMs: Long): Boolean {
+        val end = chapterEnds.firstOrNull { it > positionMs }
+        if (bookId != expectedBookId || end == null || end != expectedEndPositionMs) return false
+        arm(SleepTarget.ChapterEnd(end), false)
+        return true
+    }
     /** Delivered by Media3's playback clock; stale messages from a cancelled/snoozed timer do nothing. */
     internal fun reachedChapterBoundary(id: String, targetMs: Long): Boolean {
         val chapter = target as? SleepTarget.ChapterEnd ?: return false

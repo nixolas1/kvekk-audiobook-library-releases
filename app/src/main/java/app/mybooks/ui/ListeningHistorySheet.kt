@@ -27,6 +27,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 import app.mybooks.data.Book
 import app.mybooks.playback.LastSleepSession
 import app.mybooks.playback.HistoryPosition
@@ -35,13 +39,15 @@ import app.mybooks.playback.ListeningEvent
 import app.mybooks.playback.ListeningHistory
 import app.mybooks.playback.returnPosition
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import java.util.Date
+import java.util.concurrent.atomic.AtomicReference
 import java.time.LocalDate
 import java.time.ZoneId
 
 @Composable
-internal fun ListeningHistorySheet(book: Book, current: HistoryPosition, chapters: List<AudioChapter>, onReturn: (ListeningEvent) -> Unit, onDismiss: () -> Unit, sleepSession: LastSleepSession? = null, onSleepReturn: (LastSleepSession) -> Unit = {}, allowReturn: Boolean = true) {
+internal fun ListeningHistorySheet(book: Book, current: HistoryPosition, chapters: List<AudioChapter>, onReturn: (ListeningEvent) -> Unit, onDismiss: () -> Unit, sleepSession: LastSleepSession? = null, onSleepReturn: (LastSleepSession) -> Unit = {}, allowReturn: Boolean = true, playing: Boolean = false) {
     val context = LocalContext.current
     val history = remember(context) { ListeningHistory.get(context) }
     val all by history.events.collectAsStateWithLifecycle()
@@ -49,14 +55,35 @@ internal fun ListeningHistorySheet(book: Book, current: HistoryPosition, chapter
     val events = remember(all, book.id) {
         all.filter { it.bookId == book.id && historyVisibleEvent(it) }.asReversed()
     }
-    val latestPosition by rememberUpdatedState(current)
+    val latestPosition = rememberUpdatedState(current)
     var buttonPosition by remember(book.id) { mutableStateOf(current) }
-    // Keep labels calm during playback, but refresh immediately after a journaled action or chapter change.
-    LaunchedEffect(book.id, current.trackIndex, current.chapter, events.firstOrNull()?.id) {
-        buttonPosition = latestPosition
-        while (isActive) {
-            delay(10_000)
-            buttonPosition = latestPosition
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    // Remember the position seen on ON_STOP so a return during continuous playback refreshes
+    // promptly when the first fresh position arrives after ON_START instead of waiting 10 s.
+    val stoppedPosition = remember(book.id, lifecycle) { AtomicReference<HistoryPosition?>(null) }
+    DisposableEffect(book.id, lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) stoppedPosition.set(latestPosition.value)
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    // Keep labels calm during playback, but refresh immediately after a journaled action, chapter change, or return from background.
+    LaunchedEffect(book.id, current.trackIndex, current.chapter, events.firstOrNull()?.id,
+        playing, if (playing) null else current, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val staleAfterStop = stoppedPosition.getAndSet(null)
+            val positionOnStart = latestPosition.value
+            buttonPosition = positionOnStart
+            if (playing) {
+                if (staleAfterStop != null && positionOnStart == staleAfterStop) {
+                    buttonPosition = snapshotFlow { latestPosition.value }.first { it != staleAfterStop }
+                }
+                while (isActive) {
+                    delay(10_000)
+                    buttonPosition = latestPosition.value
+                }
+            }
         }
     }
     val time = remember(context) { android.text.format.DateFormat.getTimeFormat(context) }

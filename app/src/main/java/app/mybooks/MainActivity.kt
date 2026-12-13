@@ -19,8 +19,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import app.mybooks.ui.AppTheme
+import app.mybooks.data.ListeningSettings
 import app.mybooks.ui.LibraryRecoveryScreen
+import app.mybooks.ui.NighttimeAppTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -107,26 +108,44 @@ class MainActivity : ComponentActivity() {
             handleVoiceSearchIntent(intent)
         }
         setContent {
+            val app = application as AudiobookApp
             var retry by remember { mutableIntStateOf(0) }
             var readable by remember { mutableStateOf<Boolean?>(null) }
             LaunchedEffect(retry) {
                 readable = null
                 readable = try {
-                    (application as AudiobookApp).library.checkReadable(force = retry > 0)
+                    app.library.checkReadable(force = retry > 0)
                     true
                 } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                 catch (_: Exception) { false }
             }
-            val readFailure by (application as AudiobookApp).library.readFailure.collectAsStateWithLifecycle()
-            val settings by (application as AudiobookApp).preferences.state.collectAsStateWithLifecycle()
-            AppTheme(app.mybooks.data.effectiveTheme(settings, app.mybooks.ui.currentLocalHour())) {
-                when (if (readFailure) false else readable) {
-                    true -> MyAudiobooks(application as AudiobookApp, playback, installUrl = pendingInstall, onInstallUrlConsumed = { pendingInstall = null }, releaseKey = pendingRelease, onReleaseConsumed = { pendingRelease = null })
-                    false -> LibraryRecoveryScreen { retry++ }
-                    null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                }
+            val readFailure by app.library.readFailure.collectAsStateWithLifecycle()
+            MainActivityHost(
+                ready = if (readFailure) false else readable,
+                settings = { app.preferences.state.collectAsStateWithLifecycle().value },
+                onRetry = { retry++ },
+            ) {
+                MyAudiobooks(app, playback, installUrl = pendingInstall, onInstallUrlConsumed = { pendingInstall = null }, releaseKey = pendingRelease, onReleaseConsumed = { pendingRelease = null })
             }
         }
     }
     private companion object { const val STATE_PENDING = "pending-install-url" }
+}
+
+/** Composes exactly one themed root branch: [appContent] owns its own [NighttimeAppTheme], while loading/recovery share one here. */
+@Composable
+internal fun MainActivityHost(
+    ready: Boolean?,
+    settings: @Composable () -> ListeningSettings,
+    onRetry: () -> Unit,
+    appContent: @Composable () -> Unit,
+) {
+    if (ready == true) {
+        appContent()
+    } else {
+        NighttimeAppTheme(settings()) {
+            if (ready == false) LibraryRecoveryScreen(onRetry)
+            else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        }
+    }
 }

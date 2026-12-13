@@ -270,6 +270,58 @@ class DownloadCoordinatorTest {
         assertEquals(listOf("Chapter 1", "Chapter 2"), assets.map { it.chapters.single().title })
     }
 
+    @Test fun failedWebLibbyPublicationRetriesPersistedPartsWithoutBrowserOrLoanAuthorization() {
+        val id = "00000000-0000-0000-0000-000000000098"
+        val reference = LibbyReference.encode("card", "42")
+        val dir = File(root, "jobs/$id").apply { mkdirs() }
+        val partBytes = (1..2).map { fakeAudioBytes("part.mp3", 200 + it) }
+        val stagedParts = partBytes.mapIndexed { index, bytes ->
+            val n = index + 1
+            val file = File(dir, "part$n.mp3").apply { writeBytes(bytes) }
+            StagedFile(file.name, file.name, "audio/mpeg", file.length(), n * 1_000L,
+                listOf(app.mybooks.playback.RawChapter("Chapter $n", 0, null)))
+        }
+        val firstFile = File(out, "web-publication/part1.mp3").apply { parentFile!!.mkdirs(); writeBytes(partBytes[0]) }
+        val alreadySaved = DownloadedAudio(firstFile.toURI().toString(), firstFile.name, "audio/mpeg",
+            durationMs = 1_000, sizeBytes = firstFile.length(), chapters = stagedParts[0].chapters)
+        val record = JobRecord(id, "Failed Web loan", reference, TransferKind.LIBBY, 1).apply {
+            state = TransferStates.FAILED; phase = JobRecord.PHASE_PUBLISH
+            libbyDownloadMethod = LibbyDownloadMethod.WEB
+            bookDir = "web-publication"; destUri = "dest"
+            staged = stagedParts; published = listOf(alreadySaved)
+            downloadedBytes = partBytes.sumOf { it.size.toLong() }; totalBytes = downloadedBytes
+            error = "Could not finish saving the downloaded audio."
+        }
+        val store = JobStore(File(root, "jobs-v${JobStore.SCHEMA}.json"))
+        store.save(listOf(record))
+        assertEquals(JobRecord.PHASE_PUBLISH, store.load().single().phase)
+        assertFalse(app.mybooks.sources.libby.LibbyBrowserTransfer.hasPreparedForJob(id, "card", "42"))
+        val loanCalls = AtomicInteger()
+        val c = coordinator(libby = { loanCalls.incrementAndGet(); error("A publish retry must not create a loan client") })
+        val restored = c.jobs.value.single { it.id == id }
+        assertEquals(TransferStates.FAILED, restored.state)
+        assertEquals(LibbyDownloadMethod.WEB, restored.libbyDownloadMethod)
+        assertFalse(restored.needsLibbyWebPreparation)
+        assertFalse(c.canPrepareLibbyWebDownload(id, reference))
+        assertFalse(c.resumePreparedLibby(id))
+        assertEquals(0, serviceStarts.get())
+        c.resume(id)
+        val ready = c.await(id, TransferStates.READY)
+        assertEquals(LibbyDownloadMethod.WEB, ready.libbyDownloadMethod)
+        assertFalse(ready.needsLibbyWebPreparation)
+        assertEquals(0, loanCalls.get())
+        assertEquals(0, server.requestCount)
+        assertFalse(app.mybooks.sources.libby.LibbyBrowserTransfer.hasPreparedForJob(id, "card", "42"))
+        val attached = completed.single().second
+        assertEquals(listOf("part1.mp3", "part2.mp3"), attached.map { it.name })
+        assertEquals(alreadySaved, attached[0])
+        assertEquals(listOf(1_000L, 2_000L), attached.map { it.durationMs })
+        assertEquals(listOf("Chapter 1", "Chapter 2"), attached.map { it.chapters.single().title })
+        attached.forEachIndexed { index, audio -> assertArrayEquals(partBytes[index], File(java.net.URI(audio.uri)).readBytes()) }
+        assertEquals("Retry must not republish or duplicate the first part", 2, out.walkTopDown().count { it.isFile })
+        assertTrue(publisher.deleted.isEmpty())
+    }
+
     @Test fun preparedLibbyAdmissionRejectsWrongJobAndExpiredPlan() {
         val id = "00000000-0000-0000-0000-000000000777"
         JobStore(File(root, "jobs-v${JobStore.SCHEMA}.json")).save(listOf(
@@ -590,6 +642,38 @@ class DownloadCoordinatorTest {
         val before = server.requestCount
         c.resume(id); c.await(id, TransferStates.READY)
         assertEquals("no second download", before, server.requestCount)
+    }
+
+    @Test fun libbyWebEligibilityRejectsPublicationAndCancellationIntent() {
+        val waiting = JobRecord("99999999-9999-9999-9999-999999999999", "Loan", LibbyReference.encode("card", "42"), TransferKind.LIBBY, 5)
+        waiting.libbyDownloadMethod = LibbyDownloadMethod.WEB
+        waiting.state = TransferStates.WAITING_LIBBY
+        val staged = JobRecord("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", "Staged loan", LibbyReference.encode("card", "43"), TransferKind.LIBBY, 6)
+        staged.libbyDownloadMethod = LibbyDownloadMethod.WEB
+        staged.state = TransferStates.FAILED; staged.phase = JobRecord.PHASE_PUBLISH
+        JobStore(File(root, "jobs-v${JobStore.SCHEMA}.json")).save(listOf(waiting, staged))
+        val c = coordinator()
+        assertTrue(c.canPrepareLibbyWebDownload(waiting.id, waiting.source))
+        assertFalse(c.canPrepareLibbyWebDownload(waiting.id, staged.source))
+        assertFalse(c.canPrepareLibbyWebDownload(staged.id, staged.source))
+        c.cancel(waiting.id)
+        // Must already be false, without waiting for asynchronous discard/publication of CANCELLED.
+        assertFalse(c.canPrepareLibbyWebDownload(waiting.id, waiting.source))
+        c.shutdown()
+        assertFalse(c.canPrepareLibbyWebDownload(waiting.id, waiting.source))
+    }
+
+    @Test fun libbyWebPreparationFlagUsesDurablePhaseRatherThanFailureState() {
+        val rec = JobRecord("88888888-8888-8888-8888-888888888888", "Loan", LibbyReference.encode("card", "42"), TransferKind.LIBBY, 5)
+        rec.libbyDownloadMethod = LibbyDownloadMethod.WEB
+        rec.state = TransferStates.FAILED
+        assertTrue(rec.toJob().needsLibbyWebPreparation)
+        rec.phase = JobRecord.PHASE_PUBLISH
+        assertFalse(rec.toJob().needsLibbyWebPreparation)
+        rec.phase = JobRecord.PHASE_LIBRARY
+        assertFalse(rec.toJob().needsLibbyWebPreparation)
+        rec.phase = JobRecord.PHASE_DOWNLOAD; rec.libbyDownloadMethod = LibbyDownloadMethod.NATIVE
+        assertFalse(rec.toJob().needsLibbyWebPreparation)
     }
 
     @Test fun revokedPermissionAtPublishTimeIsRecoverable() {

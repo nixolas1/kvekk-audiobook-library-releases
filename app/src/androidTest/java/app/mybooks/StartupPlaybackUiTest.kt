@@ -115,7 +115,8 @@ class StartupPlaybackUiTest {
         closeRestoredPlayer()
         compose.onNode(hasClickAction() and hasText("Library")).assertIsSelected()
         compose.onNodeWithContentDescription("Current book cover").assertIsDisplayed()
-        compose.onNodeWithText("Under 1 min left").assertIsDisplayed()
+        compose.onNodeWithTag("mini-player-caption", useUnmergedTree = true)
+            .assertTextEquals("Under 1 min left").assertIsDisplayed()
         screenshot("now-playing-light-mini.png")
         maximizeMiniPlayer()
         awaitFullScreen(player)
@@ -224,7 +225,8 @@ class StartupPlaybackUiTest {
         assertEquals("Inactive UI should not tick", frozen, player.position.value)
         assertTrue("Real Media3 playback must continue", observer.position.value >= serviceStart + 800)
         compose.runOnUiThread { player.setUiActive(true) }
-        assertTrue("Foreground immediately catches up", player.position.value >= frozen + 800)
+        assertTrue("Foreground immediately catches up: frozen=$frozen resumed=${player.position.value} state=${player.state.value}",
+            player.position.value >= frozen + 800)
         compose.runOnUiThread { player.pause() }
         compose.waitUntil(5000) { !player.state.value.playing }
         val paused = player.position.value

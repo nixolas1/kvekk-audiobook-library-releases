@@ -228,6 +228,14 @@ class DownloadCoordinator internal constructor(
         afterUserChange(start)
     }
 
+    /** Includes stop intent because cancellation can precede the public CANCELLED snapshot. */
+    fun canPrepareLibbyWebDownload(id: String, source: String): Boolean = synchronized(lock) {
+        val record = records[id]
+        !closed && id !in stopIntent && record != null && record.source == source && record.kind == TransferKind.LIBBY &&
+            record.libbyDownloadMethod == LibbyDownloadMethod.WEB && record.phase == JobRecord.PHASE_DOWNLOAD &&
+            record.state in setOf(TransferStates.WAITING_LIBBY, TransferStates.FAILED, TransferStates.PAUSED)
+    }
+
     /** The visible official browser has staged a one-shot, exact-job preparation. */
     fun resumePreparedLibby(id: String): Boolean {
         synchronized(lock) {

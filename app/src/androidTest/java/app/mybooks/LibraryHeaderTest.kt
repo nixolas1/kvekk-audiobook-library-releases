@@ -16,6 +16,7 @@ import org.junit.*
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import java.io.File
+import coil.imageLoader
 
 /** Runs only against this task's isolated package. Never touches the real app or account data. */
 class LibraryHeaderTest {
@@ -345,6 +346,94 @@ class LibraryHeaderTest {
             until { exists(hasContentDescription("Continue One in progress")) }
             waitSort("Newest added")
         } finally { file.delete() }
+    }
+
+    @Test fun restoredCustomListSurvivesInitialLoadAndDeletedListFallsBack() {
+        val (member, other, _) = seed()
+        val list = runBlocking { app.library.createList("Restored weekend list") }
+        try {
+            runBlocking { app.library.setBookLists(member.id, setOf(list.id)) }
+            app.preferences.update(app.preferences.state.value.copy(librarySort = LibrarySort.ADDED))
+            val restoration = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+            restoration.setContent { MyAudiobooks(app, connection) }
+            launched = true
+            waitCount("3 books")
+            click("All lists"); waitText("Lists"); click(list.name)
+            waitCount("1 of 3 books")
+            compose.onNodeWithText(member.title).assertExists()
+            compose.onAllNodesWithText(other.title).assertCountEquals(0)
+
+            restoration.emulateSavedInstanceStateRestore()
+            waitText(list.name); waitCount("1 of 3 books")
+            compose.onNodeWithText(member.title).assertExists()
+            compose.onAllNodesWithText(other.title).assertCountEquals(0)
+
+            runBlocking { app.library.deleteList(list.id) }
+            waitText("All lists"); waitCount("3 books")
+            compose.onNodeWithText(other.title).assertExists()
+            restoration.emulateSavedInstanceStateRestore()
+            waitText("All lists"); waitCount("3 books")
+        } finally { runBlocking { app.library.deleteList(list.id) } }
+    }
+
+    @Test fun customListSearchAndSortSurviveDownloadsRoundTrip() {
+        val (first, _, _) = seed()
+        val list = runBlocking { app.library.createList("Weekend listening") }
+        try {
+            runBlocking { app.library.setBookLists(first.id, setOf(list.id)) }
+            app.preferences.update(app.preferences.state.value.copy(librarySort = LibrarySort.TITLE, librarySortDescending = true))
+            launch(); waitCount("3 books")
+            click("All lists"); click(list.name); waitCount("1 of 3 books")
+            clickFilter("On device")
+            clickDescription("Search library")
+            compose.onNode(hasSetTextAction()).performTextInput("Alpha")
+            clickFilter("Downloads"); waitText("No downloads")
+            compose.onNodeWithText(list.name).assertIsDisplayed()
+            assertIconActions()
+            clickFilter("Downloads")
+            waitChipSelected("On device")
+            assertEquals(LibrarySort.TITLE, app.preferences.state.value.librarySort)
+            assertEquals(true, app.preferences.state.value.librarySortDescending)
+            compose.onNode(hasSetTextAction() and hasText("Alpha")).assertExists()
+            compose.onNodeWithText(list.name).assertIsDisplayed()
+            back(); waitCount("1 of 3 books")
+            DesignCapture.capture(compose, "listener-library-original-custom-list-oled", hasText(list.name),
+                "Original single-row Library after queue round trip with custom list and filter retained", ThemeMode.BLACK, "library-header")
+            click("Library"); waitChipSelected("Books")
+            compose.onNodeWithText(list.name).assertIsDisplayed()
+            waitCount("1 of 3 books")
+        } finally { runBlocking { app.library.deleteList(list.id) } }
+    }
+
+    @Test fun emptyOriginalLibraryKeepsCloudActionReachable() {
+        launch()
+        assertChipSelected("Books")
+        DesignCapture.capture(compose, "listener-library-original-fresh-oled", hasText("Books"),
+            "Actual fresh Library with original single filter and destination row", ThemeMode.BLACK, "library-header")
+        clickFilter("Downloads"); waitText("No downloads")
+        assertChipSelected("Downloads")
+        assertIconActions()
+        clickFilter("In cloud")
+        waitText("Connect Audiobookshelf")
+        click("Connect Audiobookshelf")
+        until { exists(hasContentDescription("Back to Profile")) }
+    }
+
+    @Test fun populatedLibraryHeaderUsesRealArtwork() {
+        val assets = InstrumentationRegistry.getInstrumentation().context.assets
+        val fixtures = org.json.JSONArray(assets.open("website-fixtures/books.json").bufferedReader().use { it.readText() })
+        repeat(minOf(8, fixtures.length())) { index ->
+            val item = fixtures.getJSONObject(index)
+            val cover = File(app.cacheDir, "library-header-cover-$index.jpg")
+            assets.open("website-fixtures/${item.getString("cover")}").use { input -> cover.outputStream().use(input::copyTo) }
+            save(Book(id = "header-artwork-$index", title = item.getString("title"), author = item.getString("author"),
+                coverUrl = cover.toURI().toString(), addedAt = 1_000L - index))
+            runBlocking { check(app.imageLoader.execute(coil.request.ImageRequest.Builder(app).data(cover.toURI().toString()).build()) is coil.request.SuccessResult) }
+        }
+        app.preferences.update(app.preferences.state.value.copy(librarySort = LibrarySort.ADDED))
+        launch(); waitCount("8 books")
+        DesignCapture.capture(compose, "listener-library-original-populated-oled", hasText("8 books"),
+            "Actual original single-row Library header with matched sample title/artwork", ThemeMode.BLACK, "library-header")
     }
 
 }

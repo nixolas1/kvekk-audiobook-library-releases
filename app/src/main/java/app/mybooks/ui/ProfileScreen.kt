@@ -44,8 +44,8 @@ import androidx.compose.ui.unit.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable internal fun ProfileScreen(onPage: (String) -> Unit, onImport: () -> Unit, onLink: () -> Unit,
-    books: List<Book> = emptyList(), activeBookId: String? = null, current: HistoryPosition = HistoryPosition(0, 0),
-    chapters: List<AudioChapter> = emptyList(), onReturn: (ListeningEvent) -> Unit = {},
+    books: List<Book> = emptyList(), activeBookId: String? = null, current: () -> HistoryPosition = { HistoryPosition(0, 0) },
+    chapters: List<AudioChapter> = emptyList(), onReturn: (ListeningEvent) -> Unit = {}, playing: Boolean = false,
     updateNotice: @Composable () -> Unit = {}) {
     val context = LocalContext.current
     val repository = remember(context) { ListeningActivityRepository.get(context) }
@@ -63,10 +63,8 @@ import androidx.compose.ui.unit.dp
         SheetSystemBars()
         ListeningSessionHistory(activity, books, listeningPeriod, onPeriod = { listeningPeriod = it }, onEvents = { eventsBook = it })
     }
-    eventsBook?.let { book -> ListeningHistorySheet(book,
-        current = if (book.id == activeBookId) current else HistoryPosition(book.trackIndex, book.positionMs),
-        chapters = if (book.id == activeBookId) chapters else emptyList(),
-        onReturn = onReturn, onDismiss = { eventsBook = null }, allowReturn = book.id == activeBookId) }
+    eventsBook?.let { book -> ProfileBookHistory(book, activeBookId, current, chapters, onReturn,
+        onDismiss = { eventsBook = null }, playing = playing) }
 
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxWidth().verticalScroll(scroll)) {
@@ -99,6 +97,16 @@ import androidx.compose.ui.unit.dp
 }
 
 private data class ProfileEntry(val route: String, val title: Int, val detail: Int, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+
+/** Read the position supplier only in this open sheet's restart scope, never in the full Profile. */
+@Composable
+internal fun ProfileBookHistory(book: Book, activeBookId: String?, current: () -> HistoryPosition,
+    chapters: List<AudioChapter>, onReturn: (ListeningEvent) -> Unit, onDismiss: () -> Unit, playing: Boolean) {
+    val active = book.id == activeBookId
+    ListeningHistorySheet(book, current = if (active) current() else HistoryPosition(book.trackIndex, book.positionMs),
+        chapters = if (active) chapters else emptyList(), onReturn = onReturn, onDismiss = onDismiss,
+        allowReturn = active, playing = playing && active)
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun ProfileListeningSection(activity: ListeningActivityState,

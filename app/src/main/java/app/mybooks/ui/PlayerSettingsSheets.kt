@@ -31,9 +31,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.FilterChip
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.runtime.mutableStateOf
 import app.mybooks.playback.SleepTarget
 import androidx.compose.material3.Button
@@ -156,19 +156,26 @@ internal fun SleepSheet(
     sleepSpeed: Float = .85f,
     sleepPitch: Float = .95f,
     onOpenSleepEq: () -> Unit = {},
-    onChapterEnd: () -> Unit = {},
+    onChapterEnd: (Long) -> Boolean = { false },
     onReturnToStart: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val remaining = state.remainingSeconds
-    var minutes by rememberSaveable(defaultMinutes) { mutableIntStateOf(defaultMinutes.coerceIn(5, 180)) }
+    var minutes by rememberSaveable(defaultMinutes) {
+        mutableIntStateOf((state.target as? SleepTarget.Minutes)?.minutes ?: defaultMinutes.coerceIn(5, 180))
+    }
     var chapterSelected by rememberSaveable { mutableStateOf(state.target is SleepTarget.ChapterEnd) }
+    val chapterEnd = state.chapterEndPositionMs
+    val chapterRemaining = state.chapterRemainingSeconds?.takeIf { it > 0 && chapterEnd != null }
+    val chapterAvailable = chapterRemaining != null
+    // The refreshed chapter can arrive in the same frame as a rejected tap.
+    var chapterRejected by remember { mutableStateOf(false) }
     SettingsSheet("Sleep", "Close sleep settings", onDismiss) {
         if (remaining != null || state.expired) {
             Surface(color = colors.surfaceContainerHigh, shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (remaining != null) {
-                        Text("Stops in", color = colors.onSurfaceVariant)
+                        Text(if (state.target is SleepTarget.ChapterEnd) "Stops at end of chapter" else "Stops in", color = colors.onSurfaceVariant)
                         Text(clock(remaining * 1000), style = MaterialTheme.typography.headlineLarge,
                             color = colors.onSurface, fontFamily = FontFamily.Serif)
                     } else {
@@ -191,26 +198,49 @@ internal fun SleepSheet(
                 Text("Back to where the timer started · ${clock(session.startMs)}")
             }
         }
-        Text(stringResource(R.string.ui_stop_playing_after_9359b3), color = colors.onSurfaceVariant)
-        Text(if (chapterSelected && state.chapterRemainingSeconds != null) "${(state.chapterRemainingSeconds + 59) / 60} min" else "$minutes min", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.headlineMedium, fontFamily = FontFamily.Serif)
-        Slider(value = sleepDurationIndex(minutes).toFloat(), onValueChange = { chapterSelected = false; minutes = SleepDurationChoices[it.roundToInt().coerceIn(0, SleepDurationChoices.lastIndex)] },
-            valueRange = 0f..SleepDurationChoices.lastIndex.toFloat(), steps = SleepDurationChoices.size - 2,
-            modifier = Modifier.fillMaxWidth().semantics {
-                contentDescription = "Sleep timer duration"; stateDescription = "$minutes minutes"
-            })
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.ui_5_min_53bc57), color = colors.onSurfaceVariant)
-            Text(stringResource(R.string.ui_3_hours_508fe4), color = colors.onSurfaceVariant)
-        }
-        if (state.chapterRemainingSeconds != null) {
-            TextButton(onClick = { chapterSelected = !chapterSelected }, modifier = Modifier.heightIn(min = 48.dp).semantics { selected = chapterSelected }) {
-                Text("End of chapter")
-                if (chapterSelected) Icon(Icons.Rounded.Check, null, Modifier.padding(start = 8.dp).size(18.dp))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            listOf("Duration", "End of chapter").forEachIndexed { index, label ->
+                SegmentedButton(selected = chapterSelected == (index == 1),
+                    onClick = { chapterSelected = index == 1; chapterRejected = false },
+                    shape = SegmentedButtonDefaults.itemShape(index, 2)) { Text(label) }
             }
         }
-        Button(onClick = { if (chapterSelected && state.chapterRemainingSeconds != null) onChapterEnd() else onStart(minutes); onDismiss() }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Text(if (remaining != null) "Update timer" else "Start timer")
+        if (chapterSelected) {
+            if (chapterRemaining != null) {
+                Text("About ${(chapterRemaining + 59) / 60} min left", Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineMedium,
+                    fontFamily = FontFamily.Serif)
+                if (chapterRejected) Text("Chapter end changed. Try again or choose duration.", color = colors.error)
+            } else {
+                Text("Chapter end unavailable", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.titleMedium)
+            }
+            if (!chapterAvailable || chapterRejected) TextButton(
+                onClick = { chapterSelected = false; chapterRejected = false },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Choose duration") }
+        } else {
+            Text("$minutes min", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.headlineMedium, fontFamily = FontFamily.Serif)
+            Slider(value = sleepDurationIndex(minutes).toFloat(), onValueChange = {
+                minutes = SleepDurationChoices[it.roundToInt().coerceIn(0, SleepDurationChoices.lastIndex)]
+            }, valueRange = 0f..SleepDurationChoices.lastIndex.toFloat(), steps = SleepDurationChoices.size - 2,
+                modifier = Modifier.fillMaxWidth().semantics {
+                    contentDescription = "Sleep timer duration"; stateDescription = "$minutes minutes"
+                })
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(stringResource(R.string.ui_5_min_53bc57), color = colors.onSurfaceVariant)
+                Text(stringResource(R.string.ui_3_hours_508fe4), color = colors.onSurfaceVariant)
+            }
+        }
+        Button(onClick = {
+            if (chapterSelected) {
+                if (chapterAvailable && onChapterEnd(checkNotNull(chapterEnd))) onDismiss()
+                else chapterRejected = true
+            } else { onStart(minutes); onDismiss() }
+        }, enabled = !chapterSelected || chapterAvailable,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(if (chapterSelected) "Stop at end of chapter"
+                else if (remaining != null) "Update to $minutes min" else "Start $minutes min timer")
         }
         HorizontalDivider()
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {

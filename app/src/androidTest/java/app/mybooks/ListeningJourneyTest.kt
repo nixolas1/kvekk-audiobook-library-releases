@@ -90,13 +90,13 @@ class ListeningJourneyTest {
         openLibrary()
         compose.waitForText("Browse books")
         compose.onNodeWithText("Find your first listen").assertIsDisplayed()
-        // Nothing to search or sort yet, and import is not pushed on someone who has no books.
-        compose.onNodeWithContentDescription("Search library").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Library options").assertDoesNotExist()
+        // Fresh Books keeps familiar destinations; import stays in its overflow.
+        compose.onNodeWithContentDescription("Search library").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Library options").assertIsDisplayed()
         compose.onNodeWithText("Import audio files").assertDoesNotExist()
         compose.onNode(hasClickAction() and hasText("Browse books")).performClick()
         compose.onNode(tab("Discover")).assertIsSelected()
-        compose.onAllNodes(hasText("Search title, author or series")).onFirst().assertExists()
+        compose.onNodeWithContentDescription("Search all books").assertIsDisplayed()
     }
 
     @Test fun libraryWithBooksOffersSearchAndTucksImportAwayInOptions() {
@@ -270,7 +270,7 @@ class DownloadsScreenListenerTest {
             listOf(file(0, "Part 1.mp3", 5_000_000), file(1, "Cover.jpg", 100_000)), selected = setOf(0))
         show(listOf(saving))
 
-        compose.onNodeWithText("Saving audio to your folder").assertIsDisplayed()
+        compose.onNodeWithText("Saving to your library").assertIsDisplayed()
         compose.onNode(hasText("Copying the audio into your folder", substring = true)).assertDoesNotExist()
         compose.onNodeWithContentDescription("Download options for Saving download").performClick()
         compose.onNodeWithText("Show details").performClick()
@@ -313,7 +313,7 @@ class DownloadsScreenListenerTest {
             kind = TransferKind.AAXC, progress = .25f, estimatedRemainingSeconds = 23,
             preparationStep = "VERIFYING", detail = "Checking audio")), listOf(Book(title = "Existing library book")))
         compose.onNodeWithText("25% · Under 1 min left in this step").assertIsDisplayed()
-        compose.onNodeWithText("3/4 · Check audio").assertIsDisplayed()
+        compose.onNodeWithText("3/4 · Checking audio").assertIsDisplayed()
         saveProgressScreenshot("preparation-progress.png")
         compose.onAllNodes(hasText("MB", substring = true)).assertCountEquals(0)
         compose.onNode(hasClickAction() and hasContentDescription("Play ", substring = true)).assertDoesNotExist()

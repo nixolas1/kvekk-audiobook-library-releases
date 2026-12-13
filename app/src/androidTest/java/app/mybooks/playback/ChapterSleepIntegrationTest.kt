@@ -15,6 +15,28 @@ import java.io.File
 /** Real Media3 progression and timer callbacks, using generated local tones only. */
 @RunWith(AndroidJUnit4::class)
 class ChapterSleepIntegrationTest {
+    @Test fun staleChapterChoicePreservesRunningDurationAndCurrentChoiceSucceeds() = runBlocking {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as AudiobookApp
+        check(app.packageName == "app.mybooks.redesignqa")
+        withContext(Dispatchers.Main) {
+            try {
+                app.sleep.updateContext("chapter-choice", 1_000, listOf(60_000))
+                app.sleep.start(37)
+                val duration = app.sleep.state.value
+                assertFalse(app.sleep.startChapterEnd("different-book", 60_000))
+                assertEquals(duration, app.sleep.state.value)
+                app.sleep.updateContext("chapter-choice", 2_000, emptyList())
+                assertFalse(app.sleep.startChapterEnd("chapter-choice", 60_000))
+                assertEquals(SleepTarget.Minutes(37), app.sleep.state.value.target)
+                app.sleep.updateContext("chapter-choice", 2_000, listOf(90_000))
+                assertFalse(app.sleep.startChapterEnd("chapter-choice", 60_000))
+                assertEquals(SleepTarget.Minutes(37), app.sleep.state.value.target)
+                assertTrue(app.sleep.startChapterEnd("chapter-choice", 90_000))
+                assertEquals(SleepTarget.ChapterEnd(90_000), app.sleep.state.value.target)
+            } finally { app.sleep.cancel(); app.sleep.updateContext(null, 0, emptyList()) }
+        }
+    }
+
     @Test fun chapterTimerPausesPlaybackAndRecordsSessionAndHistory() = runBlocking {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as AudiobookApp
@@ -67,7 +89,7 @@ class ChapterSleepIntegrationTest {
             }
             val targetMs = requireNotNull(app.sleep.state.value.chapterEndPositionMs)
             assertEquals("Fixture must arm the first audio-file boundary", 4_000L, targetMs)
-            withContext(Dispatchers.Main) { app.sleep.startChapterEnd() }
+            withContext(Dispatchers.Main) { assertTrue("Current chapter target must be accepted", app.sleep.startChapterEnd(book.id, targetMs)) }
             await("timer expired and playback paused") { app.sleep.state.value.expired && !playback().state.value.playing }
             await("timer session recorded") { app.sleep.state.value.lastSession?.bookId == book.id }
             val session = requireNotNull(app.sleep.state.value.lastSession)

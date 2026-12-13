@@ -95,6 +95,8 @@ data class TransferJob(
     val errorCode: TransferErrorCode? = null,
     val originSourceId: String? = null,
     val libbyDownloadMethod: LibbyDownloadMethod = LibbyDownloadMethod.NATIVE,
+    /** Browser authorization is needed only before audio has been staged, never to retry publication. */
+    val needsLibbyWebPreparation: Boolean = false,
 )
 
 object TransferStates {

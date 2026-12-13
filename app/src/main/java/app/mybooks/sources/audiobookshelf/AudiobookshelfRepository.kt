@@ -8,13 +8,14 @@ import app.mybooks.data.LibraryRepository
 import app.mybooks.sources.auth.AndroidSecretStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -42,9 +43,9 @@ class AudiobookshelfRepository(private val context: Context, private val library
     val state: kotlinx.coroutines.flow.StateFlow<AudiobookshelfState> by lazy { mutableState.asStateFlow() }
     val recoveryNotice: String? get() { state; return store.recoveryNotice }
     /** Listening ticks mutate memory only; disk is written at most every [PROGRESS_PERSIST_INTERVAL_MS]. A process kill can lose
-     * up to that interval (plus the 15s ticker) of pending progress and its server sync; seek/finish intents, [flushProgress],
+     * up to that interval (plus a retry delay if disk writes fail) of pending progress and its server sync; seek/finish intents, [flushProgress],
      * app-backgrounding and [syncNow] flush immediately to bound the exposure. */
-    private val progressWrites by lazy { AudiobookshelfWriteCoalescer(PROGRESS_PERSIST_INTERVAL_MS, System::currentTimeMillis) { store.write(mutableState.value) } }
+    private val progressWrites by lazy { AudiobookshelfWriteCoalescer(PROGRESS_PERSIST_INTERVAL_MS, android.os.SystemClock::elapsedRealtime) { store.write(mutableState.value) } }
     /** Persists any coalesced progress now. Cheap no-op when nothing is dirty. */
     @Synchronized fun flushProgress() { progressWrites.flush() }
     val localBooks = library.books
@@ -63,7 +64,7 @@ class AudiobookshelfRepository(private val context: Context, private val library
         val next = block(current)
         if (next === current) return
         mutableState.value = next
-        try { progressWrites.markDirty() } catch (_: Exception) { /* stays dirty; retried by the ticker */ }
+        try { progressWrites.markDirty() } catch (_: Exception) { /* stays dirty; retried by the dirty-write pump */ }
     }
     private fun policy(endpoint: String, allow: Boolean): AudiobookshelfUrlPolicy {
         if (endpoint.trim().startsWith("http:")) {
@@ -433,12 +434,11 @@ class AudiobookshelfRepository(private val context: Context, private val library
         backgroundStarted = true
         scope.launch { state.value; deviceId } // Warm the lazy file reads off the main thread.
         scope.launch {
-            while (kotlinx.coroutines.currentCoroutineContext().isActive) {
-                kotlinx.coroutines.delay(PROGRESS_FLUSH_TICK_MS)
-                try { synchronized(this@AudiobookshelfRepository) { progressWrites.flushIfDue() } }
-                catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                catch (_: Exception) { }
-            }
+            runAudiobookshelfDirtyPump(
+                awaitDirty = { progressWrites.dirty.first { it } },
+                delayUntilDue = { synchronized(this@AudiobookshelfRepository) { progressWrites.delayUntilDue() } },
+                flush = { synchronized(this@AudiobookshelfRepository) { progressWrites.flushIfDue() } }
+            )
         }
         scope.launch {
             state.map { it.connection }.distinctUntilChanged().collectLatest { connection ->
@@ -446,14 +446,20 @@ class AudiobookshelfRepository(private val context: Context, private val library
             }
         }
         scope.launch {
-            var backoff = 15_000L
-            while (kotlinx.coroutines.currentCoroutineContext().isActive) {
-                kotlinx.coroutines.delay(backoff)
-                if (state.value.connection?.connected != true || state.value.pending.none { it.conflict == null }) continue
-                try { syncNow(); backoff = 15_000L }
-                catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                catch (_: Exception) { backoff = (backoff * 2).coerceAtMost(5 * 60_000L) }
-            }
+            val candidates = state.distinctUntilChanged(AudiobookshelfState::sameSyncCandidates)
+            runAudiobookshelfRetryPump(
+                awaitEligible = { candidates.first { it.hasEligibleBackgroundSync() } },
+                eligible = { state.value.hasEligibleBackgroundSync() },
+                sync = { syncNow() },
+                retryKey = { connectionGeneration.value to state.value.connection },
+                wait = { timeout, key ->
+                    kotlinx.coroutines.withTimeoutOrNull(timeout) {
+                        combine(candidates, connectionGeneration) { s, generation ->
+                            if (s.hasEligibleBackgroundSync()) generation to s.connection else null
+                        }.first { it != key }
+                    }
+                }
+            )
         }
     }
     /** Token-free model for Coil; its fetcher checks this namespace before even reading cached artwork. */
@@ -707,6 +713,5 @@ class AudiobookshelfRepository(private val context: Context, private val library
     companion object {
         const val SOURCE_ID = "audiobookshelf"
         const val PROGRESS_PERSIST_INTERVAL_MS = 20_000L
-        private const val PROGRESS_FLUSH_TICK_MS = 10_000L
     }
 }

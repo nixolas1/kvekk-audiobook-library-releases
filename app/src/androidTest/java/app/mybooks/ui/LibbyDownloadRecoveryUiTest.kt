@@ -23,9 +23,9 @@ import java.util.concurrent.atomic.AtomicReference
 class LibbyDownloadRecoveryUiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     @Test fun interruptedPreparationCanContinueWithoutFailedDownload() {
-        check(compose.activity.packageName == "app.mybooks.libbydesignqa")
+        check(compose.activity.packageName in setOf("app.mybooks.redesignqa", "app.mybooks.libbydesignqa"))
         val job = TransferJob("waiting-fixture", "Borrowed title fixture", LibbyReference.encode("sample-card", "42"),
-            TransferKind.LIBBY, TransferStates.WAITING_LIBBY, libbyDownloadMethod = LibbyDownloadMethod.WEB)
+            TransferKind.LIBBY, TransferStates.WAITING_LIBBY, libbyDownloadMethod = LibbyDownloadMethod.WEB, needsLibbyWebPreparation = true)
         val prepared = AtomicReference<String>()
         val resumed = AtomicReference<String>()
         compose.setContent { LibbyContextFixture(ThemeMode.LIGHT, "Library") {
@@ -41,10 +41,10 @@ class LibbyDownloadRecoveryUiTest {
         assertEquals(job.id, resumed.get())
     }
     @Test fun missingLibraryOffersRefreshInsteadOfUnavailableContinue() {
-        check(compose.activity.packageName == "app.mybooks.libbydesignqa")
+        check(compose.activity.packageName in setOf("app.mybooks.redesignqa", "app.mybooks.libbydesignqa"))
         val job = TransferJob("missing-library", "Borrowed title fixture", LibbyReference.encode("sample-card", "42"),
             TransferKind.LIBBY, TransferStates.FAILED, error = "Libby needs help authorizing this download.",
-            errorCode = TransferErrorCode.LIBBY_AUTHORIZATION_DENIED, libbyDownloadMethod = LibbyDownloadMethod.WEB)
+            errorCode = TransferErrorCode.LIBBY_AUTHORIZATION_DENIED, libbyDownloadMethod = LibbyDownloadMethod.WEB, needsLibbyWebPreparation = true)
         compose.setContent { LibbyContextFixture(ThemeMode.LIGHT, "Library") {
             DownloadsScreen(listOf(job), emptyList(), {}, {}, {}, {}, {}, { _, _ -> },
                 libbyRecoveryUrl = { null }, onLibbyWebDownload = { error("Unavailable recovery must not run") })
@@ -62,7 +62,7 @@ class LibbyDownloadRecoveryUiTest {
             sourceBookId = "bergen:42", acquisitionUri = reference, acquisitionKind = "LIBBY")
         val job = TransferJob("refused-fixture", book.title, reference, TransferKind.LIBBY, TransferStates.FAILED,
             error = "Libby needs help authorizing this download.",
-            errorCode = TransferErrorCode.LIBBY_AUTHORIZATION_DENIED, libbyDownloadMethod = LibbyDownloadMethod.WEB)
+            errorCode = TransferErrorCode.LIBBY_AUTHORIZATION_DENIED, libbyDownloadMethod = LibbyDownloadMethod.WEB, needsLibbyWebPreparation = true)
         val row = mutableStateOf(job)
         val opened = AtomicReference<String>()
         val retried = AtomicBoolean(false)
@@ -89,7 +89,7 @@ class LibbyDownloadRecoveryUiTest {
     }
 
     @Test fun failedNativeDownloadRetriesWithoutWebPreparation() {
-        check(compose.activity.packageName == "app.mybooks.libbydesignqa")
+        check(compose.activity.packageName in setOf("app.mybooks.redesignqa", "app.mybooks.libbydesignqa"))
         val job = TransferJob("native-fixture", "Borrowed title fixture", LibbyReference.encode("sample-card", "42"),
             TransferKind.LIBBY, TransferStates.FAILED, error = "Libby needs help authorizing this download.",
             errorCode = TransferErrorCode.LIBBY_AUTHORIZATION_DENIED, libbyDownloadMethod = LibbyDownloadMethod.NATIVE)
@@ -104,6 +104,30 @@ class LibbyDownloadRecoveryUiTest {
         DesignCapture.capture(compose, "libby-download-native-retry-light", hasText("Native download"),
             "Synthetic failed Native download with retry", ThemeMode.LIGHT, "libby-download-recovery", "full-screen")
         compose.onNodeWithContentDescription("Retry ${job.title}").assertIsDisplayed().performClick()
+        assertEquals(job.id, retried.get())
+    }
+
+    @Test fun failedPublicationKeepsExistingRetryWithoutWebPreparationOrFalsePhase() {
+        check(compose.activity.packageName in setOf("app.mybooks.redesignqa", "app.mybooks.libbydesignqa"))
+        val job = TransferJob("publication-fixture", "Already staged audio", "libby:fixture", TransferKind.LIBBY,
+            TransferStates.FAILED, error = "Could not save the staged audio to your folder.",
+            libbyDownloadMethod = LibbyDownloadMethod.WEB, needsLibbyWebPreparation = false,
+            estimatedRemainingSeconds = 50, estimatedTotalRemainingSeconds = 100)
+        val retried = AtomicReference<String>()
+        compose.setContent { LibbyContextFixture(ThemeMode.LIGHT, "Library") {
+            DownloadsScreen(listOf(job), emptyList(), {}, {}, {}, { retried.set(it) }, {}, { _, _ -> },
+                libbyRecoveryUrl = { null },
+                onLibbyWebDownload = { error("Publication must not reauthorize through the web player") })
+        } }
+        compose.onNodeWithText("Web download").assertIsDisplayed()
+        compose.onNodeWithText("Download failed").assertIsDisplayed()
+        compose.onNodeWithText(checkNotNull(job.error)).assertIsDisplayed()
+        compose.onNodeWithText("Open web player").assertDoesNotExist()
+        compose.onNodeWithText("Refresh your loans", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("1/4", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("remaining", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Other options").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Retry ${job.title}").performClick()
         assertEquals(job.id, retried.get())
     }
 }

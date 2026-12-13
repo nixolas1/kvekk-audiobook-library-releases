@@ -56,6 +56,7 @@ internal class JobRecord(
 
     fun toJob() = TransferJob(
         id = id, title = title, source = source, kind = kind, state = state, originSourceId = originSourceId, libbyDownloadMethod = libbyDownloadMethod,
+        needsLibbyWebPreparation = kind == TransferKind.LIBBY && libbyDownloadMethod == LibbyDownloadMethod.WEB && phase == PHASE_DOWNLOAD,
         progress = if (state == TransferStates.READY) 1f
         else if (state == TransferStates.PUBLISHING) {
             if (savingTotalBytes > 0) (savingBytes.toDouble() / savingTotalBytes).toFloat().coerceIn(0f, 1f) else 0f
