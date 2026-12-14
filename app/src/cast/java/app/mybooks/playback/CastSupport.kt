@@ -1,9 +1,17 @@
 package app.mybooks.playback
 
 import android.content.Context
+import android.net.Uri
+import androidx.media3.cast.CastPlayer
+import androidx.media3.cast.DefaultMediaItemConverter
+import androidx.media3.cast.MediaItemConverter
+import androidx.media3.cast.SessionAvailabilityListener
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.mediarouter.media.MediaRouteSelector
 import androidx.mediarouter.media.MediaRouter
 import com.google.android.gms.cast.CastMediaControlIntent
+import com.google.android.gms.cast.MediaQueueItem
 import com.google.android.gms.cast.framework.CastContext
 import com.google.android.gms.cast.framework.CastOptions
 import com.google.android.gms.cast.framework.CastState
@@ -31,21 +39,6 @@ class CastOptionsProvider : OptionsProvider {
         .build()
     override fun getAdditionalSessionProviders(context: Context): List<SessionProvider>? = null
 }
-
-data class CastDevice(val id: String, val name: String, val description: String?)
-
-data class CastUiState(
-    /** False on devices without Google Play services; the cast control is then never shown. */
-    val supported: Boolean = false,
-    val devices: List<CastDevice> = emptyList(),
-    val connecting: Boolean = false,
-    val connectedTo: String? = null,
-) {
-    val visible get() = supported && (devices.isNotEmpty() || connecting || connectedTo != null)
-}
-
-/** Cast device discovery and connection for the Now Playing control. All calls must run on the main thread. */
-data class CastVolume(val level: Int, val maximum: Int)
 
 class CastSupport(private val context: Context) {
     private val mutableVolume = MutableStateFlow<CastVolume?>(null)
@@ -126,6 +119,9 @@ class CastSupport(private val context: Context) {
         castContext?.sessionManager?.endCurrentSession(true)
     }
 
+    internal fun createPlaybackBridge(context: Context): CastPlaybackBridge =
+        GmsCastPlaybackBridge(context.applicationContext, this)
+
     private fun refresh() {
         val cast = castContext ?: run { mutable.value = CastUiState(); return }
         val castState = cast.castState
@@ -137,4 +133,108 @@ class CastSupport(private val context: Context) {
         mutable.value = CastUiState(supported = true, devices = devices, connecting = castState == CastState.CONNECTING,
             connectedTo = if (castState == CastState.CONNECTED) cast.sessionManager.currentCastSession?.castDevice?.friendlyName ?: "Cast device" else null)
     }
+}
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private class GmsCastPlaybackBridge(
+    private val appContext: Context,
+    private val castSupport: CastSupport,
+) : CastPlaybackBridge {
+    private var castPlayer: CastPlayer? = null
+    private var castServer: CastMediaServer? = null
+    /** Last position the receiver reported; a session that drops can leave the cast player without one. */
+    private var castPosition: Pair<Int, Long>? = null
+    /** Receiver queue loads autoplay; the start item of a paused load must not. Set only around a load. */
+    private var castPausedStartId: String? = null
+    /** LAN URL sent to the receiver → the library item it stands for. */
+    private val castOriginals = HashMap<String, MediaItem>()
+
+    /**
+     * Only the receiver sees LAN URLs. The cast player rebuilds its playlist from the receiver's queue, so
+     * items coming back are mapped to the originals; chapters, history and progress keep matching the library.
+     */
+    private val castConverter = object : MediaItemConverter {
+        private val default = DefaultMediaItemConverter()
+        override fun toMediaQueueItem(mediaItem: MediaItem): MediaQueueItem = default.toMediaQueueItem(castItem(mediaItem)).let {
+            if (mediaItem.mediaId == castPausedStartId) MediaQueueItem.Builder(it).setAutoplay(false).build() else it
+        }
+        override fun toMediaItem(mediaQueueItem: MediaQueueItem): MediaItem = default.toMediaItem(mediaQueueItem).let {
+            castOriginals[it.localConfiguration?.uri?.toString()] ?: it
+        }
+    }
+
+    override val remotePlayer: Player?
+        get() = castPlayer
+
+    override fun start(onAvailable: (Player) -> Unit, onUnavailable: () -> Unit) {
+        val cast = castSupport.castContext ?: return
+        castPlayer = CastPlayer(cast, castConverter).also { remote ->
+            remote.setSessionAvailabilityListener(object : SessionAvailabilityListener {
+                override fun onCastSessionAvailable() = onAvailable(remote)
+                override fun onCastSessionUnavailable() = onUnavailable()
+            })
+            if (remote.isCastSessionAvailable) onAvailable(remote)
+        }
+    }
+
+    override fun load(items: List<MediaItem>, startIndex: Int, startPositionMs: Long, playWhenReady: Boolean): Boolean {
+        val remote = castPlayer ?: return false
+        castPosition = null
+        castPausedStartId = if (playWhenReady) null else items.getOrNull(startIndex)?.mediaId
+        try {
+            remote.setMediaItems(items, startIndex, startPositionMs)
+        } finally {
+            castPausedStartId = null
+        }
+        remote.playWhenReady = playWhenReady
+        remote.prepare()
+        return true
+    }
+
+    override fun rememberPosition() {
+        val remote = castPlayer ?: return
+        if (remote.currentMediaItem != null && remote.playbackState != Player.STATE_IDLE) {
+            castPosition = remote.currentMediaItemIndex to remote.currentPosition.coerceAtLeast(0)
+        }
+    }
+
+    override fun consumePosition(): Pair<Int, Long>? = castPosition.also { castPosition = null }
+
+    override fun clearPosition() {
+        castPosition = null
+    }
+
+    override fun onReturnedToLocal() {
+        castServer?.stop()
+        castServer = null
+        castOriginals.clear()
+        castPosition = null
+    }
+
+    override fun release() {
+        castPlayer?.setSessionAvailabilityListener(null)
+        castPlayer?.release()
+        castPlayer = null
+        castServer?.stop()
+        castServer = null
+        castOriginals.clear()
+        castPosition = null
+    }
+
+    /** A receiver-playable copy: local files are served over the LAN and every item carries its MIME type. */
+    private fun castItem(item: MediaItem): MediaItem {
+        check(ProtectedOfflinePlayback.canCast(item)) { ProtectedOfflinePlayback.CAST_ERROR }
+        val uri = item.localConfiguration?.uri ?: return item
+        val server = castServer ?: CastMediaServer(appContext).also { castServer = it }
+        val mime = item.localConfiguration?.mimeType ?: castMimeType(uri.lastPathSegment) { appContext.contentResolver.getType(uri) }
+        val served = if (uri.isLocalFile()) server.urlFor(uri, mime) ?: uri else uri
+        val artwork = item.mediaMetadata.artworkUri?.let { art ->
+            if (art.isLocalFile()) server.urlFor(art, appContext.contentResolver.getType(art) ?: "image/jpeg") else art
+        }
+        castOriginals[served.toString()] = item
+        return item.buildUpon().setUri(served).setMimeType(mime)
+            .setMediaMetadata(item.mediaMetadata.buildUpon().setArtworkUri(artwork).build()).build()
+    }
+
+    private fun Uri.isLocalFile() = scheme == "file" || scheme == "content"
 }

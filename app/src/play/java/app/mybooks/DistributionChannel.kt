@@ -8,6 +8,7 @@ internal object DistributionChannel {
     const val isPlayDistribution: Boolean = true
     const val supportsInAppUpdates: Boolean = false
     const val allowsAudibleDecrypt: Boolean = false
+    const val supportsCast: Boolean = true
 
     fun audiobookBayLogoRes(): Int? = null
 

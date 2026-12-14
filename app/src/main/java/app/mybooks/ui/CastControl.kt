@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.mybooks.DistributionChannel
 import app.mybooks.playback.CastDevice
 import app.mybooks.playback.CastSupport
 import app.mybooks.playback.CastUiState
@@ -107,31 +108,33 @@ import app.mybooks.playback.CastUiState
                 }
             }
             outputError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            HorizontalDivider()
-            Text("Cast", style = MaterialTheme.typography.titleMedium)
-            val connected = state.connectedTo
-            when {
-                connected != null -> {
-                    state.devices.forEach { device -> DeviceRow(device) { cast.connect(device.id) } }
-                    volume?.let { current ->
-                        Text("Volume", style = MaterialTheme.typography.labelLarge)
-                        Slider(value = current.level.toFloat(), onValueChange = { cast.setVolume(it.toInt()) },
-                            valueRange = 0f..current.maximum.toFloat())
+            if (DistributionChannel.supportsCast) {
+                HorizontalDivider()
+                Text("Cast", style = MaterialTheme.typography.titleMedium)
+                val connected = state.connectedTo
+                when {
+                    connected != null -> {
+                        state.devices.forEach { device -> DeviceRow(device) { cast.connect(device.id) } }
+                        volume?.let { current ->
+                            Text("Volume", style = MaterialTheme.typography.labelLarge)
+                            Slider(value = current.level.toFloat(), onValueChange = { cast.setVolume(it.toInt()) },
+                                valueRange = 0f..current.maximum.toFloat())
+                        }
+                        OutlinedButton(onClick = { cast.disconnect(); onDismiss() }, Modifier.fillMaxWidth()) { Text("Stop casting") }
                     }
-                    OutlinedButton(onClick = { cast.disconnect(); onDismiss() }, Modifier.fillMaxWidth()) { Text("Stop casting") }
-                }
-                blockedMessage != null -> Text(blockedMessage, style = MaterialTheme.typography.bodyMedium)
-                !state.supported -> Text("Casting is unavailable on this device.", style = MaterialTheme.typography.bodyMedium)
-                state.connecting -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Text("Connecting…", style = MaterialTheme.typography.bodyLarge)
-                }
-                state.devices.isEmpty() -> Text("No Cast receivers found. Check that your receiver is on the same Wi-Fi.",
-                    style = MaterialTheme.typography.bodyMedium)
-                else -> {
-                    state.devices.forEach { device -> DeviceRow(device) { cast.connect(device.id) } }
-                    Text("Downloaded books stream from this phone, so keep it on the same Wi-Fi while casting.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    blockedMessage != null -> Text(blockedMessage, style = MaterialTheme.typography.bodyMedium)
+                    !state.supported -> Text("Casting is unavailable on this device.", style = MaterialTheme.typography.bodyMedium)
+                    state.connecting -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Text("Connecting…", style = MaterialTheme.typography.bodyLarge)
+                    }
+                    state.devices.isEmpty() -> Text("No Cast receivers found. Check that your receiver is on the same Wi-Fi.",
+                        style = MaterialTheme.typography.bodyMedium)
+                    else -> {
+                        state.devices.forEach { device -> DeviceRow(device) { cast.connect(device.id) } }
+                        Text("Downloaded books stream from this phone, so keep it on the same Wi-Fi while casting.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }

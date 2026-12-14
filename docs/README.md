@@ -17,6 +17,7 @@ Procedures live in the relevant guide; this index only routes. Proposed tooling 
 | Distribution | Public APK releases, remote Actions deploy & `kvekk.no` | [Public distribution](development/public-distribution.md) |
 | Distribution | Signed releases & phone updates | [Phone updates](development/phone-updates.md) |
 | Distribution | Opt-in Google Play internal testing | [Play internal testing](development/play-internal-testing.md) |
+| Distribution | F-Droid build flavor, Fastlane metadata & `fdroiddata` recipe | [F-Droid distribution](development/f-droid-distribution.md) |
 | Product & Sources | Implemented features & remaining work | [Implementation status](development/implementation-status.md) |
 | Product & Sources | Provider verification scope | [Provider verification](development/provider-verification.md) |
 | Product & Sources | Backup, bookmarks, playback settings, support & licenses | [Library care](development/library-care.md) |

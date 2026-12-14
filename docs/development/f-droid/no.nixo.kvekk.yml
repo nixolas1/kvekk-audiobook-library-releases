@@ -1,0 +1,30 @@
+Categories:
+  - Audiobook
+  - Multimedia
+License: GPL-3.0-only
+AuthorName: Nicolas Tonne
+WebSite: https://kvekk.no
+SourceCode: https://github.com/nixolas1/kvekk-audiobook-library-releases
+IssueTracker: https://github.com/nixolas1/kvekk-audiobook-library-releases/issues
+Changelog: https://github.com/nixolas1/kvekk-audiobook-library-releases/releases
+
+AutoName: Kvekk
+
+RepoType: git
+Repo: https://github.com/nixolas1/kvekk-audiobook-library-releases.git
+
+Builds:
+  - versionName: REPLACE_WITH_RELEASE_VERSION
+    versionCode: 0
+    commit: vREPLACE_WITH_RELEASE_VERSION
+    subdir: app
+    gradle:
+      - fdroid
+    rm:
+      - app/libs/ffmpeg-audio-6.0.4.aar
+    ndk: 27.0.12077973
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$
+CurrentVersion: REPLACE_WITH_RELEASE_VERSION
+CurrentVersionCode: 0

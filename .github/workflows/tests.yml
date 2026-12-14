@@ -27,8 +27,8 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
-      # Ordinary PRs check the direct flavor only; release PRs, main pushes and manual runs
-      # exercise both flavors so the signed public build is always fully covered.
+      # Ordinary PRs check direct and fdroid flavors; release PRs, main pushes and manual runs
+      # exercise all three distribution flavors.
       - name: Choose coverage
         id: coverage
         env:
@@ -44,16 +44,16 @@ jobs:
       - name: JVM unit tests
         run: |
           if [ "${{ steps.coverage.outputs.full }}" = "true" ]; then
-            ./gradlew --max-workers=2 :app:testDirectDebugUnitTest :app:testPlayDebugUnitTest
+            ./gradlew --max-workers=2 :app:testDirectDebugUnitTest :app:testPlayDebugUnitTest :app:testFdroidDebugUnitTest
           else
-            ./gradlew --max-workers=2 :app:testDirectDebugUnitTest
+            ./gradlew --max-workers=2 :app:testDirectDebugUnitTest :app:testFdroidDebugUnitTest
           fi
       - name: Release lint
         run: |
           if [ "${{ steps.coverage.outputs.full }}" = "true" ]; then
-            ./gradlew --max-workers=2 :app:lintDirectRelease :app:lintPlayRelease
+            ./gradlew --max-workers=2 :app:lintDirectRelease :app:lintPlayRelease :app:lintFdroidRelease
           else
-            ./gradlew --max-workers=2 :app:lintDirectRelease
+            ./gradlew --max-workers=2 :app:lintDirectRelease :app:lintFdroidRelease
           fi
   scripts:
     name: scripts
@@ -69,6 +69,7 @@ jobs:
             scripts/test_build_release.py \
             scripts/test_ui_design_check.py \
             scripts/test_prepare_play_internal.py \
+            scripts/test_verify_fdroid_apk.py \
             scripts/test_deploy.py \
             scripts/test_deploy_pipeline.py \
             scripts/test_deploy_ci.py \

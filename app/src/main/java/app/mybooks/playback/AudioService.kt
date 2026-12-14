@@ -10,10 +10,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.media3.common.*
-import androidx.media3.cast.CastPlayer
-import androidx.media3.cast.DefaultMediaItemConverter
-import androidx.media3.cast.MediaItemConverter
-import androidx.media3.cast.SessionAvailabilityListener
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.PlayerMessage
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -28,7 +24,6 @@ import com.google.common.collect.ImmutableList
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionError
-import com.google.android.gms.cast.MediaQueueItem
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.channels.Channel
@@ -42,29 +37,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class AudioService : MediaLibraryService() {
     private lateinit var localPlayer: ExoPlayer
-    /** The player audio currently comes from: [localPlayer], or [castPlayer] while a Cast session is connected. */
+    /** The player audio currently comes from: [localPlayer], or a remote Cast player while a Cast session is connected. */
     private lateinit var player: Player
-    private var castPlayer: CastPlayer? = null
-    private var castServer: CastMediaServer? = null
-    /** Last position the receiver reported; a session that drops can leave the cast player without one. */
-    private var castPosition: Pair<Int, Long>? = null
-    /** Receiver queue loads autoplay; the start item of a paused load must not. Set only around a load. */
-    private var castPausedStartId: String? = null
-    /** LAN URL sent to the receiver → the library item it stands for. */
-    private val castOriginals = HashMap<String, MediaItem>()
-    /**
-     * Only the receiver sees LAN URLs. The cast player rebuilds its playlist from the receiver's queue, so
-     * items coming back are mapped to the originals; chapters, history and progress keep matching the library.
-     */
-    private val castConverter = object : MediaItemConverter {
-        private val default = DefaultMediaItemConverter()
-        override fun toMediaQueueItem(mediaItem: MediaItem): MediaQueueItem = default.toMediaQueueItem(castItem(mediaItem)).let {
-            if (mediaItem.mediaId == castPausedStartId) MediaQueueItem.Builder(it).setAutoplay(false).build() else it
-        }
-        override fun toMediaItem(mediaQueueItem: MediaQueueItem): MediaItem = default.toMediaItem(mediaQueueItem).let {
-            castOriginals[it.localConfiguration?.uri?.toString()] ?: it
-        }
-    }
+    private lateinit var castBridge: CastPlaybackBridge
     private lateinit var playerListener: Player.Listener
     private val sleepTimerStarted: (Int) -> Unit = { minutes -> record("Sleep timer started · ${minutes}m", allowIdle = true) }
     private lateinit var outputMonitor: AudioOutputMonitor
@@ -512,15 +487,8 @@ class AudioService : MediaLibraryService() {
                 if (player.isPlaying) saveProgress()
             }
         }
-        app.cast.castContext?.let { cast ->
-            castPlayer = CastPlayer(cast, castConverter).also { remote ->
-                remote.setSessionAvailabilityListener(object : SessionAvailabilityListener {
-                    override fun onCastSessionAvailable() = switchTo(remote)
-                    override fun onCastSessionUnavailable() = switchTo(localPlayer)
-                })
-                if (remote.isCastSessionAvailable) switchTo(remote)
-            }
-        }
+        castBridge = app.cast.createPlaybackBridge(applicationContext)
+        castBridge.start(onAvailable = ::switchTo, onUnavailable = { switchTo(localPlayer) })
     }
     private fun controllerAccess(controller: MediaSession.ControllerInfo) = AudioControllerAccess(
         callerUid = controller.uid,
@@ -765,18 +733,16 @@ class AudioService : MediaLibraryService() {
         pendingHistorySeek = null
         if (target === localPlayer) {
             // Without a receiver report, the phone player still holds the position from before casting.
-            castPosition?.let { (index, position) -> if (index in 0 until localPlayer.mediaItemCount) localPlayer.seekTo(index, position) }
+            castBridge.consumePosition()?.let { (index, position) -> if (index in 0 until localPlayer.mediaItemCount) localPlayer.seekTo(index, position) }
             localPlayer.playWhenReady = false
-            castServer?.stop()
-            castServer = null
-            castOriginals.clear()
+            castBridge.onReturnedToLocal()
         } else {
             val index = localPlayer.currentMediaItemIndex
             val position = localPlayer.currentPosition.coerceAtLeast(0)
             localPlayer.stop()
             if (hasBook) loadCast(target, (0 until localPlayer.mediaItemCount).map(localPlayer::getMediaItemAt), index, position, playWhenReady)
         }
-        castPosition = null
+        castBridge.clearPosition()
         player = target
         playbackWake.trySend(Unit)
         target.addListener(playerListener)
@@ -792,32 +758,10 @@ class AudioService : MediaLibraryService() {
             remote.pause()
             return
         }
-        castPosition = null
-        castPausedStartId = if (playWhenReady) null else items.getOrNull(startIndex)?.mediaId
-        try {
-            remote.setMediaItems(items, startIndex, startPositionMs)
-        } finally { castPausedStartId = null }
-        remote.playWhenReady = playWhenReady
-        remote.prepare()
+        castBridge.load(items, startIndex, startPositionMs, playWhenReady)
     }
     private fun rememberCastPosition() {
-        val remote = player.takeIf { it !== localPlayer } ?: return
-        if (remote.currentMediaItem != null && remote.playbackState != Player.STATE_IDLE)
-            castPosition = remote.currentMediaItemIndex to remote.currentPosition.coerceAtLeast(0)
-    }
-    /** A receiver-playable copy: local files are served over the LAN and every item carries its MIME type. */
-    private fun castItem(item: MediaItem): MediaItem {
-        check(ProtectedOfflinePlayback.canCast(item)) { ProtectedOfflinePlayback.CAST_ERROR }
-        val uri = item.localConfiguration?.uri ?: return item
-        val server = castServer ?: CastMediaServer(applicationContext).also { castServer = it }
-        val mime = item.localConfiguration?.mimeType ?: castMimeType(uri.lastPathSegment) { contentResolver.getType(uri) }
-        val served = if (uri.isLocalFile()) server.urlFor(uri, mime) ?: uri else uri
-        val artwork = item.mediaMetadata.artworkUri?.let { art ->
-            if (art.isLocalFile()) server.urlFor(art, contentResolver.getType(art) ?: "image/jpeg") else art
-        }
-        castOriginals[served.toString()] = item
-        return item.buildUpon().setUri(served).setMimeType(mime)
-            .setMediaMetadata(item.mediaMetadata.buildUpon().setArtworkUri(artwork).build()).build()
+        if (player !== localPlayer) castBridge.rememberPosition()
     }
     private fun notifyPlaybackNotice(message: String, item: MediaItem? = null) {
         sendAppCustomCommand(ProtectedOfflinePlayback.notice, Bundle().apply {
@@ -830,7 +774,6 @@ class AudioService : MediaLibraryService() {
             }
         })
     }
-    private fun Uri.isLocalFile() = scheme == "file" || scheme == "content"
     private fun skipWithHistory(deltaMs: Long): Int {
         val id = player.currentMediaItem?.mediaId?.substringBefore('/') ?: return SessionResult.RESULT_ERROR_INVALID_STATE
         return seekWithHistory(HistorySeekRequest(id, if (deltaMs < 0) HistorySeekAction.SKIP_BACK else HistorySeekAction.SKIP_FORWARD, deltaMs = deltaMs))
@@ -1039,9 +982,7 @@ class AudioService : MediaLibraryService() {
         chapterTimerMessage?.cancel(); chapterTimerMessage = null
         app.sleep.detach()
         journal.close()
-        castPlayer?.setSessionAvailabilityListener(null)
-        castPlayer?.release()
-        castServer?.stop()
+        castBridge.release()
         scope.cancel(); session?.release(); localPlayer.release(); super.onDestroy()
     }
 }

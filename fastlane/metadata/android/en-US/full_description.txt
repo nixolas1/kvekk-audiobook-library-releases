@@ -1,0 +1,20 @@
+Kvekk brings audiobook discovery, source comparison, downloads, and offline playback into one local-first Android library.
+
+Library & local files
+- Organize covers in a list or ordered series shelves, track finished books, and jump to the next unread title.
+- Import existing audiobook folders or individual audio files without moving your originals; re-importing preserves listening progress.
+- Save named bookmarks with notes, export and restore portable library backups, and browse measured listening time and session history on your device.
+
+Discovery & source comparison
+- Search installed catalogs together by title, author, or series and compare narrators, durations, file sizes, formats, and prices side by side.
+- Follow authors and series, browse upcoming releases, and review local recommendations shaped by your library.
+- Includes bundled declarative JSON plugins (LibriVox, Internet Archive audiobooks, Open Library, Goodreads, Deichman/Libby, and AudiobookBay) plus support for Audible, Audiobookshelf, Libby, Kobo, Libro.fm, Downpour, Hoopla, and community add-on catalogs.
+
+Downloads & playback
+- Unified Downloads queue for file links, chapter sets, torrents (via libtorrent4j or optional TorBox), and supported library/account flows.
+- Built-in Media3 player with variable speed (0.50x to 2.00x), customizable skip intervals, automatic pause-duration rewind, sleep timer (duration or end of chapter, shake/turn to snooze), five-band equalizer, pitch, balance, and Android Auto support.
+- Built-in EPUB companion reader for supported books.
+
+Privacy & F-Droid build
+- No Kvekk account required, no ads, no analytics, and no automatic crash reporting. Your library and encrypted provider credentials stay on your device.
+- This F-Droid build removes Google Play Services / Google Cast and the in-app APK updater, relying on F-Droid for updates while keeping all local and source features intact.

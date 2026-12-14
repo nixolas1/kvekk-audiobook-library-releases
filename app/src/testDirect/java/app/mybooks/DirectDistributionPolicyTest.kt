@@ -11,6 +11,7 @@ class DirectDistributionPolicyTest {
         assertFalse(DistributionChannel.isPlayDistribution)
         assertTrue(DistributionChannel.supportsInAppUpdates)
         assertTrue(DistributionChannel.allowsAudibleDecrypt)
+        assertTrue(DistributionChannel.supportsCast)
         assertNotNull(DistributionChannel.createAudibleDecryptEngine(
             object : android.content.ContextWrapper(null) {
                 override fun getApplicationContext() = this

@@ -17,7 +17,7 @@
     <string name="about_privacy_third_parties">Each provider has its own terms and privacy practices, which this app does not control. Only install community sources you trust.</string>
 
     <string name="about_help_heading">Help and support</string>
-    <string name="about_help_body">Report bugs, suggest improvements or ask for help on GitHub Issues. Until the repository becomes public, you need an account with repository access.</string>
+    <string name="about_help_body">Report bugs, suggest improvements or ask for help on GitHub Issues.</string>
     <string name="about_help_open_project">Open GitHub Issues</string>
     <string name="about_help_open_sources">Open source catalog repository</string>
     <string name="about_link_failed">No app could open this link. Project page: %1$s</string>

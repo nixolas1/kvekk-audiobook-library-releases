@@ -1,0 +1,2 @@
+- Prepare F-Droid build variant (removes Google Cast/Play Services and in-app APK self-updater while keeping full local and catalog features)
+- Refine sleep timer, listener playback flows, and idle wakeups
