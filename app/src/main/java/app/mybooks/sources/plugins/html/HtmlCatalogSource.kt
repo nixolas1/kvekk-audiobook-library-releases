@@ -63,7 +63,11 @@ class HtmlCatalogSource(
     override val permissions = pkg.permissions
 
     private val auth = pkg.auth
-    private val session = HtmlSession(pkg.hosts, auth?.cookieHosts.orEmpty(), auth?.secretKey(pkg.id), secretStore.takeIf { auth != null }, client, clock = clock)
+    // Preview and replacement checks inspect only info/permissions. Restoring a session can
+    // migrate or discard stored cookies, so defer it until the installed source is used.
+    private val session by lazy {
+        HtmlSession(pkg.hosts, auth?.cookieHosts.orEmpty(), auth?.secretKey(pkg.id), secretStore.takeIf { auth != null }, client, clock = clock)
+    }
     private val loginLock = Mutex()
     @Volatile private var lastCheckedAt = 0L
 

@@ -93,12 +93,14 @@ internal class JobRecord(
         put("selected", selected?.let { s -> JSONArray().also { a -> s.sorted().forEach(a::put) } } ?: JSONObject.NULL)
         put("phase", phase)
         put("staged", JSONArray().also { a ->
-            staged.forEach { a.put(JSONObject().put("p", it.path).put("n", it.name).put("m", it.mime).put("b", it.bytes).put("d", it.durationMs).put("c", ChapterMetadata.encode(it.chapters))) }
+            val encoder = ChapterMetadata.Encoder()
+            staged.forEach { a.put(JSONObject().put("p", it.path).put("n", it.name).put("m", it.mime).put("b", it.bytes).put("d", it.durationMs).put("c", encoder.encode(it.chapters))) }
         })
         put("published", JSONArray().also { a ->
+            val encoder = ChapterMetadata.Encoder()
             published.forEach {
                 a.put(JSONObject().put("u", it.uri).put("n", it.name).put("m", it.mimeType).put("o", it.offlinePackage)
-                    .put("d", it.durationMs).put("b", it.sizeBytes).put("c", ChapterMetadata.encode(it.chapters)))
+                    .put("d", it.durationMs).put("b", it.sizeBytes).put("c", encoder.encode(it.chapters)))
             }
         })
         put("pendingDoc", pendingDoc ?: JSONObject.NULL)

@@ -1,5 +1,6 @@
 package app.mybooks.companion
 
+import app.mybooks.sources.MetadataText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -103,14 +104,14 @@ class LibGenClient(val fetcher: CompanionFetcher, val mirrors: List<HttpUrl>) {
                     if (cells.size != 9) return@mapNotNull null
                     val title = cells[0].selectFirst("a[href^=edition.php]") ?: return@mapNotNull null
                     val link = cells[8].selectFirst("a[title=libgen][href^=/ads.php?md5=]") ?: return@mapNotNull null
-                    val md5 = mirror.resolve(link.attr("href"))?.queryParameter("md5")?.lowercase()
+                    val md5 = mirror.resolve(link.attr("href").takeIf { it.length <= 2048 } ?: return@mapNotNull null)?.queryParameter("md5")?.lowercase()
                         ?.takeIf { Regex("[a-f0-9]{32}").matches(it) } ?: return@mapNotNull null
-                    val size = cells[6].selectFirst("a[href^=/file.php?id=]")?.text()?.trim() ?: cells[6].text().trim()
-                    val id = Regex("ID:\\s*(\\d+)").find(title.attr("title"))?.groupValues?.get(1)
-                        ?: Regex("\\bf\\s+(\\d+)").find(cells[0].text())?.groupValues?.get(1).orEmpty()
-                    LibGenResult(title.ownText().trim(), cells[1].text().trim(), companionSeries(cells[0].selectFirst("b")?.text().orEmpty()),
-                        cells[3].text().trim().toIntOrNull(), cells[4].text().trim(), cells[7].text().trim(), size,
-                        parseCompanionSize(size), cells[5].text().trim().toIntOrNull() ?: 0, md5, id)
+                    val size = MetadataText.line((cells[6].selectFirst("a[href^=/file.php?id=]") ?: cells[6]).text(), 32)
+                    val id = Regex("ID:\\s*(\\d+)").find(MetadataText.line(title.attr("title")))?.groupValues?.get(1)
+                        ?: Regex("\\bf\\s+(\\d+)").find(MetadataText.line(cells[0].text()))?.groupValues?.get(1).orEmpty()
+                    LibGenResult(MetadataText.line(title.ownText()), MetadataText.line(cells[1].text(), MetadataText.MAX_AUTHOR), companionSeries(cells[0].selectFirst("b")?.text().orEmpty()),
+                        MetadataText.line(cells[3].text(), 10).toIntOrNull(), MetadataText.line(cells[4].text(), 60), MetadataText.line(cells[7].text(), 16), size,
+                        parseCompanionSize(size), MetadataText.line(cells[5].text(), 10).toIntOrNull() ?: 0, md5, id)
                 }
                 collected += pageResults
                 if (enough?.invoke(collected) == true) {

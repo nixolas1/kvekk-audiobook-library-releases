@@ -41,7 +41,7 @@ struct ListeningHistoryView: View {
                         let here = target.trackIndex == player.currentTrackIndex && abs(target.positionSeconds - player.positionSeconds) < 0.1
                         Button(here ? "Here" : PlaybackHistoryPresentation.returnLabel(target: target, current: PlaybackLocation(trackIndex: player.currentTrackIndex, positionSeconds: player.positionSeconds, chapterTitle: player.currentChapter?.title ?? ""))) { player.returnTo(target) }
                             .buttonStyle(.bordered).disabled(here)
-                            .accessibilityLabel(here ? "Current Listening Position" : "Return to \(target.chapterTitle.isEmpty ? "File \(target.trackIndex + 1)" : target.chapterTitle), \(clockLabel(target.positionSeconds))")
+                            .accessibilityLabel(here ? "Current Listening Position" : "Return to \(target.chapterTitle.isEmpty ? target.fileLabel : target.chapterTitle), \(clockLabel(target.positionSeconds))")
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 12)
                 }.fixedSize(horizontal: false, vertical: true)
             }

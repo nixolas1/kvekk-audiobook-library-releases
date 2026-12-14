@@ -77,7 +77,8 @@ data class DiscoveryCache(@PrimaryKey val cacheKey: String, val booksJson: Strin
 
 class TrackConverter {
     @TypeConverter fun encode(tracks: List<AudioTrack>): String = JSONArray().apply {
-        tracks.forEach { put(JSONObject().put("uri", it.uri).put("name", it.name).put("duration", it.durationMs).put("managed", it.managed).put("offline", it.offlinePackage).put("size", it.sizeBytes).put("chapters", app.mybooks.downloads.ChapterMetadata.encode(it.chapters))) }
+        val encoder = app.mybooks.downloads.ChapterMetadata.Encoder()
+        tracks.forEach { put(JSONObject().put("uri", it.uri).put("name", it.name).put("duration", it.durationMs).put("managed", it.managed).put("offline", it.offlinePackage).put("size", it.sizeBytes).put("chapters", encoder.encode(it.chapters))) }
     }.toString()
     @TypeConverter fun decode(json: String): List<AudioTrack> = runCatching {
         JSONArray(json).let { array -> (0 until array.length()).mapNotNull { i ->
@@ -403,7 +404,10 @@ class LibraryRepository(private val context: Context) {
                     override fun onCreate(db: SupportSQLiteDatabase) = config.callback.onCreate(db)
                     override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = config.callback.onUpgrade(db, oldVersion, newVersion)
                     override fun onDowngrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = config.callback.onDowngrade(db, oldVersion, newVersion)
-                    override fun onOpen(db: SupportSQLiteDatabase) = config.callback.onOpen(db)
+                    override fun onOpen(db: SupportSQLiteDatabase) {
+                        config.callback.onOpen(db)
+                        installLibraryRowGuards(db)
+                    }
                     override fun onCorruption(db: SupportSQLiteDatabase) { /* Preserve files for recovery. */ }
                 }).build()) }.build()
     val dao = database.library()

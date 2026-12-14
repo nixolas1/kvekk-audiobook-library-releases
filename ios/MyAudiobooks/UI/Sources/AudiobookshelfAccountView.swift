@@ -44,7 +44,7 @@ struct AudiobookshelfAccountView: View {
                             ForEach(progress.pending.filter { $0.conflict != nil }) { entry in
                                 VStack(alignment: .leading) {
                                     Text(library.books.first(where: { $0.id == entry.bookID })?.title ?? "Saved book").font(.headline)
-                                    Text("Phone: \(Int(entry.position)) seconds · Server: \(Int(entry.conflict?.position ?? 0)) seconds")
+                                    Text("Phone: \(displaySeconds(entry.position)) seconds · Server: \(displaySeconds(entry.conflict?.position ?? 0)) seconds")
                                     HStack {
                                         Button("Use Phone") { do { try progress.resolve(id: entry.id, usePhone: true) } catch { localError = error.localizedDescription } }
                                         Button("Use Server") {

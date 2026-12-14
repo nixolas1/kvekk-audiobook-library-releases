@@ -7,6 +7,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -94,7 +95,10 @@ class CompanionRepository(
                         throw CompanionNotFound()
                     }
                     var failure: Exception? = null
-                    for (candidate in ranked.take(3)) {
+                    val unreadable = store.rejectedEditions(bookId)
+                    val available = ranked.filterNot { it.md5 in unreadable }
+                    if (available.isEmpty()) throw CompanionDownloadException("No readable companion edition")
+                    for (candidate in available.take(3)) {
                         try {
                             return@withContext fetchInternal(bookId, audioChapterTitles, candidate,
                                 ranked.filterNot { it.md5 == candidate.md5 } + rejected, generation)
@@ -146,9 +150,20 @@ class CompanionRepository(
                 pending.delete()
                 throw CompanionDownloadException("Downloaded file does not match this edition's checksum")
             }
-            val epub = EpubAnalyzer.analyze(pending)
-            val model = CompanionModel(bookId, candidate, epub, ChapterMatcher.match(audio, epub), alternatives)
-            val staged = store.prepare(pending, model)
+            val context = currentCoroutineContext()
+            val staged = try {
+                val epub = EpubAnalyzer.analyze(pending) { context.ensureActive() }
+                context.ensureActive()
+                val model = CompanionModel(bookId, candidate, epub, ChapterMatcher.match(audio, epub), alternatives)
+                context.ensureActive()
+                store.prepare(pending, model)
+            } catch (e: IllegalArgumentException) {
+                context.ensureActive()
+                synchronized(generations) {
+                    if ((generations[bookId] ?: 0L) == generation) store.rejectEdition(bookId, candidate.md5)
+                }
+                throw e
+            }
             return synchronized(generations) {
                 if ((generations[bookId] ?: 0L) != generation) throw CancellationException("Companion was cleared")
                 store.activate(staged)

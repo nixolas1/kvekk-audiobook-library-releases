@@ -8,6 +8,14 @@ import XCTest
         PlaybackChapter(title: "Prologue", trackIndex: 0, startSeconds: 0, endSeconds: 30),
         PlaybackChapter(title: "The journey", trackIndex: 0, startSeconds: 30, endSeconds: 90),
         PlaybackChapter(title: "Another file", trackIndex: 1, startSeconds: 0, endSeconds: 60)]
+    func testOutOfRangeStoredIndicesRemainDisplayable() {
+        let current = PlaybackLocation(trackIndex: 0, positionSeconds: 0)
+        for index in [Int.min, Int.max] {
+            let location = PlaybackLocation(trackIndex: index, positionSeconds: 45)
+            XCTAssertEqual(BookmarkPositionPresentation.label(location: location, chapters: chapters), "Unknown file, 0:45")
+            XCTAssertEqual(PlaybackHistoryPresentation.returnLabel(target: location, current: current), "Unknown file")
+        }
+    }
     func testKnownChapterUsesRelativePositionAndBoundaryChoosesNewChapter() {
         XCTAssertEqual(BookmarkPositionPresentation.label(location: .init(trackIndex: 0, positionSeconds: 45), chapters: chapters), "The journey, 0:15")
         XCTAssertEqual(BookmarkPositionPresentation.label(location: .init(trackIndex: 0, positionSeconds: 30), chapters: chapters), "The journey, 0:00")

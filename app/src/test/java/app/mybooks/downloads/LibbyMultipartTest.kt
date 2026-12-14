@@ -11,6 +11,29 @@ import org.junit.Rule
 class LibbyMultipartTest {
     @get:Rule val temp = TemporaryFolder()
 
+    @Test fun repeatedMultibyteChaptersShareOneBudgetAcrossAllParts() {
+        val title = "開".repeat(1000)
+        val chapters = List(25) { app.mybooks.playback.RawChapter(title, it.toLong(), null) }
+        val tracks = List(160) { app.mybooks.data.AudioTrack("content://audio/$it", "Part", chapters = chapters) }
+        val converter = app.mybooks.data.TrackConverter()
+        val json = converter.encode(tracks)
+        val restored = converter.decode(json)
+        assertEquals(tracks.size, restored.size)
+        assertEquals("開".repeat(200), restored.first().chapters.first().title)
+        assertTrue(restored.last().chapters.isEmpty())
+        val base = converter.encode(tracks.map { it.copy(chapters = emptyList()) })
+        assertTrue(json.toByteArray().size - base.toByteArray().size <= ChapterMetadata.MAX_BOOK_BYTES)
+        val job = JobRecord("id", "Title", "libby:card:loan", TransferKind.LIBBY, 0).apply {
+            staged = tracks.map { StagedFile(it.uri, it.name, "audio/mpeg", 1, chapters = chapters) }
+            published = tracks.map { DownloadedAudio(it.uri, it.name, chapters = chapters) }
+        }
+        val saved = job.toJson()
+        assertTrue(saved.toString().toByteArray().size < 600 * 1024)
+        val resumed = JobRecord.fromJson(saved)
+        assertEquals(restored.map { it.chapters }, resumed.staged.map { it.chapters })
+        assertEquals(restored.map { it.chapters }, resumed.published.map { it.chapters })
+    }
+
     @Test fun libraryTrackMetadataRoundTripsAndLegacyTracksRemainReadable() {
         val converter = app.mybooks.data.TrackConverter()
         val chapter = app.mybooks.playback.RawChapter("Original title", 123, null)

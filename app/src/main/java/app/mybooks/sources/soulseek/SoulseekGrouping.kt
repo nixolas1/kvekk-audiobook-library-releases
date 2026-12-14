@@ -70,8 +70,10 @@ object SoulseekGrouping {
         "omnibus", "collection", "trilogy", "box set", "boxset",
         "boxed set", "complete series", "complete collection", "anthology",
     ).map { Regex("\\b${Regex.escape(it)}\\b", RegexOption.IGNORE_CASE) }
+    // No two adjacent quantifiers share whitespace: each run around "to" or the dash has a single owner, so a
+    // peer path of digits and whitespace that never reaches the final digit costs linear instead of cubic time.
     private val BUNDLE_RANGE_REGEX = Regex(
-        "(?:\\b(?:books?|vols?\\.?|volumes?|novels?)\\s*\\d+\\s*(?:[-–—]|\\s+to\\s+)\\s*\\d+\\b|\\b0?1\\s*[-–—]\\s*(?:0?[2-9]|[1-9]\\d)\\b)",
+        "(?:\\b(?:books?|vols?\\.?|volumes?|novels?)\\s*\\d+(?:\\s*[-–—]\\s*|\\s+to\\s+)\\d+\\b|\\b0?1\\s*[-–—]\\s*(?:0?[2-9]|[1-9]\\d)\\b)",
         RegexOption.IGNORE_CASE,
     )
 
@@ -294,13 +296,17 @@ object SoulseekGrouping {
             offer
         }
 
-        return offers.sortedWith(
-            compareByDescending<SoulseekOffer> { rankScore(it, meaningfulQueryTokens, query) }
-                .thenByDescending { it.slotAvailable }
-                .thenByDescending { it.uploadSpeedBytesPerSec }
-                .thenByDescending { it.totalBytes }
-                .thenBy { it.id },
-        ).take(MAX_OFFERS)
+        return offers
+            .map { it to rankScore(it, meaningfulQueryTokens, query) }
+            .sortedWith(
+                compareByDescending<Pair<SoulseekOffer, Int>> { it.second }
+                    .thenByDescending { it.first.slotAvailable }
+                    .thenByDescending { it.first.uploadSpeedBytesPerSec }
+                    .thenByDescending { it.first.totalBytes }
+                    .thenBy { it.first.id },
+            )
+            .map { it.first }
+            .take(MAX_OFFERS)
     }
 
     private fun isSampleAudioFile(fileName: String): Boolean {
@@ -390,7 +396,7 @@ object SoulseekGrouping {
             append(offer.folderLabel.replace('_', ' '))
             append(' ')
             offer.files.firstOrNull()?.fileName?.let { append(it.replace('_', ' ')) }
-        }
+        }.replace(Regex("\\s+"), " ")
         for (regex in BUNDLE_KEYWORD_REGEXES) {
             if (regex.containsMatchIn(target) && !regex.containsMatchIn(query)) {
                 return true

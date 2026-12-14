@@ -113,6 +113,6 @@ enum BookmarkPositionPresentation {
                 return chapter.title + ", " + clockLabel(location.positionSeconds - chapter.startSeconds)
             }
         }
-        return "File \(location.trackIndex + 1), \(clockLabel(location.positionSeconds))"
+        return "\(location.fileLabel), \(clockLabel(location.positionSeconds))"
     }
 }

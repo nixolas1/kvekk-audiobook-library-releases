@@ -44,4 +44,50 @@ class CompanionReaderStructureTest {
         assertEquals(matches[1], findAudioChapterMatch(model, 1))
         assertNull(findAudioChapterMatch(model, -1))
     }
+
+    @Test fun scriptSchemeUrlsAreStrippedFromEveryUrlAttribute() {
+        val html = rewriteEpubHtml(
+            "<html><body>" +
+                "<a href='javascript:alert(1)'>a</a>" +
+                "<a href='JaVaScRiPt:alert(1)'>b</a>" +
+                "<a href='jav&#x09;ascript:alert(1)'>c</a>" +
+                "<form action='vbscript:msgbox(1)'><button formaction='javascript:alert(1)'>go</button></form>" +
+                "<img src='image.jpg' poster='javascript:alert(1)'>" +
+                "<svg><a xlink:href='javascript:alert(1)'><text>t</text></a></svg>" +
+                "<a href='chapter.xhtml'>keep</a>" +
+                "</body></html>",
+            epub, 0, "#fff", "#000", "#555", false, 24, null)
+        val doc = Jsoup.parse(html)
+        doc.allElements.forEach { el ->
+            SCRIPT_URL_ATTRIBUTES.forEach { attr ->
+                assertFalse(el.attr(attr), isScriptSchemeUrl(el.attr(attr)))
+            }
+        }
+        assertEquals("chapter.xhtml", doc.select("a[href=\"chapter.xhtml\"]").attr("href"))
+    }
+
+    @Test fun readerPolicyAuthorisesOnlyTheAppsOwnScript() {
+        val html = rewriteEpubHtml("<html><body><p>t</p></body></html>",
+            epub, 0, "#fff", "#000", "#555", false, 24, null)
+        val doc = Jsoup.parse(html)
+        val policy = doc.select("meta[http-equiv=\"Content-Security-Policy\"]").single().attr("content")
+        assertTrue(policy.contains("default-src 'none'"))
+        assertTrue(policy.contains("style-src 'unsafe-inline' https://companion.kvekk.invalid"))
+        assertTrue(policy.contains("img-src https://companion.kvekk.invalid"))
+        assertTrue(policy.contains("font-src https://companion.kvekk.invalid"))
+        assertTrue(policy.contains("form-action 'none'"))
+        val nonce = Regex("script-src 'nonce-([^']+)'").find(policy)!!.groupValues[1]
+        assertTrue(nonce.length >= 16)
+        assertEquals(nonce, doc.select("script").single().attr("nonce"))
+    }
+
+    @Test fun noscriptAndHandlerAttributesNeverSurvive() {
+        val html = rewriteEpubHtml(
+            "<html><body><noscript><img src='image.jpg' onerror='alert(1)'><a href='javascript:alert(1)'>x</a></noscript>" +
+                "<p onclick='alert(1)' ONMOUSEOVER='alert(2)'>t</p></body></html>",
+            epub, 0, "#fff", "#000", "#555", false, 24, null)
+        val doc = Jsoup.parse(html)
+        assertTrue(doc.select("noscript").isEmpty())
+        assertTrue(doc.select("[onclick], [onmouseover]").isEmpty())
+    }
 }

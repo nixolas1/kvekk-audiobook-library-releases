@@ -37,7 +37,8 @@ int32_t mb_torrent_poll(MBTorrentEngine *, MBTorrentProgress *, char *, size_t);
 /* Flushes atomic resume state, removes handle, waits for removal before returning. */
 int32_t mb_torrent_pause(MBTorrentEngine *, char *, size_t);
 void mb_torrent_metadata_free(MBTorrentMetadata *result);
-/* Deterministic contract probes; neither starts a session nor mutates production routing. */
+/* Deterministic contract probes without sessions or production routing changes. */
+int32_t mb_torrent_destination_allowed_for_test(const char *address);
 int32_t mb_torrent_tracker_tiers_for_test(int32_t *tiers, size_t capacity);
 int32_t mb_torrent_dht_cache_contract_for_test(void);
 /* Private dependency hooks: configure context before network, expected host before handshake. */

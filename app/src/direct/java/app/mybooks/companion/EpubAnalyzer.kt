@@ -1,87 +1,160 @@
 package app.mybooks.companion
 
+import kotlinx.coroutines.CancellationException
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
 import java.io.File
+import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 
 object EpubAnalyzer {
     private data class Item(val id: String, val href: String, val type: String, val properties: Set<String>)
 
-    fun analyze(file: File): EpubBook = try {
-        ZipFile(file).use { zip -> analyzeZip(zip) }
+    private const val MAX_ENTRIES = 8192
+    private const val MAX_ITEMS = 4096
+    private const val MAX_SPINE = 1024
+    private const val MAX_TOC = 2048
+    private const val MAX_IMAGES = 4096
+    private const val MAX_INFLATED = 48 * 1024 * 1024
+    private const val MAX_PATH = 1024
+
+    fun analyze(file: File, checkActive: () -> Unit = {}): EpubBook = try {
+        checkActive()
+        ZipFile(file).use { zip -> analyzeZip(zip, checkActive) }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: OutOfMemoryError) {
+        throw IllegalArgumentException("Not a readable EPUB: memory limit exceeded", e)
+    } catch (e: StackOverflowError) {
+        throw IllegalArgumentException("Not a readable EPUB: excessive nesting", e)
     } catch (e: Exception) {
         throw IllegalArgumentException("Not a readable EPUB: ${e.message ?: "invalid archive"}", e)
     }
 
-    private fun analyzeZip(zip: ZipFile): EpubBook {
-        val entries = zip.entries().asSequence().filterNot { it.isDirectory }.associateBy { it.name }
-        fun read(name: String, limit: Int = 5 * 1024 * 1024): String? {
-            val entry = entries[name] ?: entries.entries.firstOrNull { it.key.equals(name, true) }?.value ?: return null
-            if (entry.size > limit) return null
-            return zip.getInputStream(entry).use { input ->
-                val bytes = input.readCompanionBytes(limit + 1)
-                if (bytes.size > limit) null else bytes.toString(Charsets.UTF_8)
-            }
+    private fun analyzeZip(zip: ZipFile, checkActive: () -> Unit): EpubBook {
+        require(zip.size() <= MAX_ENTRIES) { "too many archive entries" }
+        val entries = mutableMapOf<String, ZipEntry>()
+        val names = sortedMapOf<String, String>(String.CASE_INSENSITIVE_ORDER)
+        for (entry in zip.entries()) {
+            checkActive()
+            require(entry.name.length <= MAX_PATH) { "archive path too long" }
+            if (entry.isDirectory) continue
+            entries[entry.name] = entry
+            names.putIfAbsent(entry.name, entry.name)
         }
-        val container = read("META-INF/container.xml") ?: error("missing container")
+        fun canonical(href: String): String {
+            require(href.length <= MAX_PATH) { "resource path too long" }
+            return entries[href]?.name ?: names[href] ?: href
+        }
+        var remaining = MAX_INFLATED
+        fun inflate(entry: ZipEntry, limit: Int): ByteArray {
+            checkActive()
+            val bytes = zip.getInputStream(entry).use { it.readCompanionBytes(minOf(limit, remaining + 1), checkActive) }
+            remaining -= bytes.size
+            require(remaining >= 0) { "too much decompressed content" }
+            return bytes
+        }
+        val parsedDocuments = mutableSetOf<String>()
+        fun read(name: String): String {
+            val entry = requireNotNull(entries[canonical(name)]) { "missing document" }
+            require(parsedDocuments.add(entry.name)) { "repeated document" }
+            val limit = minOf(5 * 1024 * 1024, remaining)
+            require(entry.size <= limit) { "document too large" }
+            val bytes = inflate(entry, limit + 1)
+            require(bytes.size <= limit) { "document too large" }
+            // Bound DOM allocation before parsing even if a small file contains only tiny tags.
+            require(bytes.count { it == '<'.code.toByte() } <= 60_000) { "document too complex" }
+            return bytes.toString(Charsets.UTF_8)
+        }
+        var remainingMetadata = 1024 * 1024
+        fun String.metadata(): String {
+            remainingMetadata -= length
+            require(remainingMetadata >= 0) { "too much metadata" }
+            require(length <= 2048) { "metadata too long" }
+            return this
+        }
+        val container = read("META-INF/container.xml")
         val opfPath = Jsoup.parse(container, "", Parser.xmlParser()).getElementsByTag("rootfile").firstOrNull()
             ?.attr("full-path")?.takeIf { it.isNotBlank() } ?: error("missing rootfile")
-        val opfText = read(opfPath) ?: error("missing package document")
+        val opfText = read(opfPath)
         val opf = Jsoup.parse(opfText, "", Parser.xmlParser())
         require(opf.getElementsByTag("package").isNotEmpty()) { "missing package" }
-        fun canonical(href: String): String = entries.keys.firstOrNull { it == href }
-            ?: entries.keys.firstOrNull { it.equals(href, true) } ?: href
-        val items = opf.getElementsByTag("manifest").flatMap { it.getElementsByTag("item") }.mapNotNull {
+        val manifest = opf.getElementsByTag("manifest").singleOrNull() ?: error("invalid manifest")
+        val rawItems = manifest.getElementsByTag("item")
+        require(rawItems.size <= MAX_ITEMS) { "too many manifest items" }
+        val items = rawItems.mapNotNull {
+            checkActive()
             val href = epubPath(opfPath, it.attr("href")) ?: return@mapNotNull null
-            Item(it.attr("id"), canonical(href), it.attr("media-type"), it.attr("properties").split(Regex("\\s+")).toSet())
+            Item(it.attr("id"), canonical(href), it.attr("media-type").metadata(), it.attr("properties").metadata().split(Regex("\\s+")).toSet())
         }
         require(items.isNotEmpty()) { "missing manifest" }
         val byId = items.associateBy { it.id }
         val coverId = opf.getElementsByTag("meta").firstOrNull { it.attr("name") == "cover" }?.attr("content")
         val cover = items.firstOrNull { "cover-image" in it.properties }?.href ?: byId[coverId]?.href
-        val spine = opf.getElementsByTag("spine").flatMap { it.getElementsByTag("itemref") }
+        val spineElement = opf.getElementsByTag("spine").singleOrNull() ?: error("invalid spine")
+        val references = spineElement.getElementsByTag("itemref")
+        require(references.size <= MAX_SPINE) { "too many spine references" }
+        val spine = references
             .filterNot { it.attr("linear").equals("no", true) }.mapNotNull { byId[it.attr("idref")] }
             .filter { it.type in setOf("application/xhtml+xml", "text/html") }
         require(spine.isNotEmpty()) { "missing supported spine documents" }
+        require(spine.distinctBy { it.href }.size == spine.size) { "repeated spine document" }
         val media = items.associate { it.href to it.type }
         val navItem = items.firstOrNull { "nav" in it.properties }
         val toc = mutableListOf<TocEntry>()
-        if (navItem != null) {
-            val html = read(navItem.href).orEmpty()
-            val nav = Jsoup.parse(html).getElementsByTag("nav").firstOrNull {
+        val navigation = navItem?.let { Jsoup.parse(read(it.href)) }
+        if (navItem != null && navigation != null) {
+            val nav = navigation.getElementsByTag("nav").firstOrNull {
                 "toc" in it.attr("epub:type").split(' ') || it.attr("role") == "doc-toc"
             }
-            nav?.select("li > a[href]")?.forEach { a ->
+            val links = nav?.select("li > a[href]").orEmpty()
+            require(links.size <= MAX_TOC) { "too many navigation links" }
+            links.forEach { a ->
+                checkActive()
                 val href = epubPath(navItem.href, a.attr("href")) ?: return@forEach
                 val level = a.parents().count { it.tagName() == "ol" }.coerceAtLeast(1) - 1
-                toc += TocEntry(a.text().trim(), canonical(href), level, epubFragment(a.attr("href")))
+                toc += TocEntry(a.text().trim().metadata(), canonical(href), level, epubFragment(a.attr("href"))?.metadata())
             }
         }
         if (toc.isEmpty()) items.firstOrNull { it.type == "application/x-dtbncx+xml" }?.let { ncx ->
-            val xml = Jsoup.parse(read(ncx.href).orEmpty(), "", Parser.xmlParser())
-            xml.getElementsByTag("navPoint").forEach { point ->
+            val xml = Jsoup.parse(read(ncx.href), "", Parser.xmlParser())
+            val points = xml.getElementsByTag("navPoint")
+            require(points.size <= MAX_TOC) { "too many navigation points" }
+            points.forEach { point ->
+                checkActive()
                 val content = point.children().firstOrNull { it.tagName() == "content" } ?: return@forEach
                 val label = point.children().firstOrNull { it.tagName() == "navLabel" }?.text().orEmpty()
                 val href = epubPath(ncx.href, content.attr("src")) ?: return@forEach
-                toc += TocEntry(label, canonical(href), point.parents().count { it.tagName() == "navPoint" }, epubFragment(content.attr("src")))
+                toc += TocEntry(label.metadata(), canonical(href), point.parents().count { it.tagName() == "navPoint" }, epubFragment(content.attr("src"))?.metadata())
             }
         }
         val illustrations = mutableListOf<EpubIllustration>()
+        val dimensionsByPath = mutableMapOf<String, Pair<Int, Int>>()
+        var imageCount = 0
         val documents = spine.mapIndexed { index, item ->
-            val html = Jsoup.parse(requireNotNull(read(item.href)) { "unreadable spine document: ${item.href}" })
-            require(html.body().text().isNotBlank() || html.select("img, image").isNotEmpty()) { "empty spine document: ${item.href}" }
+            checkActive()
+            val html = if (item.href == navItem?.href) requireNotNull(navigation) else Jsoup.parse(read(item.href))
+            val bodyText = html.body().text()
+            val images = html.select("img, image")
+            imageCount += images.size
+            require(imageCount <= MAX_IMAGES) { "too many images" }
+            require(bodyText.isNotBlank() || images.isNotEmpty()) { "empty spine document: ${item.href}" }
+            val captions = mutableMapOf<Element, String>()
             val docImages = mutableListOf<String>()
-            html.getAllElements().filter { (it.tagName() == "img" && it.hasAttr("src")) || it.tagName() == "image" }.forEach { img ->
+            images.forEach { img ->
+                checkActive()
                 val src = if (img.tagName() == "img") img.attr("src") else img.attr("xlink:href").ifEmpty { img.attr("href") }
                 val href = epubPath(item.href, src)?.let(::canonical) ?: return@forEach
                 val entry = entries[href] ?: return@forEach
                 val figure = img.parents().firstOrNull { it.tagName() == "figure" }
-                val caption = figure?.getElementsByTag("figcaption")?.firstOrNull()?.text().orEmpty()
-                val alt = img.attr("alt").ifBlank { img.attr("title") }.ifBlank { caption }
+                val caption = if (figure == null) "" else captions.getOrPut(figure) {
+                    figure.selectFirst("figcaption")?.text().orEmpty().metadata()
+                }
+                val alt = img.attr("alt").ifBlank { img.attr("title") }.ifBlank { caption }.metadata()
                 val svg = media[href] == "image/svg+xml" || href.endsWith(".svg", true)
                 val dimensions = if (entry.size > 40L * 1024 * 1024 || svg) 0 to 0 else
-                    zip.getInputStream(entry).use { ImageDimensions.read(it.readCompanionBytes(64 * 1024)) }
+                    dimensionsByPath.getOrPut(href) { ImageDimensions.read(inflate(entry, 64 * 1024)) }
                 val forced = listOfNotNull(img, figure).any { "illustration" in it.attr("epub:type").lowercase() }
                 val kind = when {
                     href == cover -> IllustrationKind.COVER
@@ -92,12 +165,13 @@ object EpubAnalyzer {
                 docImages += href
             }
             val title = html.title().ifBlank { html.selectFirst("h1, h2")?.text().orEmpty() }.ifBlank { null }
-            EpubDocument(item.href, title, html.body().text().length / 6, false, false, docImages)
+            EpubDocument(item.href, title?.metadata(), bodyText.length / 6, false, false, docImages)
         }
-        val chapterDocs = toc.filter { chapterLike(it.label) }.mapNotNull { entry -> documents.indexOfFirst { it.href == entry.href }.takeIf { it >= 0 } }
+        val byPath = documents.indices.associateBy { documents[it].href }
+        val chapterDocs = toc.filter { chapterLike(it.label) }.mapNotNull { byPath[it.href] }
         val first = chapterDocs.minOrNull() ?: 0
         val last = chapterDocs.maxOrNull() ?: documents.lastIndex
-        fun metadata(tag: String): String? = opf.getAllElements().firstOrNull { it.tagName().substringAfter(':') == tag }?.text()?.ifBlank { null }
+        fun metadata(tag: String): String? = opf.getAllElements().firstOrNull { it.tagName().substringAfter(':') == tag }?.text()?.metadata()?.ifBlank { null }
         return EpubBook(metadata("title"), metadata("creator"), cover,
             documents.mapIndexed { i, doc -> doc.copy(frontMatter = i < first, backMatter = i > last) },
             illustrations, toc, illustrations.count { it.kind == IllustrationKind.ILLUSTRATION } >= 2, media, "")
@@ -138,10 +212,11 @@ internal object ImageDimensions {
     }
 }
 
-internal fun java.io.InputStream.readCompanionBytes(limit: Int): ByteArray {
+internal fun java.io.InputStream.readCompanionBytes(limit: Int, checkActive: () -> Unit = {}): ByteArray {
     val output = java.io.ByteArrayOutputStream(minOf(limit, 8192))
     val buffer = ByteArray(minOf(limit, 8192))
     while (output.size() < limit) {
+        checkActive()
         val count = read(buffer, 0, minOf(buffer.size, limit - output.size()))
         if (count < 0) break
         output.write(buffer, 0, count)

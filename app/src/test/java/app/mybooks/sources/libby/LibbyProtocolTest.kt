@@ -7,6 +7,20 @@ import org.junit.Test
 import java.util.Base64
 
 class LibbyProtocolTest {
+    @Test fun chapterCountAndDecodedTitlesAreBoundedBeforeStaging() {
+        val book = JSONObject("""{"spine":[{"path":"one.mp3","-odread-original-path":"one.mp3","audio-duration":6000,"-odread-spine-position":0}]}""")
+        val limit = app.mybooks.playback.ChapterBuilder.MAX_CHAPTERS_PER_FILE
+        val toc = org.json.JSONArray()
+        for (index in 0..limit) {
+            val title = if (index == 0) "  A&#10;B  " + "界".repeat(500) else "Chapter $index"
+            toc.put(JSONObject().put("title", title).put("path", "one.mp3#$index"))
+        }
+        book.put("nav", JSONObject().put("toc", toc))
+        val plan = LibbyProtocol.audio(book, "https://dewey-fixture.listen.libbyapp.com/".toHttpUrl())
+        assertEquals(limit, plan.chapters.size)
+        assertEquals("A B " + "界".repeat(196), plan.chapters.first().title)
+    }
+
     @Test fun dueDateStaysWithExactCardAndMalformedDateIsOmitted() {
         val loans = LibbyProtocol.loans(JSONObject("""{"cards":[{"cardId":"a","library":{"name":"Deichman","preferredKey":"deichman"}},{"cardId":"b","library":{"name":"Other"}}],"loans":[
             {"id":"42","cardId":"a","title":"Fixture","type":"audiobook","expireDate":"2026-11-12T12:00:00Z"},

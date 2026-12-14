@@ -29,7 +29,8 @@ extension SourceBook {
         self.init(sourceID: book.sourceID ?? "local", bookID: book.sourceBookID ?? book.id, title: book.title, author: book.author,
             summary: book.summary, coverURL: book.coverURL, series: book.catalogSeries, narrator: book.narrator, releaseDate: book.releaseDate,
             durationSeconds: book.durationSeconds, sizeBytes: book.recordingSizeBytes, price: nil, availability: nil, tags: book.portableFields["tags"]?.array?.compactMap(\.string) ?? [],
-            audioURL: book.portableFields["audioUrl"]?.string, audioKind: book.portableFields["audioKind"]?.string, sourceURL: book.portableFields["sourceUrl"]?.string, language: book.portableFields["language"]?.string,
+            // Portable records are descriptive only; a locator must come from the package's own response.
+            audioURL: nil, audioKind: nil, sourceURL: book.portableFields["sourceUrl"]?.string, language: book.portableFields["language"]?.string,
             uploadDate: book.portableFields["uploadDate"]?.string, seeders: book.portableFields["seeders"]?.int64.map { Int(clamping: $0) })
     }
 }

@@ -64,7 +64,10 @@ struct SourceMarketplaceView: View {
                             LabeledContent("Version", value: selected.package.version)
                             if let current = catalog.package(selected.package.id) { LabeledContent("Replaces Version", value: current.version) }
                         }
-                        Section("Website Access") { ForEach(selected.package.hosts.sorted(), id: \.self) { Text($0) } }
+                        Section("Website Access") {
+                            ForEach(selected.package.hosts.sorted(), id: \.self) { Text($0) }
+                            if selected.package.raw["coverPolicy"].text == "any-https" { Text("Cover images may also load from any public HTTPS site.").font(ListenerTypography.sans(12)).foregroundStyle(.secondary) }
+                        }
                         Section("Capabilities") { ForEach(selected.package.raw["capabilities"].strings, id: \.self) { Text(capabilityLabel($0)) } }
                         if !selected.previousHosts.isEmpty {
                             Section("Permission Changes") {

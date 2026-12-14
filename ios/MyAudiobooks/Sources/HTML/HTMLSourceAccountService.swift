@@ -109,7 +109,9 @@ import Observation
             guard envelopes[package.id] == nil, attempts[package.id] == nil else { throw HTMLSourceSessionError.stale }
             return try await anonymousPage(url, package: package)
         }
-        let page = try await transport.get(url, hosts: config.hosts, cookieHosts: config.cookieHosts, cookies: envelopes[package.id]?.cookies ?? [])
+        let requestCookies = envelopes[package.id]?.cookies ?? []
+        var page = try await transport.get(url, hosts: config.hosts, cookieHosts: config.cookieHosts, cookies: requestCookies)
+        if !requestCookies.isEmpty { page.requestHadCookies = true }
         guard generations[package.id] == token else { throw HTMLSourceSessionError.stale }
         try validate(page, config: config)
         if envelopes[package.id] != nil {

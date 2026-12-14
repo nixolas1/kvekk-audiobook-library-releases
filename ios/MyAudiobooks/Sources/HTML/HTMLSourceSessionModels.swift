@@ -34,7 +34,10 @@ struct HTMLSourceAccountConfiguration: Sendable {
         guard (30...3600).contains(interval) else { throw HTMLSourceSessionError.invalid }
         sourceID = package.id; hosts = package.hosts; self.cookieHosts = cookieHosts
         loginURL = login; verifyURL = verify; recheckSeconds = interval
-        let identity: [String: Any] = ["id": package.id, "domains": package.hosts.sorted(), "base": package.raw["baseUrl"].text ?? "", "auth": Self.json(auth)]
+        // The cover policy and the exact package bytes also decide where signed-in page data can flow:
+        // a replacement with different bytes is a different origin and keeps no session.
+        let identity: [String: Any] = ["id": package.id, "domains": package.hosts.sorted(), "base": package.raw["baseUrl"].text ?? "", "auth": Self.json(auth),
+            "coverPolicy": package.raw["coverPolicy"].text ?? "declared", "declaration": package.declarationHash]
         let encoded = try JSONSerialization.data(withJSONObject: identity, options: [.sortedKeys])
         fingerprint = SHA256.hash(data: encoded).map { String(format: "%02x", $0) }.joined()
     }
@@ -80,6 +83,8 @@ struct HTMLSourceCookie: Codable, Sendable, CustomStringConvertible {
     }
 }
 struct HTMLSourcePage: Sendable {
+    // The response can clear the jar without making the returned document public.
+    var requestHadCookies = false
     let finalURL: URL
     let status: Int
     let body: Data

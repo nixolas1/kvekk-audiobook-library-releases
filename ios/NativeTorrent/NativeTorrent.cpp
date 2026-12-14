@@ -15,6 +15,7 @@
 #include <libtorrent/peer_info.hpp>
 #include <libtorrent/file_storage.hpp>
 #include <libtorrent/address.hpp>
+#include <libtorrent/ip_filter.hpp>
 #include <algorithm>
 #include <chrono>
 #include <cstring>
@@ -177,6 +178,44 @@ public:
     }
 };
 DhtStateCache& productionDhtCache() { static DhtStateCache cache;return cache; }
+// Applied by libtorrent after resolution, including HTTP redirect targets.
+// Exclude special-use IPv4 and permit only global unicast IPv6, excluding
+// special assignments, documentation and transition networks.
+void restrictDestinations(lt::ip_filter& filter) {
+    auto block = [&](char const* first, char const* last) {
+        filter.add_rule(lt::make_address(first), lt::make_address(last), lt::ip_filter::blocked);
+    };
+    block("0.0.0.0", "0.255.255.255");
+    block("10.0.0.0", "10.255.255.255");
+    block("100.64.0.0", "100.127.255.255");
+    block("127.0.0.0", "127.255.255.255");
+    block("169.254.0.0", "169.254.255.255");
+    block("172.16.0.0", "172.31.255.255");
+    block("192.0.0.0", "192.0.0.255");
+    block("192.0.2.0", "192.0.2.255");
+    block("192.88.99.0", "192.88.99.255");
+    block("192.168.0.0", "192.168.255.255");
+    block("198.18.0.0", "198.19.255.255");
+    block("198.51.100.0", "198.51.100.255");
+    block("203.0.113.0", "203.0.113.255");
+    block("224.0.0.0", "255.255.255.255");
+    block("::", "1fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff");
+    block("2001::", "2001:1ff:ffff:ffff:ffff:ffff:ffff:ffff");
+    block("2001:db8::", "2001:db8:ffff:ffff:ffff:ffff:ffff:ffff");
+    block("2002::", "2002:ffff:ffff:ffff:ffff:ffff:ffff:ffff");
+    block("3fff::", "3fff:fff:ffff:ffff:ffff:ffff:ffff:ffff");
+    block("4000::", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff");
+}
+
+void restrictTorrent(lt::add_torrent_params& params) {
+    // Resume data can carry its own flags and locators. Only trackers and
+    // filtered peers are needed for discovery, never magnet-provided web seeds.
+    params.flags |= lt::torrent_flags::apply_ip_filter | lt::torrent_flags::deprecated_override_web_seeds;
+    params.url_seeds.clear();
+    params.http_seeds.clear();
+    params.dht_nodes.clear();
+}
+
 void mergeSuppliedTrackers(lt::add_torrent_params &params,lt::add_torrent_params const& supplied) {
     auto oldTrackers=std::move(params.trackers);auto oldTiers=std::move(params.tracker_tiers);
     params.trackers.clear();params.tracker_tiers.clear();std::set<std::string> seen;
@@ -218,6 +257,8 @@ struct MBTorrentEngine {
         settings.set_int(lt::settings_pack::active_downloads,1);settings.set_int(lt::settings_pack::active_seeds,0);
         settings.set_bool(lt::settings_pack::announce_to_all_tiers,true);
         settings.set_bool(lt::settings_pack::validate_https_trackers,true);
+        settings.set_bool(lt::settings_pack::apply_ip_filter_to_trackers,true);
+        settings.set_bool(lt::settings_pack::apply_filter_to_dht,true);
         settings.set_bool(lt::settings_pack::enable_lsd,false);
         settings.set_bool(lt::settings_pack::enable_upnp,false);settings.set_bool(lt::settings_pack::enable_natpmp,false);
 // Swift exposes this explicit opt-in only to DEBUG QA fixtures.
@@ -235,6 +276,7 @@ struct MBTorrentEngine {
         }
         settings.set_int(lt::settings_pack::alert_mask,static_cast<int>(static_cast<std::uint32_t>(lt::alert_category::error | lt::alert_category::storage | lt::alert_category::status | lt::alert_category::tracker | lt::alert_category::dht)));
         lt::session_params params(settings);
+        if(!localFixture) restrictDestinations(params.ip_filter);
         if(!localFixture && !offlineVerification) {
             try {
                 auto cached=productionDhtCache().load(false);
@@ -351,6 +393,7 @@ extern "C" int32_t mb_torrent_metadata_start(MBTorrentEngine* engine,const char*
         params.flags|=lt::torrent_flags::upload_mode|lt::torrent_flags::default_dont_download;
         params.flags&=~lt::torrent_flags::auto_managed;params.flags&=~lt::torrent_flags::paused;
         engine->metadataMode=true;engine->failed=false;engine->resume=fs::path(directory)/"metadata.resume";
+        if(!engine->localFixture) restrictTorrent(params);
         engine->handle=engine->session->add_torrent(params,ec);require(!ec&&engine->handle.is_valid(),-1,"Magnet metadata lookup could not start");
     });
 }
@@ -400,6 +443,7 @@ extern "C" int32_t mb_torrent_download_start(MBTorrentEngine* engine,const uint8
         for(size_t i=0;i<count;++i){require(selection[i]>=0&&selection[i]<files.num_files()&&!files.pad_file_at(lt::file_index_t(selection[i])),-3,"Invalid torrent file selection");engine->selected.insert(selection[i]);params.file_priorities[size_t(selection[i])]=lt::default_priority;}
         require(engine->selected.size()==count,-3,"Duplicate torrent file selection");
         fs::create_directories(directory);params.flags&=~lt::torrent_flags::auto_managed;params.flags&=~lt::torrent_flags::upload_mode;params.flags&=~lt::torrent_flags::default_dont_download;params.flags|=lt::torrent_flags::paused;
+        if(!engine->localFixture) restrictTorrent(params);
         engine->handle=engine->session->add_torrent(params,ec);require(!ec&&engine->handle.is_valid(),-1,"Selected torrent could not start");
         engine->resume=engine->offlineVerification?fs::path{}:fs::path(resumeFile);engine->info=info;engine->metadataMode=false;engine->failed=false;engine->lastSave=std::chrono::steady_clock::now();
         // Existing lengths or resume have-pieces bits are never a substitute for piece verification.
@@ -428,6 +472,14 @@ extern "C" int32_t mb_torrent_pause(MBTorrentEngine* engine,char* error,size_t c
     return boundary(error,capacity,[&]{require(engine,-1,"Torrent engine unavailable");engine->pause();});
 }
 
+extern "C" int32_t mb_torrent_destination_allowed_for_test(char const* address) {
+    try {
+        if(!address)return -1;
+        lt::ip_filter filter;
+        restrictDestinations(filter);
+        return filter.access(lt::make_address(address)) == 0 ? 1 : 0;
+    }catch(...){return -1;}
+}
 extern "C" int32_t mb_torrent_tracker_tiers_for_test(int32_t* output,size_t capacity) {
     try {
         if(!output || capacity<4)return -1;

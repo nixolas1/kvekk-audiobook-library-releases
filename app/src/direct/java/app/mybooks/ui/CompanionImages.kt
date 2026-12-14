@@ -76,11 +76,18 @@ internal fun isSvgIllustration(epub: EpubBook, illustration: EpubIllustration): 
     illustration.href.endsWith(".svg", ignoreCase = true) ||
         epub.mediaTypes[illustration.href].equals("image/svg+xml", ignoreCase = true)
 
+/** Keeps a decoded ARGB_8888 bitmap well under the platform's ~100 MB draw limit. */
+internal const val MAX_DECODE_PIXELS: Long = 8L * 1024 * 1024
+
+internal fun fitsDecodeBudget(width: Int, height: Int): Boolean = width.toLong() * height <= MAX_DECODE_PIXELS
+
 internal fun chooseSampleSize(width: Int, height: Int, targetLongSide: Int): Int {
     val longSide = maxOf(width, height)
-    if (longSide <= 0 || targetLongSide <= 0) return 1
     var sample = 1
-    while (longSide / (sample * 2) >= targetLongSide) {
+    while (longSide > 0 && targetLongSide > 0 && longSide / (sample * 2) >= targetLongSide) {
+        sample *= 2
+    }
+    while (sample < (1 shl 29) && !fitsDecodeBudget(width / sample, height / sample)) {
         sample *= 2
     }
     return sample
@@ -114,23 +121,25 @@ internal class CompanionImageLoader(
         return withContext(Dispatchers.IO) {
             cache.get(key)?.let { return@withContext it }
             val entryPath = opfDir + illustration.href
-            val (knownWidth, knownHeight) = if (illustration.width > 0 && illustration.height > 0) {
-                illustration.width to illustration.height
-            } else {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                val stream = archive.openStream(entryPath) ?: return@withContext null
-                stream.use { BitmapFactory.decodeStream(it, null, bounds) }
-                bounds.outWidth to bounds.outHeight
-            }
-            if (knownWidth <= 0 || knownHeight <= 0) return@withContext null
+            // The stored size comes from the EPUB header parser; only the platform
+            // decoder knows the size of the bitmap it will actually allocate.
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            archive.openStream(entryPath)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            val width = bounds.outWidth
+            val height = bounds.outHeight
+            if (width <= 0 || height <= 0) return@withContext null
             val options = BitmapFactory.Options().apply {
-                inSampleSize = chooseSampleSize(knownWidth, knownHeight, targetLongSide)
+                inSampleSize = chooseSampleSize(width, height, targetLongSide)
                 inPreferredConfig = Bitmap.Config.ARGB_8888
             }
             val bitmap = archive.openStream(entryPath)?.use { stream ->
                 runCatching { BitmapFactory.decodeStream(stream, null, options) }.getOrNull()
-            }?.let { applyExifRotation(it, entryPath) }
-            if (bitmap != null) cache.put(key, bitmap)
+            }?.let { applyExifRotation(it, entryPath) } ?: return@withContext null
+            if (!fitsDecodeBudget(bitmap.width, bitmap.height)) {
+                bitmap.recycle()
+                return@withContext null
+            }
+            cache.put(key, bitmap)
             bitmap
         }
     }
