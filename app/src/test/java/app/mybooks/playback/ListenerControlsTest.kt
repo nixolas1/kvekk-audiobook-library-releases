@@ -2,6 +2,10 @@ package app.mybooks.playback
 
 import app.mybooks.data.AudioTrack
 import app.mybooks.data.Book
+import app.mybooks.ui.formatPauseSpan
+import app.mybooks.ui.formatRewindDuration
+import app.mybooks.ui.formatRewindPreview
+import app.mybooks.ui.formatRewindShort
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -19,12 +23,50 @@ class ListenerControlsTest {
         assertEquals(0, profile.copy(enabled = false).secondsFor(Long.MAX_VALUE))
     }
 
-    @Test fun `selected pause interval is bounded to one hour and scales the curve`() {
+    @Test fun `selected pause interval snaps to fifteen minute increments up to twelve hours and scales the curve`() {
         val quick = profile.copy(maxPauseMinutes = 15)
         assertEquals(30, quick.secondsFor(15 * 60_000L))
         assertEquals(profile.secondsFor(30 * 60_000L), quick.secondsFor(7 * 60_000L + 30_000))
-        assertEquals(30, profile.copy(maxPauseMinutes = 1000).secondsFor(60 * 60_000L))
-        assertEquals(30, profile.copy(maxPauseMinutes = 0).secondsFor(60_000L))
+        val twelveHours = profile.copy(maxSeconds = 60, maxPauseMinutes = 720)
+        assertEquals(0, twelveHours.secondsFor(9_999L))
+        assertEquals(1, twelveHours.secondsFor(10_000L))
+        assertEquals(8, twelveHours.secondsFor(15 * 60_000L))
+        assertEquals(20, twelveHours.secondsFor(60 * 60_000L))
+        assertEquals(30, twelveHours.secondsFor(120 * 60_000L))
+        assertEquals(60, twelveHours.secondsFor(720 * 60_000L))
+        assertEquals(60, twelveHours.secondsFor(24 * 60 * 60_000L))
+        val pauses = listOf(10_000L, 60_000L, 15 * 60_000L, 60 * 60_000L,
+            3 * 60 * 60_000L, 6 * 60 * 60_000L, 12 * 60 * 60_000L, 24 * 60 * 60_000L)
+        assertEquals(pauses.map(twelveHours::secondsFor).sorted(), pauses.map(twelveHours::secondsFor))
+        assertEquals(1, profile.copy(maxSeconds = 10, maxPauseMinutes = 720).secondsFor(10_000L))
+        assertEquals(0, profile.copy(maxSeconds = 0, maxPauseMinutes = 720).secondsFor(720 * 60_000L))
+        assertEquals(60, profile.copy(maxSeconds = 120, maxPauseMinutes = 720).secondsFor(720 * 60_000L))
+        assertEquals(10, profile.copy(maxPauseMinutes = 1000).secondsFor(60 * 60_000L))
+        assertEquals(30, profile.copy(maxPauseMinutes = 1000).secondsFor(720 * 60_000L))
+        assertEquals(30, profile.copy(maxPauseMinutes = 0).secondsFor(15 * 60_000L))
+    }
+
+    @Test fun `preview stops and rewind settings formatters cover full range`() {
+        assertEquals(listOf(1 to 9, 5 to 20, 15 to 30), ResumeRewindProfile(true, 30, 15).previewStops())
+        assertEquals(listOf(1 to 4, 15 to 20, 45 to 30), ResumeRewindProfile(true, 30, 45).previewStops())
+        assertEquals(listOf(5 to 10, 15 to 18, 60 to 30), ResumeRewindProfile(true, 30, 60).previewStops())
+        assertEquals(listOf(15 to 8, 60 to 20, 720 to 60), ResumeRewindProfile(true, 60, 720).previewStops())
+        assertEquals("Off", formatRewindDuration(0))
+        assertEquals("1 s", formatRewindDuration(1))
+        assertEquals("30 s", formatRewindDuration(30))
+        assertEquals("1 min", formatRewindDuration(60))
+        assertEquals("10 s", formatRewindShort(10))
+        assertEquals("1 min", formatRewindShort(60))
+        assertEquals("1 min", formatPauseSpan(1))
+        assertEquals("15 min", formatPauseSpan(15))
+        assertEquals("45 min", formatPauseSpan(45))
+        assertEquals("1 h", formatPauseSpan(60))
+        assertEquals("1 h 15 min", formatPauseSpan(75))
+        assertEquals("2 h", formatPauseSpan(120))
+        assertEquals("12 h", formatPauseSpan(720))
+        assertEquals("No automatic rewind while maximum is off.", formatRewindPreview(ResumeRewindProfile(true, 0, 60)))
+        assertEquals("After 5 min → 10 s · 15 min → 18 s · 1 h → 30 s", formatRewindPreview(ResumeRewindProfile(true, 30, 60)))
+        assertEquals("After 15 min → 8 s · 1 h → 20 s · 12 h → 1 min", formatRewindPreview(ResumeRewindProfile(true, 60, 720)))
     }
 
     @Test fun `legacy rules migrate to a maximum and invalid rules are ignored`() {

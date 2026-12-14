@@ -6,7 +6,10 @@ import app.mybooks.R
 
 import androidx.compose.ui.res.stringResource
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.WindowInsets
@@ -29,8 +32,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -66,9 +72,12 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.mybooks.playback.MAX_SLEEP_CHAPTER_OPTIONS
 import app.mybooks.playback.SLEEP_FADE_STOPS
+import app.mybooks.playback.SleepChapterOption
 import app.mybooks.playback.SleepState
 import app.mybooks.data.ListeningSettings
 import kotlin.math.abs
@@ -144,6 +153,26 @@ internal fun PlaybackSpeedSheet(speed: Float, sleepActive: Boolean, onSpeedChang
     }
 }
 
+internal fun formatSleepChapterEstimate(seconds: Long): String {
+    val totalMinutes = ((seconds.coerceAtLeast(0L) + 59L) / 60L).coerceAtLeast(1L)
+    val hours = totalMinutes / 60L
+    val minutes = totalMinutes % 60L
+    return when {
+        hours == 0L -> "$minutes min"
+        minutes == 0L -> "$hours h"
+        else -> "$hours h $minutes min"
+    }
+}
+
+internal fun formatSleepTimeLeft(seconds: Long): String = "About ${formatSleepChapterEstimate(seconds)} left"
+
+internal fun effectiveSleepChapterOptions(state: SleepState): List<SleepChapterOption> {
+    if (state.upcomingChapters.isNotEmpty()) return state.upcomingChapters
+    val end = state.chapterEndPositionMs?.takeIf { it > 0L } ?: return emptyList()
+    val remaining = state.chapterRemainingSeconds?.takeIf { it > 0L } ?: return emptyList()
+    return listOf(SleepChapterOption(1, end, remaining, remaining, null))
+}
+
 @Composable
 internal fun SleepSheet(
     state: SleepState,
@@ -161,13 +190,18 @@ internal fun SleepSheet(
 ) {
     val colors = MaterialTheme.colorScheme
     val remaining = state.remainingSeconds
+    val chapterOptions = effectiveSleepChapterOptions(state)
     var minutes by rememberSaveable(defaultMinutes) {
         mutableIntStateOf((state.target as? SleepTarget.Minutes)?.minutes ?: defaultMinutes.coerceIn(5, 180))
     }
     var chapterSelected by rememberSaveable { mutableStateOf(state.target is SleepTarget.ChapterEnd) }
-    val chapterEnd = state.chapterEndPositionMs
-    val chapterRemaining = state.chapterRemainingSeconds?.takeIf { it > 0 && chapterEnd != null }
-    val chapterAvailable = chapterRemaining != null
+    val initialCount = (state.target as? SleepTarget.ChapterEnd)?.let { target ->
+        chapterOptions.firstOrNull { it.endPositionMs == target.positionMs }?.chaptersAhead
+    } ?: 1
+    var selectedChapters by rememberSaveable { mutableIntStateOf(initialCount) }
+    val count = selectedChapters.coerceIn(1, chapterOptions.size.coerceAtLeast(1))
+    val selectedOption = chapterOptions.getOrNull(count - 1)
+    val nextOption = chapterOptions.getOrNull(count)
     // The refreshed chapter can arrive in the same frame as a rejected tap.
     var chapterRejected by remember { mutableStateOf(false) }
     SettingsSheet("Sleep", "Close sleep settings", onDismiss) {
@@ -175,7 +209,15 @@ internal fun SleepSheet(
             Surface(color = colors.surfaceContainerHigh, shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (remaining != null) {
-                        Text(if (state.target is SleepTarget.ChapterEnd) "Stops at end of chapter" else "Stops in", color = colors.onSurfaceVariant)
+                        val runningLabel = when (val activeTarget = state.target) {
+                            is SleepTarget.ChapterEnd -> {
+                                val runningAhead = chapterOptions.firstOrNull { it.endPositionMs == activeTarget.positionMs }?.chaptersAhead
+                                if (runningAhead != null && runningAhead > 1) "Stops after $runningAhead chapters"
+                                else "Stops at end of chapter"
+                            }
+                            else -> "Stops in"
+                        }
+                        Text(runningLabel, color = colors.onSurfaceVariant)
                         Text(clock(remaining * 1000), style = MaterialTheme.typography.headlineLarge,
                             color = colors.onSurface, fontFamily = FontFamily.Serif)
                     } else {
@@ -206,16 +248,98 @@ internal fun SleepSheet(
             }
         }
         if (chapterSelected) {
-            if (chapterRemaining != null) {
-                Text("About ${(chapterRemaining + 59) / 60} min left", Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineMedium,
-                    fontFamily = FontFamily.Serif)
+            if (selectedOption != null) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        formatSleepTimeLeft(selectedOption.remainingSeconds),
+                        Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontFamily = FontFamily.Serif,
+                    )
+                    selectedOption.title?.let { chapterTitle ->
+                        Text(
+                            "After $chapterTitle",
+                            Modifier.fillMaxWidth(),
+                            textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (chapterOptions.size > 1) {
+                    val stepperButtonColors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = if (colors.isDark) colors.secondaryContainer else colors.surface,
+                        contentColor = if (colors.isDark) colors.onSecondaryContainer else colors.onSurface,
+                    )
+                    Surface(
+                        color = colors.surfaceContainerHigh,
+                        shape = RoundedCornerShape(16.dp),
+                        border = if (colors.background == Color.Black) BorderStroke(1.dp, colors.outlineVariant) else null,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            FilledTonalIconButton(
+                                onClick = {
+                                    selectedChapters = (count - 1).coerceAtLeast(1)
+                                    chapterRejected = false
+                                },
+                                enabled = count > 1,
+                                colors = stepperButtonColors,
+                                modifier = Modifier.size(48.dp),
+                            ) {
+                                Icon(Icons.Rounded.Remove, contentDescription = "Fewer chapters")
+                            }
+                            Column(
+                                Modifier.weight(1f).padding(horizontal = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    if (count == 1) "Current chapter" else "$count chapters",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.onSurface,
+                                )
+                                val subtitle = when {
+                                    nextOption?.chapterDurationSeconds != null ->
+                                        "Next chapter · ~${formatSleepChapterEstimate(nextOption.chapterDurationSeconds)}"
+                                    count == MAX_SLEEP_CHAPTER_OPTIONS ->
+                                        "Max $MAX_SLEEP_CHAPTER_OPTIONS chapters"
+                                    else -> "Last chapter in book"
+                                }
+                                Text(
+                                    subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            FilledTonalIconButton(
+                                onClick = {
+                                    selectedChapters = (count + 1).coerceAtMost(chapterOptions.size)
+                                    chapterRejected = false
+                                },
+                                enabled = count < chapterOptions.size,
+                                colors = stepperButtonColors,
+                                modifier = Modifier.size(48.dp),
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = "Add another chapter")
+                            }
+                        }
+                    }
+                }
                 if (chapterRejected) Text("Chapter end changed. Try again or choose duration.", color = colors.error)
             } else {
                 Text("Chapter end unavailable", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.titleMedium)
             }
-            if (!chapterAvailable || chapterRejected) TextButton(
+            if (selectedOption == null || chapterRejected) TextButton(
                 onClick = { chapterSelected = false; chapterRejected = false },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Choose duration") }
         } else {
@@ -234,13 +358,18 @@ internal fun SleepSheet(
         }
         Button(onClick = {
             if (chapterSelected) {
-                if (chapterAvailable && onChapterEnd(checkNotNull(chapterEnd))) onDismiss()
+                if (selectedOption != null && onChapterEnd(selectedOption.endPositionMs)) onDismiss()
                 else chapterRejected = true
             } else { onStart(minutes); onDismiss() }
-        }, enabled = !chapterSelected || chapterAvailable,
+        }, enabled = !chapterSelected || selectedOption != null,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Text(if (chapterSelected) "Stop at end of chapter"
-                else if (remaining != null) "Update to $minutes min" else "Start $minutes min timer")
+            Text(
+                when {
+                    chapterSelected -> if (count == 1) "Stop at end of chapter" else "Stop after $count chapters"
+                    remaining != null -> "Update to $minutes min"
+                    else -> "Start $minutes min timer"
+                },
+            )
         }
         HorizontalDivider()
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {

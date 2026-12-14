@@ -26,6 +26,16 @@ class ReviewPlayerDesignTest {
     private val book = Book(id = "review-player", title = "The Gift of Loot: A Long Title for Listening", author = "Fixture Author", tracks = listOf(AudioTrack("file:///fixture/book.m4b", "Chapter 12", durationMs = 1_800_000)))
     private val fixtureSleep = SleepState(chapterEndPositionMs = 1_800_000, chapterRemainingSeconds = 840,
         lastSession = LastSleepSession(book.id, 300_000, 900_000, System.currentTimeMillis()))
+    private val multiChapterSleep = SleepState(
+        chapterEndPositionMs = 1_800_000L,
+        chapterRemainingSeconds = 840L,
+        upcomingChapters = listOf(
+            SleepChapterOption(1, 1_800_000L, 840L, 840L, "Chapter 12: The Crossing"),
+            SleepChapterOption(2, 3_120_000L, 2_160L, 1_320L, "Chapter 13: Night Watch"),
+            SleepChapterOption(3, 5_100_000L, 4_140L, 1_980L, "Chapter 14: The Return"),
+            SleepChapterOption(4, 6_600_000L, 5_640L, 1_500L, "Chapter 15: Dawn"),
+        ),
+    )
     private val state = PlaybackState(bookId = book.id, title = book.title, trackName = "Chapter 12", positionMs = 960_000, durationMs = 1_800_000, trackIndex = 0, chapters = listOf(AudioChapter("Chapter 12", 0, 0, 1_800_000)), currentChapterIndex = 0, seekable = true)
     @Before fun setup() {
         check(app.packageName == "app.mybooks.redesignqa")
@@ -187,6 +197,68 @@ class ReviewPlayerDesignTest {
     @Test fun sleepChapterThemes() = themes("review-sleep-chapter", hasText("Stop at end of chapter")) {
         PlayerPanel(app, requireNotNull(connection), state, book, 30, {}, {})
         SleepSheet(fixtureSleep.copy(target = SleepTarget.ChapterEnd(1_800_000)), 30, {}, {}, {}, {}, {}, onChapterEnd = { true })
+    }
+    @Test fun sleepNthChapterSelectionUpdatesEstimateAndTarget() {
+        var armedEnd: Long? = null
+        var dismissed = false
+        compose.setContent {
+            AppTheme(ThemeMode.LIGHT) {
+                Surface(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                        PlayerPanel(app, requireNotNull(connection), state, book, 30, {}, {})
+                        SleepSheet(
+                            multiChapterSleep,
+                            30,
+                            { error("Chapter selection must not start a duration timer") },
+                            {}, {}, {},
+                            { dismissed = true },
+                            onChapterEnd = { end -> armedEnd = end; true },
+                        )
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("End of chapter").performClick().assertIsSelected()
+        compose.onNodeWithText("About 14 min left").assertIsDisplayed()
+        compose.onNodeWithText("After Chapter 12: The Crossing").assertIsDisplayed()
+        compose.onNodeWithText("Current chapter").assertIsDisplayed()
+        compose.onNodeWithText("Next chapter · ~22 min").assertIsDisplayed()
+        compose.onNodeWithText("Stop at end of chapter").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Fewer chapters").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Add another chapter").assertIsEnabled()
+
+        compose.onNodeWithContentDescription("Add another chapter").performClick()
+        compose.onNodeWithText("About 36 min left").assertIsDisplayed()
+        compose.onNodeWithText("After Chapter 13: Night Watch").assertIsDisplayed()
+        compose.onNodeWithText("2 chapters").assertIsDisplayed()
+        compose.onNodeWithText("Next chapter · ~33 min").assertIsDisplayed()
+        compose.onNodeWithText("Stop after 2 chapters").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Fewer chapters").assertIsEnabled()
+
+        compose.onNodeWithContentDescription("Add another chapter").performClick()
+        compose.onNodeWithText("About 1 h 9 min left").assertIsDisplayed()
+        compose.onNodeWithText("After Chapter 14: The Return").assertIsDisplayed()
+        compose.onNodeWithText("3 chapters").assertIsDisplayed()
+        compose.onNodeWithText("Next chapter · ~25 min").assertIsDisplayed()
+        compose.onNodeWithText("Stop after 3 chapters").assertIsDisplayed()
+
+        compose.onNodeWithContentDescription("Fewer chapters").performClick()
+        compose.onNodeWithText("About 36 min left").assertIsDisplayed()
+        compose.onNodeWithText("After Chapter 13: Night Watch").assertIsDisplayed()
+        compose.onNodeWithText("2 chapters").assertIsDisplayed()
+        compose.onNodeWithText("Next chapter · ~33 min").assertIsDisplayed()
+        compose.onNodeWithText("Stop after 2 chapters").performClick()
+        compose.runOnIdle {
+            Assert.assertEquals(3_120_000L, armedEnd)
+            Assert.assertTrue(dismissed)
+        }
+    }
+    @Test fun sleepNthChapterThemes() = themes("review-sleep-nth-chapter", hasText("Stop after 2 chapters")) {
+        PlayerPanel(app, requireNotNull(connection), state, book, 30, {}, {})
+        SleepSheet(
+            multiChapterSleep.copy(target = SleepTarget.ChapterEnd(3_120_000L)),
+            30, {}, {}, {}, {}, {}, onChapterEnd = { true },
+        )
     }
     @Test fun sleepRunningThemes() = themes("review-sleep-running", hasText("Update to 50 min")) {
         PlayerPanel(app, requireNotNull(connection), state, book, 30, {}, {})

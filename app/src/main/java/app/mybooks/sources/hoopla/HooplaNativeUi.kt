@@ -152,6 +152,42 @@ internal class HooplaNativeUi(
     override fun hasCatalogActions(book: CatalogBook): Boolean = book.sourceId == sourceId
 
     @Composable
+    private fun rememberIsHooplaBorrowedOrDownloading(titleId: String): Boolean {
+        val signedIn = accountAdapter.isSignedIn()
+        if (!signedIn) return false
+        val borrowSnapshot by repository.borrowState.collectAsStateWithLifecycle()
+        val downloadJobs by repository.downloadJobs.collectAsStateWithLifecycle()
+        val sessionKey = accountAdapter.sessionKey()
+        var syncedBorrow by remember(titleId, sessionKey) { mutableStateOf<HooplaBorrowedBook?>(null) }
+        val activeBorrow = borrowSnapshot.borrowed.firstOrNull { it.id == titleId } ?: syncedBorrow
+        LaunchedEffect(borrowSnapshot.borrowed) {
+            if (testAccount == null && borrowSnapshot.signedIn && borrowSnapshot.borrowed.none { it.id == titleId }) {
+                syncedBorrow = null
+            }
+        }
+        LaunchedEffect(titleId, signedIn, sessionKey) {
+            if (activeBorrow == null) {
+                syncedBorrow = try {
+                    accountAdapter.syncBorrowed(refresh = false).borrowed.firstOrNull { it.id == titleId }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        }
+        val offlineJob = activeOfflineJob(downloadJobs, titleId)
+        return activeBorrow != null || offlineJob != null
+    }
+
+    @Composable
+    override fun rememberCanPromoteCatalogDownload(book: CatalogBook, targetBook: Book?): Boolean {
+        if (book.sourceId != sourceId || !HooplaIds.isValidTitleId(book.id)) return false
+        if (targetBook?.hasAudio == true) return false
+        return rememberIsHooplaBorrowedOrDownloading(book.id)
+    }
+
+    @Composable
     override fun CatalogActions(book: CatalogBook) {
         CatalogAcquisition(book, targetBook = null)
     }
@@ -553,6 +589,16 @@ internal class HooplaNativeUi(
     }
 
     override fun hasBookDownloadActions(book: Book): Boolean = book.sourceId == sourceId
+
+    @Composable
+    override fun rememberCanPromoteBookDownload(book: Book): Boolean {
+        if (book.sourceId != sourceId) return false
+        val titleId = book.sourceBookId?.takeIf { HooplaIds.isValidTitleId(it) } ?: return false
+        val downloadedOffline = book.tracks.any { it.uri == HooplaPlayback.offlineUri(titleId) } ||
+            (accountAdapter.isSignedIn() && accountAdapter.hasOfflineDownload(titleId))
+        if (downloadedOffline) return false
+        return rememberIsHooplaBorrowedOrDownloading(titleId)
+    }
 
     @Composable
     override fun CompactBookActions(book: Book, onDownload: () -> Unit) {

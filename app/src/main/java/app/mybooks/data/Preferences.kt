@@ -41,33 +41,58 @@ data class ListeningSettings(
     val playerArtworkGradient: Boolean = true,
 )
 class Preferences(context: Context) {
-    private val prefs = context.getSharedPreferences("preferences", Context.MODE_PRIVATE)
+    private val prefs = (context.applicationContext ?: context).getSharedPreferences("preferences", Context.MODE_PRIVATE)
+    private fun safeString(key: String, fallback: String? = null): String? = try {
+        prefs.getString(key, fallback)
+    } catch (_: ClassCastException) {
+        fallback
+    }
+    private fun safeBoolean(key: String, fallback: Boolean): Boolean = try {
+        prefs.getBoolean(key, fallback)
+    } catch (_: ClassCastException) {
+        fallback
+    }
+    private fun safeInt(key: String, fallback: Int): Int = try {
+        prefs.getInt(key, fallback)
+    } catch (_: ClassCastException) {
+        fallback
+    }
+    private fun safeFloat(key: String, fallback: Float): Float = try {
+        prefs.getFloat(key, fallback)
+    } catch (_: ClassCastException) {
+        fallback
+    }
+    private fun safeContainsBoolean(key: String): Boolean? = if (!prefs.contains(key)) null else try {
+        prefs.getBoolean(key, false)
+    } catch (_: ClassCastException) {
+        null
+    }
     private val mutable = MutableStateFlow(ListeningSettings(
-        prefs.getString("folder", null), prefs.getString("folderName", null) ?: "No folder selected",
-        prefs.getBoolean("autoSleep", false), prefs.getInt("sleepHour", 22), prefs.getInt("sleepMinutes", 30),
-        prefs.getBoolean("shakeSnooze", true), prefs.getFloat("sleepSpeed", .85f), prefs.getFloat("sleepPitch", .95f),
-        theme = prefs.getString("theme", null)?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: ThemeMode.SYSTEM,
-        librarySort = librarySortFromSaved(prefs.getString("librarySort", null)),
-        librarySortDescending = if (prefs.contains("librarySortDescending")) prefs.getBoolean("librarySortDescending", false) else null,
-        useTorBox = prefs.getBoolean("useTorBox", false),
-        torrentChoiceMade = prefs.getBoolean("torrentChoiceMade", false),
+        safeString("folder", null), safeString("folderName", null) ?: "No folder selected",
+        safeBoolean("autoSleep", false), safeInt("sleepHour", 22), safeInt("sleepMinutes", 30),
+        safeBoolean("shakeSnooze", true), safeFloat("sleepSpeed", .85f), safeFloat("sleepPitch", .95f),
+        theme = safeString("theme", null)?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: ThemeMode.SYSTEM,
+        librarySort = librarySortFromSaved(safeString("librarySort", null)),
+        librarySortDescending = safeContainsBoolean("librarySortDescending"),
+        useTorBox = safeBoolean("useTorBox", false),
+        torrentChoiceMade = safeBoolean("torrentChoiceMade", false),
         leftTime = readTime("leftTime", PlayerTime.CHAPTER_ELAPSED),
         middleTime = readTime("middleTime", PlayerTime.BOOK_REMAINING),
         rightTime = readTime("rightTime", PlayerTime.CHAPTER_DURATION),
-        remainingAtPlaybackSpeed = prefs.getBoolean("remainingAtPlaybackSpeed", false),
-        sleepMode = prefs.getBoolean("sleepMode", false),
-        sleepFadeSeconds = prefs.getInt("sleepFadeSeconds", 30).coerceIn(0, 300),
-        playbackSpeed = prefs.getFloat("playbackSpeed", 1f).takeIf { it.isFinite() }?.coerceIn(.5f, 2f) ?: 1f,
-        sleepSnoozeSound = prefs.getBoolean("sleepSnoozeSound", true),
-        nighttimeBlackTheme = prefs.getBoolean("nighttimeBlackTheme", false),
-        hideNowPlayingMetadata = prefs.getBoolean("hideNowPlayingMetadata", false),
-        showUpdateNotice = prefs.getBoolean("showUpdateNotice", true),
-        autoSleepOnlyWhileCharging = prefs.getBoolean("autoSleepOnlyWhileCharging", false),
-        libbyDownloadMethod = app.mybooks.downloads.LibbyDownloadMethod.fromSaved(prefs.getString("libbyDownloadMethod", null)),
-        libbySingleM4b = prefs.getBoolean("libbySingleM4b", false),
-        playerArtworkGradient = prefs.getBoolean("playerArtworkGradient", true)))
+        remainingAtPlaybackSpeed = safeBoolean("remainingAtPlaybackSpeed", false),
+        sleepMode = safeBoolean("sleepMode", false),
+        sleepFadeSeconds = safeInt("sleepFadeSeconds", 30).coerceIn(0, 300),
+        playbackSpeed = safeFloat("playbackSpeed", 1f).takeIf { it.isFinite() }?.coerceIn(.5f, 2f) ?: 1f,
+        sleepSnoozeSound = safeBoolean("sleepSnoozeSound", true),
+        nighttimeBlackTheme = safeBoolean("nighttimeBlackTheme", false),
+        hideNowPlayingMetadata = safeBoolean("hideNowPlayingMetadata", false),
+        showUpdateNotice = safeBoolean("showUpdateNotice", true),
+        autoSleepOnlyWhileCharging = safeBoolean("autoSleepOnlyWhileCharging", false),
+        libbyDownloadMethod = app.mybooks.downloads.LibbyDownloadMethod.fromSaved(safeString("libbyDownloadMethod", null)),
+        libbySingleM4b = safeBoolean("libbySingleM4b", false),
+        playerArtworkGradient = safeBoolean("playerArtworkGradient", true)))
     private fun readTime(key: String, fallback: PlayerTime) =
-        PlayerTime.entries.firstOrNull { it.name == prefs.getString(key, null) } ?: fallback
+        PlayerTime.entries.firstOrNull { it.name == safeString(key, null) } ?: fallback
     val state = mutable.asStateFlow()
     val destination get() = mutable.value.folder?.let(Uri::parse)
     // Synchronous delivery preserves quick off→on changes that StateFlow collectors may conflate.

@@ -58,16 +58,16 @@ class PlayerPreferencesLayoutTest {
         var hidden by mutableStateOf(false)
         var dismissed = 0
         var picked = 0
-        var details = 0
         compose.setContent { AppTheme(ThemeMode.LIGHT) {
-            app.mybooks.ui.PlayerCoverOptionsDialog(hidden, { dismissed++ }, { picked++ }, { hidden = !hidden }, onOpenBookDetails = { details++ })
+            app.mybooks.ui.PlayerCoverOptionsDialog(hidden, { dismissed++ }, { picked++ }, { hidden = !hidden })
         } }
-        compose.onNodeWithText("Open book details").performClick()
+        compose.onNodeWithText("Open book details").assertDoesNotExist()
         compose.onNodeWithText("Hide title and author").performClick()
         compose.onNodeWithText("Show title and author").assertIsDisplayed()
         compose.onNodeWithText("Change cover").performClick()
+        shot("cover-options-dialog-light")
         compose.onNodeWithText("Cancel").performClick()
-        compose.runOnIdle { assertTrue(hidden); assertEquals(1, picked); assertEquals(1, details); assertEquals(1, dismissed) }
+        compose.runOnIdle { assertTrue(hidden); assertEquals(1, picked); assertEquals(1, dismissed) }
     }
 
     @Test fun displayMetadataSwitchPreservesTheStoredInversePreference() {

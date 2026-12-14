@@ -68,9 +68,25 @@ internal class DownpourNativeUi(private val app: AudiobookApp, private val repos
         }
     }
     override fun hasCatalogActions(book: CatalogBook) = book.sourceId == sourceId && DownpourSource.productUrlOrNull(book.id) != null
+    @Composable override fun rememberCanPromoteCatalogDownload(book: CatalogBook, targetBook: Book?): Boolean {
+        if (!hasCatalogActions(book) || targetBook?.hasAudio == true) return false
+        val observed by repository.access.states.collectAsStateWithLifecycle()
+        var tick by remember(book.id) { mutableLongStateOf(0) }
+        LaunchedEffect(book.id) { while (true) { delay(15_000); tick++ } }
+        val access = remember(observed, tick, book) { repository.access.current(book) }
+        return access.status == DownpourAccessStatus.DOWNLOADABLE && access.providerEntryUrl != null
+    }
     @Composable override fun CatalogActions(book: CatalogBook) { DownpourBookActions(app, repository, book) }
     @Composable override fun CatalogAcquisition(book: CatalogBook, targetBook: Book?) { DownpourBookActions(app, repository, book, targetBook) }
     override fun hasBookDownloadActions(book: Book) = book.sourceId == sourceId && DownpourSource.productUrlOrNull(book.sourceBookId) != null
+    @Composable override fun rememberCanPromoteBookDownload(book: Book): Boolean {
+        val productUrl = DownpourSource.productUrlOrNull(book.sourceBookId) ?: return false
+        if (book.sourceId != sourceId || book.sourceBookId == null || book.hasAudio) return false
+        val catalogBook = remember(book.id, book.sourceBookId, book.title, book.author, productUrl) {
+            CatalogBook(sourceId, book.sourceBookId, book.title, book.author, sourceUrl = productUrl)
+        }
+        return rememberCanPromoteCatalogDownload(catalogBook, book)
+    }
     @Composable override fun CompactBookActions(book: Book, onDownload: () -> Unit) {
         val productUrl = DownpourSource.productUrlOrNull(book.sourceBookId) ?: return
         if (book.sourceId == sourceId && book.sourceBookId != null && !book.hasAudio) DownpourBookActions(app, repository,

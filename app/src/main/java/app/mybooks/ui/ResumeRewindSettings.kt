@@ -21,29 +21,109 @@ import androidx.compose.ui.semantics.stateDescription
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.mybooks.playback.ResumeRewind
 import app.mybooks.playback.ResumeRewindPreference
+import app.mybooks.playback.ResumeRewindProfile
 import app.mybooks.playback.SeekPreference
+
+internal fun formatRewindDuration(seconds: Int): String = when {
+    seconds <= 0 -> "Off"
+    seconds == ResumeRewind.MAX_REWIND_SECONDS -> "1 min"
+    else -> "$seconds s"
+}
+
+internal fun formatRewindShort(seconds: Int): String =
+    if (seconds == ResumeRewind.MAX_REWIND_SECONDS) "1 min" else "$seconds s"
+
+internal fun formatPauseSpan(minutes: Int): String = when {
+    minutes < 60 -> "$minutes min"
+    minutes % 60 == 0 -> "${minutes / 60} h"
+    else -> "${minutes / 60} h ${minutes % 60} min"
+}
+
+internal fun formatRewindPreview(profile: ResumeRewindProfile): String =
+    if (profile.maxSeconds <= 0) "No automatic rewind while maximum is off."
+    else "After " + profile.previewStops().joinToString(" · ") { (minutes, seconds) ->
+        "${formatPauseSpan(minutes)} → ${formatRewindShort(seconds)}"
+    }
 
 @Composable
 internal fun ResumeRewindSettings(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val preference = remember(context) { ResumeRewindPreference.get(context) }
     val profile by preference.profileState.collectAsStateWithLifecycle()
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val maxSeconds = profile.maxSeconds.coerceIn(0, ResumeRewind.MAX_REWIND_SECONDS)
+    val maxPauseMinutes = ResumeRewind.snapMaxPauseMinutes(profile.maxPauseMinutes)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ToggleRow("Rewind on resume", "Longer pauses rewind farther. Seeking while paused keeps your chosen position.", profile.enabled) {
             preference.profile = profile.copy(enabled = it)
         }
         if (profile.enabled) {
-            Text("Maximum rewind: ${profile.maxSeconds} seconds", style = MaterialTheme.typography.titleSmall)
-            Slider(profile.maxSeconds.toFloat(), { preference.profile = profile.copy(maxSeconds = it.roundToInt()) },
-                valueRange = 0f..60f, steps = 59, track = { SliderDefaults.Track(it, drawTick = { _, _ -> }, drawStopIndicator = null) }, modifier = Modifier.fillMaxWidth().semantics {
-                    contentDescription = "Maximum automatic rewind"; stateDescription = "${profile.maxSeconds} seconds"
-                })
-            Text("Reach maximum after ${profile.maxPauseMinutes} min paused", style = MaterialTheme.typography.titleSmall)
-            Slider(profile.maxPauseMinutes.toFloat(), { preference.profile = profile.copy(maxPauseMinutes = it.roundToInt()) },
-                valueRange = 1f..60f, steps = 58, track = { SliderDefaults.Track(it, drawTick = { _, _ -> }, drawStopIndicator = null) }, modifier = Modifier.fillMaxWidth().semantics {
-                    contentDescription = "Pause duration for maximum automatic rewind"; stateDescription = "${profile.maxPauseMinutes} minutes"
-                })
+            Column(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Maximum rewind", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        formatRewindDuration(maxSeconds),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Slider(
+                    value = maxSeconds.toFloat(),
+                    onValueChange = { preference.profile = profile.copy(maxSeconds = it.roundToInt()) },
+                    valueRange = 0f..ResumeRewind.MAX_REWIND_SECONDS.toFloat(),
+                    steps = 59,
+                    track = { SliderDefaults.Track(it, drawTick = { _, _ -> }, drawStopIndicator = null, thumbTrackGapSize = 2.dp) },
+                    modifier = Modifier.fillMaxWidth().semantics {
+                        contentDescription = "Maximum automatic rewind"
+                        stateDescription = formatRewindDuration(maxSeconds)
+                    },
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Off", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("1 min", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Column(Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("Reach maximum after", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        formatPauseSpan(maxPauseMinutes),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Slider(
+                    value = maxPauseMinutes.toFloat(),
+                    onValueChange = {
+                        preference.profile = profile.copy(maxPauseMinutes = ResumeRewind.snapMaxPauseMinutes(it.roundToInt()))
+                    },
+                    valueRange = ResumeRewind.MIN_PAUSE_MINUTES.toFloat()..ResumeRewind.MAX_PAUSE_MINUTES.toFloat(),
+                    steps = 46,
+                    track = { SliderDefaults.Track(it, drawTick = { _, _ -> }, drawStopIndicator = null, thumbTrackGapSize = 2.dp) },
+                    modifier = Modifier.fillMaxWidth().semantics {
+                        contentDescription = "Pause duration for maximum automatic rewind"
+                        stateDescription = formatPauseSpan(maxPauseMinutes)
+                    },
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("15 min", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("12 h", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Text(
+                formatRewindPreview(profile),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

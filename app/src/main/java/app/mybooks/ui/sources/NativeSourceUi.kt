@@ -19,6 +19,8 @@ internal interface NativeSourceUi {
     @Composable fun CompactBookActions(book: Book, onDownload: () -> Unit) {}
     @Composable fun SearchFailure(query: String) {}
     fun hasCatalogActions(book: app.mybooks.sources.CatalogBook): Boolean = false
+    @Composable fun rememberCanPromoteCatalogDownload(book: app.mybooks.sources.CatalogBook, targetBook: Book?): Boolean = false
+    @Composable fun rememberCanPromoteBookDownload(book: Book): Boolean = false
     @Composable fun CatalogActions(book: app.mybooks.sources.CatalogBook) {}
     @Composable fun CatalogAcquisition(book: app.mybooks.sources.CatalogBook, targetBook: Book?) { CatalogActions(book) }
     fun artwork(components: ComponentRegistry.Builder) {}

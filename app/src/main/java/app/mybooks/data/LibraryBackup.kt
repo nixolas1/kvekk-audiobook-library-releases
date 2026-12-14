@@ -5,6 +5,10 @@ import app.mybooks.sources.normalizedMetadata
 import android.content.Context
 import android.net.Uri
 import app.mybooks.AudiobookApp
+import app.mybooks.playback.ResumeRewindPreference
+import app.mybooks.playback.ResumeRewindProfile
+import app.mybooks.playback.SeekIntervals
+import app.mybooks.playback.SeekPreference
 import app.mybooks.playback.SoundSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -18,6 +22,19 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.encodeToJsonElement
 
 @Serializable
+data class ResumeRewindBackup(
+    val enabled: Boolean = true,
+    val maxSeconds: Int = 30,
+    val maxPauseMinutes: Int = 60,
+)
+
+@Serializable
+data class SeekIntervalsBackup(
+    val backSeconds: Int = 20,
+    val forwardSeconds: Int = 30,
+)
+
+@Serializable
 data class LibraryBackup(
     val format: String = "my-audiobooks-backup", val version: Int = 1,
     val createdAt: Long = System.currentTimeMillis(),
@@ -25,6 +42,7 @@ data class LibraryBackup(
     val bookmarks: List<Bookmark> = emptyList(), val settings: ListeningSettings = ListeningSettings(),
     val lists: List<LibraryList> = emptyList(), val listMemberships: List<LibraryListMembership> = emptyList(),
     val sound: SoundSettings = SoundSettings(), val rewindSeconds: Int = 0, val unmeteredOnly: Boolean = false,
+    val rewindProfile: ResumeRewindBackup? = null, val seekIntervals: SeekIntervalsBackup? = null,
 )
 
 object BackupCodec {
@@ -93,13 +111,17 @@ data class AudioReconnectResult(val reconnected: Int = 0, val notice: String? = 
 class BackupRepository(private val app: AudiobookApp) {
     suspend fun create(): LibraryBackup = withContext(Dispatchers.IO) {
         app.library.transaction {
+            val rewind = ResumeRewindPreference.get(app).profile
+            val seek = SeekPreference.get(app).current
             LibraryBackup(books = app.library.dao.allBooks().map(BackupCodec::portableBook),
                 lists = app.library.dao.allLists(), listMemberships = app.library.dao.allListMemberships(),
                 follows = app.library.dao.allFollows(), feedback = app.library.dao.allFeedback().mapNotNull(::portableBackupFeedback), bookmarks = app.library.dao.allBookmarks(),
                 settings = app.preferences.state.value.copy(folder = null, folderName = "No folder selected", useTorBox = false, torrentChoiceMade = false),
                 sound = app.sound.globalSettings(),
-                rewindSeconds = app.getSharedPreferences("resume_rewind", Context.MODE_PRIVATE).getInt("seconds", 0),
-                unmeteredOnly = DownloadNetworkPolicy.get(app).exportState() == "unmetered")
+                rewindSeconds = if (rewind.enabled) rewind.maxSeconds.coerceIn(0, 30) else 0,
+                unmeteredOnly = DownloadNetworkPolicy.get(app).exportState() == "unmetered",
+                rewindProfile = ResumeRewindBackup(rewind.enabled, rewind.maxSeconds, rewind.maxPauseMinutes),
+                seekIntervals = SeekIntervalsBackup(seek.backSeconds, seek.forwardSeconds))
         }
     }
     suspend fun write(uri: Uri, backup: LibraryBackup) = withContext(Dispatchers.IO) {
@@ -165,7 +187,24 @@ class BackupRepository(private val app: AudiobookApp) {
                 sleepFadeSeconds = s.sleepFadeSeconds.coerceIn(0, 300),
                 sleepPitch = s.sleepPitch.takeIf { it.isFinite() }?.coerceIn(.85f, 1f) ?: .95f))
             app.sound.restore(b.sound)
-            app.getSharedPreferences("resume_rewind", Context.MODE_PRIVATE).edit().putInt("seconds", b.rewindSeconds.coerceIn(0, 30)).apply()
+            if (b.rewindProfile != null) {
+                ResumeRewindPreference.get(app).profile = ResumeRewindProfile(
+                    enabled = b.rewindProfile.enabled,
+                    maxSeconds = b.rewindProfile.maxSeconds.coerceIn(0, 60),
+                    maxPauseMinutes = b.rewindProfile.maxPauseMinutes,
+                )
+            } else {
+                val sec = b.rewindSeconds.coerceIn(0, 60)
+                app.getSharedPreferences("resume_rewind", Context.MODE_PRIVATE).edit().putInt("seconds", sec.coerceIn(0, 30)).apply()
+                ResumeRewindPreference.get(app).profile = ResumeRewindProfile(
+                    enabled = sec > 0,
+                    maxSeconds = sec.takeIf { it > 0 } ?: 30,
+                    maxPauseMinutes = 60,
+                )
+            }
+            if (b.seekIntervals != null) {
+                SeekPreference.get(app).update(SeekIntervals(b.seekIntervals.backSeconds, b.seekIntervals.forwardSeconds))
+            }
             DownloadNetworkPolicy.get(app).importState(if (b.unmeteredOnly) "unmetered" else "any")
         }
         val audio = reconnectSelectedFolder()

@@ -16,17 +16,28 @@ internal fun fourPageWelcomeStep(storedStep: Int): Int = storedStep.coerceIn(0, 
 
 private const val WELCOME_STEP_SCHEMA = 2
 
-internal class WelcomePreferences(context: Context, private val prefs: android.content.SharedPreferences = context.getSharedPreferences("welcome", Context.MODE_PRIVATE)) {
+internal fun hasLegacyPreferenceFiles(dataDir: String?): Boolean =
+    dataDir?.let { java.io.File(it, "shared_prefs").listFiles() }
+        .orEmpty()
+        .any { it.name.removeSuffix(".xml") in legacyPreferenceNames && it.length() > 0 }
+
+internal class WelcomePreferences(
+    context: Context,
+    private val prefs: android.content.SharedPreferences = context.getSharedPreferences("welcome", Context.MODE_PRIVATE),
+    private val installTimes: () -> Pair<Long, Long> = {
+        @Suppress("DEPRECATION")
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        info.firstInstallTime to info.lastUpdateTime
+    },
+) {
     private val initial: WelcomeState
     init {
         if (!prefs.contains("disposition")) {
             // Called before library/native-source startup: bootstrap writes cannot make a fresh install look old.
-            val oldPrefs = java.io.File(context.applicationInfo.dataDir, "shared_prefs").listFiles()
-                .orEmpty().any { it.name.removeSuffix(".xml") in legacyPreferenceNames && it.length() > 0 }
+            val oldPrefs = hasLegacyPreferenceFiles(context.applicationInfo.dataDir)
             val oldDb = context.databaseList().isNotEmpty()
-            @Suppress("DEPRECATION")
-            val info = context.packageManager.getPackageInfo(context.packageName, 0)
-            prefs.edit().putString("disposition", initialWelcomeDisposition(oldPrefs || oldDb, info.firstInstallTime, info.lastUpdateTime))
+            val (firstInstallTime, lastUpdateTime) = installTimes()
+            prefs.edit().putString("disposition", initialWelcomeDisposition(oldPrefs || oldDb, firstInstallTime, lastUpdateTime))
                 .putInt("step", 0).putInt("stepSchema", WELCOME_STEP_SCHEMA).commit()
         }
         val storedStep = prefs.getInt("step", 0)
@@ -48,4 +59,10 @@ internal class WelcomePreferences(context: Context, private val prefs: android.c
     fun draft(): Set<String>? = prefs.getStringSet("draftSources", null)?.toSet()
 }
 
-private val legacyPreferenceNames = setOf("preferences", "source-plugin-bootstrap", "libby-library", "native_audible", "listening_history", "resume_pause", "resume_rewind", "seek_intervals", "sound_controls", "library_display", "series_picks", "source-marketplace", "public-library-profiles", "discovery-sources")
+internal val legacyPreferenceNames = setOf(
+    "preferences", "source-plugin-bootstrap", "libby-library", "native_audible", "listening_history",
+    "resume_pause", "resume_rewind", "seek_intervals", "sound_controls", "library_display",
+    "series_picks", "source-marketplace", "public-library-profiles", "discovery-sources",
+    "source-order-v1", "discovery-languages-v1", "download_network", "download_network_policy",
+    "weekly-backup", "chapter-numbering", "sleep_sessions",
+)

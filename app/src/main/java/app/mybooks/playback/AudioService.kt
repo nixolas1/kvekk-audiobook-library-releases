@@ -898,7 +898,7 @@ class AudioService : MediaLibraryService() {
             sleepClock = SleepBookClock(durations, chapters)
         }
         val position = sleepClock.position(track, player.currentPosition)
-        app.sleep.updateContext(id.takeIf { position != null }, position ?: 0, sleepClock.chapterEnds, seeking)
+        app.sleep.updateContext(id.takeIf { position != null }, position ?: 0, sleepClock.chapterEnds, seeking, chapterTitles = sleepClock.chapterTitles)
         refreshChapterTimerMessage()
     }
 

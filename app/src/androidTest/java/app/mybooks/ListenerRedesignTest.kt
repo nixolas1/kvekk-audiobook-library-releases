@@ -50,10 +50,10 @@ class ListenerRedesignTest {
         NativeAudiblePreference.get(app).setEnabled(false)
         runBlocking { app.library.dao.allBooks().forEach { app.library.dao.removeBook(it); ListeningHistory.get(app).removeBook(it.id) } }
         app.getSharedPreferences("library_display", 0).edit().putBoolean("series", true).commit()
-        app.preferences.update(app.preferences.state.value.copy(theme = ThemeMode.BLACK))
+        app.preferences.update(app.preferences.state.value.copy(theme = ThemeMode.BLACK, playbackSpeed = 1f))
         SeekPreference.get(app).update(SeekIntervals())
         ResumeRewindPreference.get(app).profile = ResumeRewindProfile()
-        compose.runOnUiThread { compose.activity.enableEdgeToEdge(); connection = PlaybackConnection(app) }
+        compose.runOnUiThread { compose.activity.enableEdgeToEdge(); app.sleep.setSpeed(1f); connection = PlaybackConnection(app) }
     }
     @After fun cleanup() {
         if (app.packageName !in setOf("app.mybooks.redesignqa", "app.mybooks.dialqa", "app.mybooks.coverqa", "app.mybooks.workshopqa")) return
@@ -723,7 +723,11 @@ class ListenerRedesignTest {
 
     @Test fun dynamicRewindIsLoggedAndExplicitSeekSuppressesIt() {
         val audio = fixture("rewind.wav")
-        val book = save(Book(id = "rewind", title = "Rewind fixture", tracks = listOf(AudioTrack(Uri.fromFile(audio).toString(), "Chapter one", 4000))))
+        // Two 4 s tracks ensure post-seek playback has > 2.93 s remaining so API 36 AudioTrack stays PLAYING rather than draining immediately.
+        val book = save(Book(id = "rewind", title = "Rewind fixture", tracks = listOf(
+            AudioTrack(Uri.fromFile(audio).toString(), "Chapter one", 4000),
+            AudioTrack(Uri.fromFile(audio).toString(), "Chapter two", 4000),
+        )))
         val preference = ResumeRewindPreference.get(app)
         preference.profile = ResumeRewindProfile(enabled = true)
         launch(); waitText(book.title)
@@ -760,9 +764,22 @@ class ListenerRedesignTest {
         compose.waitUntil(10_000) { firstPlayingPosition.get() >= 0 }
         assertTrue("First actual isPlaying must follow rewind, position=${firstPlayingPosition.get()}", firstPlayingPosition.get() < 250)
         compose.runOnUiThread { observer.release() }
-        compose.runOnUiThread { connection.pause(); connection.seek(1500) }
+        compose.waitUntil(10_000) { connection.state.value.playing }
+        compose.runOnUiThread { connection.pause() }
+        compose.waitUntil(10_000) {
+            !connection.state.value.playing && ListeningHistory.get(app).events.value.count { it.bookId == book.id && it.action == "Paused" } >= 2
+        }
+        compose.runOnUiThread { connection.seek(1500) }
+        compose.waitUntil(10_000) { connection.position.value >= 1500 }
         compose.runOnUiThread { connection.toggle() }
-        compose.waitUntil(10_000) { connection.state.value.playing && connection.position.value >= 1500 }
+        try {
+            compose.waitUntil(10_000) { connection.state.value.playing && connection.position.value >= 1500 }
+        } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+            throw AssertionError(
+                "Post-seek resume timed out: state=${connection.state.value} pos=${connection.position.value} events=${ListeningHistory.get(app).events.value.filter { it.bookId == book.id }}",
+                e,
+            )
+        }
         assertEquals(1, ListeningHistory.get(app).events.value.count { it.bookId == book.id && it.action == "Automatic rewind" })
         compose.runOnUiThread { connection.pause() }
         compose.onNodeWithContentDescription("More player options").performClick()
@@ -784,7 +801,12 @@ class ListenerRedesignTest {
         compose.onNodeWithContentDescription("Maximum automatic rewind").performScrollTo()
             .assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo,
                 androidx.compose.ui.semantics.ProgressBarRangeInfo(15f, 0f..60f, 59)))
-        compose.onNodeWithText("Reach maximum after 45 min paused").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Pause duration for maximum automatic rewind").performScrollTo()
+            .assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo,
+                androidx.compose.ui.semantics.ProgressBarRangeInfo(45f, 15f..720f, 46)))
+            .assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "45 min"))
+        compose.onNodeWithText("Reach maximum after").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("12 h").performScrollTo().assertIsDisplayed()
         screenshot("audio-profile-resume-black")
         compose.onNodeWithContentDescription("Rewind on resume").performScrollTo().performClick()
         compose.onNodeWithContentDescription("Maximum automatic rewind").assertDoesNotExist()
