@@ -72,4 +72,56 @@ class SleepSessionTest {
         val preparing = SleepBookClock(listOf(4_000, -1), chapters)
         assertEquals(1 to 4_000L, preparing.boundary(8_000))
     }
+    @Test fun sleepBookClockMapsTrimmedChapterTitlesAndPreservesFirstNonBlank() {
+        val clock = SleepBookClock(
+            listOf(60_000, 90_000),
+            listOf(
+                AudioChapter("   ", 0, 0, 60_000),
+                AudioChapter("  Chapter 1  ", 0, 0, 60_000),
+                AudioChapter("Duplicate Title", 0, 0, 60_000),
+                AudioChapter("Chapter 2", 1, 0, null),
+            ),
+        )
+        assertEquals(listOf(60_000L, 150_000L), clock.chapterEnds)
+        assertEquals(mapOf(60_000L to "Chapter 1", 150_000L to "Chapter 2"), clock.chapterTitles)
+    }
+    @Test fun buildUpcomingChaptersComputesRemainingNextDurationSpeedAndTitles() {
+        val ends = listOf(60_000L, 180_000L, 360_000L, 600_000L)
+        val titles = mapOf(
+            60_000L to "Ch 1",
+            180_000L to "Ch 2",
+            360_000L to "  Ch 3  ",
+            600_000L to "   ",
+        )
+        val atNormal = buildUpcomingChapters(90_000L, ends, 1f, titles)
+        assertEquals(
+            listOf(
+                SleepChapterOption(1, 180_000L, 90L, 90L, "Ch 2"),
+                SleepChapterOption(2, 360_000L, 270L, 180L, "Ch 3"),
+                SleepChapterOption(3, 600_000L, 510L, 240L, null),
+            ),
+            atNormal,
+        )
+        val atFast = buildUpcomingChapters(90_000L, ends, 1.5f, titles)
+        assertEquals(
+            listOf(
+                SleepChapterOption(1, 180_000L, 60L, 60L, "Ch 2"),
+                SleepChapterOption(2, 360_000L, 180L, 120L, "Ch 3"),
+                SleepChapterOption(3, 600_000L, 340L, 160L, null),
+            ),
+            atFast,
+        )
+        assertTrue(buildUpcomingChapters(600_000L, ends, 1f, titles).isEmpty())
+    }
+    @Test fun buildUpcomingChaptersCapsAtMaxCount() {
+        val ends = (1..30).map { it * 60_000L }
+        val capped = buildUpcomingChapters(0L, ends, 1f)
+        assertEquals(MAX_SLEEP_CHAPTER_OPTIONS, capped.size)
+        assertEquals(1, capped.first().chaptersAhead)
+        assertEquals(60_000L, capped.first().endPositionMs)
+        assertEquals(MAX_SLEEP_CHAPTER_OPTIONS, capped.last().chaptersAhead)
+        assertEquals(MAX_SLEEP_CHAPTER_OPTIONS * 60_000L, capped.last().endPositionMs)
+        assertEquals(5, buildUpcomingChapters(0L, ends, 1f, maxCount = 5).size)
+        assertTrue(buildUpcomingChapters(0L, ends, 1f, maxCount = 0).isEmpty())
+    }
 }

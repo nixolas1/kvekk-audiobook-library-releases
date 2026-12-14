@@ -34,6 +34,11 @@ internal class AudiobookshelfNativeUi(private val repository: AudiobookshelfRepo
     }
     @Composable override fun BookStatus(book: Book) { AudiobookshelfUploadStatus(repository, book) }
     override fun hasBookDownloadActions(book: Book) = book.sourceId == sourceId && book.tracks.any { it.uri.startsWith("abs:") }
+    @Composable override fun rememberCanPromoteBookDownload(book: Book): Boolean {
+        if (!hasBookDownloadActions(book)) return false
+        val state by repository.state.collectAsStateWithLifecycle()
+        return state.connection?.connected == true
+    }
     @Composable override fun BookMenuItems(book: Book, onDownload: () -> Unit, onDismiss: () -> Unit) {
         if (hasBookDownloadActions(book)) DropdownMenuItem(text = { Text("Download to phone") },
             leadingIcon = { Icon(Icons.Rounded.Download, null) }, onClick = { onDismiss(); onDownload() })

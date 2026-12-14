@@ -1159,6 +1159,19 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                 BookTasteActions(book.discoveryBook(), taste, onTaste)
             }
         }
+        val directDownloadPromoted = !book.hasAudio &&
+            sources.any { detailSourceContains(it.id, book.sourceId.orEmpty()) } &&
+            book.acquisitionUri != null &&
+            book.sourceId !in setOf("audible", AudibleSource.LIBRARY_SOURCE_ID) &&
+            app.nativeSourceUi[book.sourceId]?.hasCatalogActions(book.discoveryBook()) != true
+        val promotedNativeUis = mutableListOf<app.mybooks.ui.sources.NativeSourceUi>()
+        key(book.id) {
+            for (nativeUi in app.nativeSourceUi.values) {
+                if (key(nativeUi.sourceId) { nativeUi.rememberCanPromoteBookDownload(book) }) {
+                    promotedNativeUis.add(nativeUi)
+                }
+            }
+        }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (book.hasAudio) Column(Modifier.fillMaxWidth()) {
                 Button(onClick = onPlay, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -1171,7 +1184,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
             else if (sources.any { detailSourceContains(it.id, book.sourceId.orEmpty()) } && book.sourceId in setOf("audible", AudibleSource.LIBRARY_SOURCE_ID) && book.sourceBookId != null) {
                 Column(Modifier.padding(top = 24.dp)) { AudibleBookDownloadAction(app, book.discoveryBook(), onDownload) }
             }
-            else if (sources.any { detailSourceContains(it.id, book.sourceId.orEmpty()) } && book.acquisitionUri != null && app.nativeSourceUi[book.sourceId]?.hasCatalogActions(book.discoveryBook()) != true) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            else if (directDownloadPromoted) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DetailDownloadHeading(sourceLabel(sources, book.sourceId.orEmpty()))
                 Button(onClick = onDownload, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Icon(Icons.Rounded.Download, null); Spacer(Modifier.width(8.dp)); Text("Download audio") }
             }
@@ -1182,7 +1195,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
-                        key(book.id) { app.nativeSourceUi.values.forEach { it.CompactBookActions(book, onDownload) } }
+                        key(book.id) { promotedNativeUis.forEach { key(it.sourceId) { it.CompactBookActions(book, onDownload) } } }
                     }
                     if (book.tracks.any { it.managed || it.offlinePackage }) TextButton(onClick = { removeConfirm = true }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Rounded.DeleteOutline, "Delete downloaded files", Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Delete files")
@@ -1216,7 +1229,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
         BookSourcesAndNext(app, groupCatalog(listOf(book.discoveryBook())).first(), sources, saved, targetBook = book,
             onDownload = onOfferDownload, onSignIn = onSignIn, onCheckAudibleLibrary = { onRefreshAudible() }, onBrowseTarget = browse,
             primaryAudibleAsin = book.sourceBookId.takeIf { !book.hasAudio && book.sourceId in setOf("audible", AudibleSource.LIBRARY_SOURCE_ID) },
-            primaryDownloadKey = detailDownloadKey(book.discoveryBook()).takeIf { (!book.hasAudio && book.acquisitionUri != null && book.sourceId !in setOf("audible", AudibleSource.LIBRARY_SOURCE_ID)) || app.nativeSourceUi.values.any { it.hasBookDownloadActions(book) || it.hasCatalogActions(book.discoveryBook()) } },
+            primaryDownloadKey = detailDownloadKey(book.discoveryBook()).takeIf { directDownloadPromoted || promotedNativeUis.isNotEmpty() },
             onOpenBook = onOpenBook, onMetadata = { ratingMetadata = it }, onOffers = { exactOffers = it }, relatedActions = { SimilarBooksAction(book.discoveryBook(), onSimilar) }, personalActions = {
                 if (!book.finished) DiscoveryBookActions(book.discoveryBook(), taste, onTaste)
             })

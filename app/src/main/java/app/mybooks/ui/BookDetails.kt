@@ -587,7 +587,13 @@ internal fun detailNextInSeries(seed: CatalogBook, candidates: List<CatalogBook>
     val offers = group.offers.filter { offer -> sources.any { detailSourceContains(it.id, offer.sourceId) } && !isMetadataOnly(offer.sourceId) && app.sources.canResolve(offer) }
         .sortedBy { sourceOrderRank(it.sourceId, preferredSourceOrder) }
         .distinctBy { (if (audible(it)) "audible" else it.sourceId) to it.id }
-    if (offers.isEmpty()) Text("No matching audio source found yet.", color = Muted, style = MaterialTheme.typography.bodySmall)
+    if (offers.isEmpty()) Text(
+        if (primaryDownloadKey != null || primaryAudibleAsin != null || targetBook?.hasAudio == true)
+            "No other matching audio sources found yet."
+        else "No matching audio source found yet.",
+        color = Muted,
+        style = MaterialTheme.typography.bodySmall,
+    )
     var access by remember(group.key) { mutableStateOf(DetailSourceAccess()) }
     val accessLoader = LocalDetailSourceAccessLoader.current
     val needsLibro = offers.any { it.sourceId == "librofm" }

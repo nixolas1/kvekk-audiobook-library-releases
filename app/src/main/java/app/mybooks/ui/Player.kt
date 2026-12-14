@@ -373,7 +373,6 @@ internal fun miniPlayerShowsFinished(state: PlaybackState, book: Book?): Boolean
             }
         }
         if (coverOptions) PlayerCoverOptionsDialog(settings.hideNowPlayingMetadata,
-            onOpenBookDetails = { coverOptions = false; onOpenBookDetails(book) },
             onDismiss = { coverOptions = false },
             onChangeCover = { coverOptions = false; onChangeCover(book.id) },
             onToggleMetadata = {
@@ -651,12 +650,9 @@ private fun IntervalButton(seconds: Int, back: Boolean, onClick: () -> Unit) {
 }
 
 @Composable internal fun PlayerCoverOptionsDialog(hideMetadata: Boolean, onDismiss: () -> Unit,
-    onChangeCover: () -> Unit, onToggleMetadata: () -> Unit, onOpenBookDetails: (() -> Unit)? = null) {
+    onChangeCover: () -> Unit, onToggleMetadata: () -> Unit) {
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Cover options") },
         text = { Column {
-            onOpenBookDetails?.let { action ->
-                TextButton(onClick = action, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Open book details") }
-            }
             TextButton(onClick = onChangeCover, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Change cover") }
             TextButton(onClick = onToggleMetadata, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text(if (hideMetadata) "Show title and author" else "Hide title and author")

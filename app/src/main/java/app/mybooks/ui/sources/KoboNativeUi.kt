@@ -19,6 +19,7 @@ import app.mybooks.ui.LocalCompactSourceCard
 import app.mybooks.sources.CatalogBook
 import app.mybooks.sources.kobo.KoboSource
 import app.mybooks.sources.kobo.KoboLibraryRepository
+import app.mybooks.sources.kobo.matchingOwnedKoboEditions
 import app.mybooks.sources.discoveryBook
 import app.mybooks.ui.SourceNavigationRow
 import kotlinx.coroutines.CancellationException
@@ -40,12 +41,31 @@ internal class KoboNativeUi(
     )
 
     override fun hasCatalogActions(book: CatalogBook) = book.sourceId == sourceId
+    @Composable override fun rememberCanPromoteCatalogDownload(book: CatalogBook, targetBook: Book?): Boolean {
+        val repo = repository ?: return false
+        if (book.sourceId != sourceId || targetBook?.hasAudio == true) return false
+        var promotable by remember(repo, book.id, targetBook?.hasAudio) { mutableStateOf(false) }
+        LaunchedEffect(repo, book.id, targetBook?.hasAudio) {
+            promotable = try {
+                repo.isSignedIn() && matchingOwnedKoboEditions(book, repo.ownedBooks()).isNotEmpty()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+        }
+        return promotable
+    }
     @Composable override fun CatalogActions(book: CatalogBook) { CatalogAcquisition(book, targetBook = null) }
     @Composable override fun CatalogAcquisition(book: CatalogBook, targetBook: Book?) {
         repository?.let { KoboAcquisitionActions(it, book, targetBook) }
         if (repository == null || !LocalCompactSourceCard.current) OfficialActions(book.sourceUrl)
     }
     override fun hasBookDownloadActions(book: Book) = repository != null && book.sourceId == sourceId && !book.hasAudio
+    @Composable override fun rememberCanPromoteBookDownload(book: Book): Boolean {
+        if (repository == null || book.sourceId != sourceId || book.hasAudio) return false
+        return rememberCanPromoteCatalogDownload(book.discoveryBook(), book)
+    }
     @Composable override fun CompactBookActions(book: Book, onDownload: () -> Unit) {
         if (book.sourceId == sourceId && !book.hasAudio) repository?.let { KoboAcquisitionActions(it, book.discoveryBook(), book) }
     }

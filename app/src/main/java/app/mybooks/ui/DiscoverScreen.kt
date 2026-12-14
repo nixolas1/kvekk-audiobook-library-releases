@@ -617,12 +617,13 @@ private fun isAudible(offer: CatalogBook) = offer.sourceId == "audible" || offer
                     EnjoyedBookInsight(app, ratingMetadata, local, taste, exactOffers,
                         modifier = Modifier.padding(top = BookDetailSpacing.playbackToEnjoyedInsight))
                 } else EnjoyedBookInsight(app, ratingMetadata, local, taste, exactOffers)
-                primaryNativeUi?.let { nativeUi ->
-                    val samplePresent = playable == null && detailPreviewOffers(ratingMetadata, exactOffers, preferredOrder).any { enabledSource(it.sourceId) }
-                    Column(Modifier.padding(top = if (samplePresent) 24.dp else 0.dp)) { nativeUi.CatalogAcquisition(book, local) }
+                val promoteNativeDownload = playable == null && primaryNativeUi?.rememberCanPromoteCatalogDownload(book, local) == true
+                if (promoteNativeDownload && primaryNativeUi != null) {
+                    val samplePresent = detailPreviewOffers(ratingMetadata, exactOffers, preferredOrder).any { enabledSource(it.sourceId) }
+                    Column(Modifier.padding(top = if (samplePresent) 24.dp else 0.dp)) { primaryNativeUi.CatalogAcquisition(book, local) }
                 }
                 BookSourcesAndNext(app, selected, enabledSources, saved, targetBook = local,
-                    primaryDownloadKey = detailDownloadKey(book).takeIf { primaryNativeUi != null },
+                    primaryDownloadKey = detailDownloadKey(book).takeIf { promoteNativeDownload },
                     onDownload = onDownload, onSignIn = onSignIn,
                     onCheckAudibleLibrary = onCheckAudibleLibrary, onBrowseTarget = browse,
                     onOpenBook = { selected = it }, onMetadata = { ratingMetadata = it }, onOffers = { exactOffers = it }, relatedActions = { SimilarBooksAction(book, onSimilar) },

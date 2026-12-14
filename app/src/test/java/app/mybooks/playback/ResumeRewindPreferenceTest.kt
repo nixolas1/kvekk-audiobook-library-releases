@@ -56,9 +56,36 @@ class ResumeRewindPreferenceTest {
         preference.profile = ResumeRewindProfile(true, 20, 15)
         assertEquals(ResumeRewindProfile(true, 20, 15), ResumeRewindPreference(prefs).profile)
         preference.profile = ResumeRewindProfile(true, 100, 300)
-        assertEquals(ResumeRewindProfile(true, 60, 60), preference.profile)
+        assertEquals(ResumeRewindProfile(true, 60, 300), preference.profile)
+        preference.profile = ResumeRewindProfile(true, -5, 1000)
+        assertEquals(ResumeRewindProfile(true, 0, 720), preference.profile)
         prefs.values["dynamic_max_pause_minutes"] = -10
-        assertEquals(1, preference.profile.maxPauseMinutes)
+        assertEquals(15, preference.profile.maxPauseMinutes)
+    }
+
+    @Test fun `snapMaxPauseMinutes clamps and rounds to nearest fifteen minute increment`() {
+        assertEquals(15, ResumeRewind.snapMaxPauseMinutes(0))
+        assertEquals(15, ResumeRewind.snapMaxPauseMinutes(-10))
+        assertEquals(15, ResumeRewind.snapMaxPauseMinutes(15))
+        assertEquals(15, ResumeRewind.snapMaxPauseMinutes(22))
+        assertEquals(30, ResumeRewind.snapMaxPauseMinutes(23))
+        assertEquals(45, ResumeRewind.snapMaxPauseMinutes(45))
+        assertEquals(705, ResumeRewind.snapMaxPauseMinutes(712))
+        assertEquals(720, ResumeRewind.snapMaxPauseMinutes(713))
+        assertEquals(720, ResumeRewind.snapMaxPauseMinutes(720))
+        assertEquals(720, ResumeRewind.snapMaxPauseMinutes(1000))
+    }
+
+    @Test fun `legacy non-fifteen-minute stored pause minutes snap on read`() {
+        val prefs = MemoryPrefs(mutableMapOf("dynamic_enabled" to true, "dynamic_max_seconds" to 30, "dynamic_max_pause_minutes" to 5))
+        val preference = ResumeRewindPreference(prefs)
+        assertEquals(15, preference.profile.maxPauseMinutes)
+        prefs.values["dynamic_max_pause_minutes"] = 22
+        assertEquals(15, preference.profile.maxPauseMinutes)
+        prefs.values["dynamic_max_pause_minutes"] = 23
+        assertEquals(30, preference.profile.maxPauseMinutes)
+        prefs.values["dynamic_max_pause_minutes"] = 40
+        assertEquals(45, preference.profile.maxPauseMinutes)
     }
     @Test fun `both settings entry points share updates without restoring stale fields`() {
         val prefs = MemoryPrefs()

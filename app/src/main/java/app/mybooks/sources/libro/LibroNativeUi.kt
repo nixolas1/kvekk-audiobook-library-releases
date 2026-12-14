@@ -69,13 +69,88 @@ internal class LibroNativeUi(private val app: AudiobookApp, private val reposito
         }
     }
     private val acquisitionRefresh by lazy { LibroAcquisitionRefresh(accountAdapter) }
+    private data class CachedAcquisitionState(val state: LibroAcquisitionState, val checkedAtMs: Long)
+    private val stateCache = java.util.concurrent.ConcurrentHashMap<Triple<String, Long, Long>, CachedAcquisitionState>()
+    private fun cachedAcquisitionState(isbn: String, generation: Long, sessionKey: Long, signedIn: Boolean): LibroAcquisitionState? {
+        if (!signedIn) return LibroAcquisitionState.DISCONNECTED
+        val entry = stateCache[Triple(isbn, generation, sessionKey)] ?: return null
+        if (System.nanoTime() / 1_000_000 - entry.checkedAtMs >= 120_000L) return null
+        return entry.state
+    }
+    @Composable private fun rememberLibroAcquisitionState(
+        isbn: String,
+        target: Book?,
+        knownOwned: Boolean = false,
+        observeLifecycle: Boolean = true,
+    ): LibroAcquisitionState {
+        val refresh = acquisitionRefresh
+        val generation by refresh.changes.collectAsStateWithLifecycle()
+        val signedIn = accountAdapter.isSignedIn()
+        val sessionKey = accountAdapter.sessionKey()
+        val cached = if (knownOwned) null else cachedAcquisitionState(isbn, generation, sessionKey, signedIn)
+        var state by remember(isbn, target?.id) {
+            mutableStateOf(
+                when {
+                    target?.hasAudio == true -> LibroAcquisitionState.READY
+                    !signedIn -> LibroAcquisitionState.DISCONNECTED
+                    cached != null -> cached
+                    else -> LibroAcquisitionState.CHECKING
+                }
+            )
+        }
+        if (observeLifecycle) {
+            val lifecycle = LocalLifecycleOwner.current.lifecycle
+            DisposableEffect(lifecycle, refresh) {
+                val observer = LifecycleEventObserver { _, event ->
+                    when (event) {
+                        Lifecycle.Event.ON_STOP -> refresh.stopped()
+                        Lifecycle.Event.ON_RESUME -> refresh.resumed()
+                        else -> Unit
+                    }
+                }
+                lifecycle.addObserver(observer)
+                onDispose { lifecycle.removeObserver(observer) }
+            }
+        }
+        LaunchedEffect(isbn, target?.id, target?.hasAudio, generation, knownOwned, signedIn, sessionKey) {
+            if (target?.hasAudio == true) return@LaunchedEffect
+            if (!signedIn) {
+                state = LibroAcquisitionState.DISCONNECTED
+                return@LaunchedEffect
+            }
+            val currentCached = if (knownOwned) null else cachedAcquisitionState(isbn, generation, sessionKey, signedIn)
+            if (currentCached != null) {
+                state = currentCached
+                return@LaunchedEffect
+            }
+            state = LibroAcquisitionState.CHECKING
+            val resolved = refresh.check(isbn, generation, knownOwned)
+            if (!knownOwned && resolved != LibroAcquisitionState.CHECKING && resolved != LibroAcquisitionState.ERROR) {
+                stateCache[Triple(isbn, generation, sessionKey)] =
+                    CachedAcquisitionState(resolved, System.nanoTime() / 1_000_000)
+            }
+            state = resolved
+        }
+        return state
+    }
     @Composable private fun account(): LibroAccountUi = accountAdapter
     override fun hasCatalogActions(book: CatalogBook) = book.sourceId == sourceId
+    @Composable override fun rememberCanPromoteCatalogDownload(book: CatalogBook, targetBook: Book?): Boolean {
+        if (book.sourceId != sourceId || targetBook?.hasAudio == true) return false
+        val state = rememberLibroAcquisitionState(book.id, targetBook)
+        return accountAdapter.isSignedIn() && state == LibroAcquisitionState.READY
+    }
     @Composable override fun CatalogActions(book: CatalogBook) { CatalogAcquisition(book, targetBook = null) }
     @Composable override fun CatalogAcquisition(book: CatalogBook, targetBook: Book?) {
         Acquisition(book, targetBook, showPurchase = true)
     }
     override fun hasBookDownloadActions(book: Book) = book.sourceId == sourceId && !book.hasAudio
+    @Composable override fun rememberCanPromoteBookDownload(book: Book): Boolean {
+        if (book.sourceId != sourceId || book.hasAudio) return false
+        val isbn = book.sourceBookId?.takeIf { Regex("[0-9]{13}").matches(it) } ?: return false
+        val state = rememberLibroAcquisitionState(isbn, book)
+        return accountAdapter.isSignedIn() && state == LibroAcquisitionState.READY
+    }
     @Composable override fun CompactBookActions(book: Book, onDownload: () -> Unit) {
         if (book.sourceId != sourceId || book.hasAudio) return
         book.sourceBookId?.takeIf { Regex("[0-9]{13}").matches(it) }?.let { isbn ->
@@ -109,35 +184,16 @@ internal class LibroNativeUi(private val app: AudiobookApp, private val reposito
     }
     @Composable private fun Acquisition(book: CatalogBook, target: Book?, knownOwned: Boolean = false, showPurchase: Boolean = false) {
         val uri = LocalUriHandler.current
-        val lifecycle = LocalLifecycleOwner.current.lifecycle
         val refresh = acquisitionRefresh
-        val generation by refresh.changes.collectAsStateWithLifecycle()
-        var state by remember(book.id, target?.id) { mutableStateOf(LibroAcquisitionState.CHECKING) }
+        val state = rememberLibroAcquisitionState(book.id, target, knownOwned = knownOwned)
         var browserError by remember(book.id) { mutableStateOf<String?>(null) }
-        DisposableEffect(lifecycle, refresh) {
-            val observer = LifecycleEventObserver { _, event ->
-                when (event) {
-                    Lifecycle.Event.ON_STOP -> refresh.stopped()
-                    Lifecycle.Event.ON_RESUME -> refresh.resumed()
-                    else -> Unit
-                }
-            }
-            lifecycle.addObserver(observer)
-            onDispose { lifecycle.removeObserver(observer) }
-        }
-        LaunchedEffect(book.id, target?.id, target?.hasAudio, generation) {
-            if (target?.hasAudio != true) {
-                state = LibroAcquisitionState.CHECKING
-                state = refresh.check(book.id, generation, knownOwned)
-            }
-        }
         if (target?.hasAudio == true) return
         if (LocalCompactSourceCard.current) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 SourceCardFooter(LocalSourceCardPrice.current, when (state) {
                     LibroAcquisitionState.READY, LibroAcquisitionState.FILES -> "In your Libro.fm library"
                     LibroAcquisitionState.CHECKING -> "Checking library…"
-                    LibroAcquisitionState.NOT_OWNED -> "Not in your library"
+                    LibroAcquisitionState.NOT_OWNED -> "Not in Libro.fm library"
                     LibroAcquisitionState.DISCONNECTED -> "Library not connected"
                     LibroAcquisitionState.ERROR -> "Library check failed"
                 }) {

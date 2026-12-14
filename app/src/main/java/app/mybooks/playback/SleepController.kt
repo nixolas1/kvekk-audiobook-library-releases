@@ -80,7 +80,8 @@ internal class AutomaticSleepMode {
 /** [sleepMode] is the listener's choice; it only takes effect ([sleepActive]) while a timer is running. */
 data class SleepState(val remainingSeconds: Long? = null, val sleepMode: Boolean = false, val expired: Boolean = false,
     val target: SleepTarget? = null, val chapterEndPositionMs: Long? = null,
-    val chapterRemainingSeconds: Long? = null, val lastSession: LastSleepSession? = null) {
+    val chapterRemainingSeconds: Long? = null, val lastSession: LastSleepSession? = null,
+    val upcomingChapters: List<SleepChapterOption> = emptyList()) {
     val sleepActive: Boolean get() = sleepMode && remainingSeconds != null
 }
 
@@ -178,6 +179,7 @@ class SleepController(context: Context, private val preferences: Preferences) : 
     private var bookId: String? = null
     private var positionMs = 0L
     private var chapterEnds = emptyList<Long>()
+    private var chapterTitles: Map<Long, String> = emptyMap()
     private var target: SleepTarget? = null
     private var deadline: Long? = null
     private var expiredAt = 0L
@@ -243,28 +245,37 @@ class SleepController(context: Context, private val preferences: Preferences) : 
         return stopped
     }
     /** AudioService supplies the authoritative chapter map and full-book clock. */
-    fun updateContext(id: String?, position: Long, ends: List<Long>, seeking: Boolean = false) {
+    fun updateContext(
+        id: String?,
+        position: Long,
+        ends: List<Long>,
+        seeking: Boolean = false,
+        chapterTitles: Map<Long, String> = emptyMap(),
+    ) {
         if (bookId != id) {
             if (target != null) cancel(suppressAutomatic = false)
             // A previous book's automatic timer or cleanup must not suppress this book.
             automaticWindow.newBook()
         }
-        bookId = id; positionMs = position; chapterEnds = ends
-        val end = ends.firstOrNull { it > position }
+        bookId = id; positionMs = position; chapterEnds = ends; this.chapterTitles = chapterTitles
+        val speed = player?.playbackParameters?.speed ?: normalSpeed
+        val upcoming = buildUpcomingChapters(position, ends, speed, chapterTitles)
         val previous = lastSession
         if (previous != null && shouldClearSleepSession(previous, id, position, ends, seeking,
                 player?.playWhenReady == true, System.currentTimeMillis())) {
             lastSession = null; sessionPrefs.edit().remove("last").apply()
         }
-        mutable.value = mutable.value.copy(chapterEndPositionMs = end,
-            chapterRemainingSeconds = chapterRemainingSeconds(position, end, player?.playbackParameters?.speed ?: normalSpeed),
-            lastSession = lastSession)
+        mutable.value = mutable.value.copy(
+            chapterEndPositionMs = upcoming.firstOrNull()?.endPositionMs,
+            chapterRemainingSeconds = upcoming.firstOrNull()?.remainingSeconds,
+            upcomingChapters = upcoming,
+            lastSession = lastSession,
+        )
     }
     /** Reject a choice rendered for an older book/chapter without disturbing the current timer. */
     fun startChapterEnd(expectedBookId: String, expectedEndPositionMs: Long): Boolean {
-        val end = chapterEnds.firstOrNull { it > positionMs }
-        if (bookId != expectedBookId || end == null || end != expectedEndPositionMs) return false
-        arm(SleepTarget.ChapterEnd(end), false)
+        if (bookId != expectedBookId || expectedEndPositionMs <= positionMs || expectedEndPositionMs !in chapterEnds) return false
+        arm(SleepTarget.ChapterEnd(expectedEndPositionMs), false)
         return true
     }
     /** Delivered by Media3's playback clock; stale messages from a cancelled/snoozed timer do nothing. */
@@ -296,6 +307,14 @@ class SleepController(context: Context, private val preferences: Preferences) : 
         val (speed, pitch) = effectivePace(mutable.value.sleepActive, normalSpeed, normalPitch, settings.sleepSpeed, settings.sleepPitch)
         val desired = PlaybackParameters(speed, pitch)
         if (player?.playbackParameters != desired) player?.playbackParameters = desired
+        if (bookId != null && chapterEnds.isNotEmpty()) {
+            val upcoming = buildUpcomingChapters(positionMs, chapterEnds, desired.speed, chapterTitles)
+            mutable.value = mutable.value.copy(
+                chapterEndPositionMs = upcoming.firstOrNull()?.endPositionMs,
+                chapterRemainingSeconds = upcoming.firstOrNull()?.remainingSeconds,
+                upcomingChapters = upcoming,
+            )
+        }
     }
     fun start(minutes: Int = preferences.state.value.sleepMinutes) = arm(SleepTarget.Minutes(minutes.coerceIn(1, 180)), false)
     private fun arm(value: SleepTarget, snoozing: Boolean, chargingTriggered: Boolean = false) {
@@ -451,4 +470,8 @@ private class SleepStateFlows(initial: SleepState) {
         set(next) { full.value = next; player.value = next.forPlayer() }
 }
 
-private fun SleepState.forPlayer() = copy(chapterEndPositionMs = null, chapterRemainingSeconds = null)
+private fun SleepState.forPlayer() = copy(
+    chapterEndPositionMs = null,
+    chapterRemainingSeconds = null,
+    upcomingChapters = emptyList(),
+)

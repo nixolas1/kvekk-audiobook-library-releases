@@ -134,7 +134,7 @@ class LibroSourceOrderTest {
         val discovery = app.sources.sources.value.filter { app.sources.discoveryEnabled(it.id) }.map { it.id }.toSet()
         val previous = replaceUi(LibroNativeUi(app, app.libroLibrary, fixtureAccount(false)))
         try {
-            app.sources.selectDiscoverySources(emptySet())
+            app.sources.selectDiscoverySources(setOf(LibroSource.ID))
             app.welcome.finish(skipped = true)
             val sources = app.sources.sources.value
             compose.setContent { AppTheme(ThemeMode.LIGHT) {
@@ -142,11 +142,16 @@ class LibroSourceOrderTest {
                 DiscoverDetail(app, CatalogGroup(catalogWorkKey(offer), offer, listOf(offer)), sources,
                     booksBefore, emptyList(), {}, {}, {}, {}, {}, {}, {})
             } }
-            val buy = hasText("Buy on Libro.fm") and hasClickAction()
+            val inCard = hasAnyAncestor(hasTestTag("detail-source-card-librofm"))
+            compose.onNodeWithTag("detail-source-card-librofm").performScrollTo()
+            val buy = hasText("Buy") and inCard and hasClickAction()
             DesignCapture.awaitDisplayed(compose, buy)
-            compose.onNodeWithText("Connect Libro.fm in Sources to download owned audiobooks.").assertExists()
+            compose.onNode(hasText("Check library") and inCard).assertIsDisplayed()
+            compose.onNodeWithText("Buy on Libro.fm").assertDoesNotExist()
+            compose.onNodeWithText("Open on Libro.fm").assertDoesNotExist()
+            compose.onNodeWithText("Connect Libro.fm in Sources to download owned audiobooks.").assertDoesNotExist()
             compose.onNodeWithText("Download M4B from Libro.fm").assertDoesNotExist()
-            capture("libro-purchase-detail-context-light", buy, "Actual native catalog detail with labelled synthetic recording, signed out; official Buy action, no ownership or download")
+            capture("libro-purchase-detail-context-light", buy, "Actual native catalog detail with labelled synthetic recording, signed out; official Buy action inside Libro.fm card, no top promotion")
         } finally { runCatching { DesignCapture.pressBack() }; restoreUi(previous); app.sources.selectDiscoverySources(discovery) }
     }
 
@@ -172,6 +177,7 @@ class LibroSourceOrderTest {
             compose.onNodeWithText("Check download availability").assertDoesNotExist()
             compose.onNodeWithContentDescription("More book actions").performClick()
             compose.onNodeWithText("Buy on Libro.fm").assertDoesNotExist()
+            compose.onNodeWithText("Open on Libro.fm").assertDoesNotExist()
             compose.runOnIdle { assertEquals("Foreign ISBN must not query Libro account", 0, accountChecks) }
         } finally {
             runCatching { DesignCapture.pressBack(); DesignCapture.pressBack() }
@@ -197,7 +203,7 @@ class LibroSourceOrderTest {
             capture("libro-${if (owned) "owned" else "purchase"}-detail-context-light", ready, "Actual saved-book detail with labelled synthetic account; owned=$owned; actions rendered but not invoked")
             compose.onNodeWithText("Added to library").assertExists()
             compose.onNodeWithContentDescription("More book actions").performClick()
-            compose.onNodeWithText("Buy on Libro.fm").assertIsDisplayed()
+            compose.onNodeWithText("Open on Libro.fm").assertIsDisplayed()
             DesignCapture.pressBack()
         } finally {
             runCatching { DesignCapture.pressBack(); compose.waitForIdle() }
