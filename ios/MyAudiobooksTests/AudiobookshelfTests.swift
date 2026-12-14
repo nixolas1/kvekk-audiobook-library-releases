@@ -47,6 +47,39 @@ private final class ABSFixtureSecrets: AccountSecretStore, @unchecked Sendable {
     func remove(account: String) throws { _ = lock.withLock { entries.removeValue(forKey: account) } }
 }
 final class AudiobookshelfTests: XCTestCase {
+    func testUnreasonableMediaTimesAreRejectedBeforeAdoption() throws {
+        func item(total: Double, offset: Double, duration: Double) throws -> AudiobookshelfItem {
+            let track: [String: Any] = ["contentUrl": "/track", "duration": duration, "startOffset": offset]
+            return try AudiobookshelfClient.parseItem(["id": "item", "libraryId": "library",
+                "media": ["metadata": ["title": "Book"], "duration": total, "tracks": [track]]])
+        }
+        XCTAssertNoThrow(try item(total: 604800, offset: 604799, duration: 1))
+        XCTAssertThrowsError(try item(total: 1e300, offset: 0, duration: 1))
+        XCTAssertThrowsError(try item(total: 1, offset: 1e300, duration: 1))
+        XCTAssertThrowsError(try item(total: 1, offset: 0, duration: 1e300))
+        XCTAssertThrowsError(try item(total: 1, offset: 604800, duration: 1))
+        let track: [String: Any] = ["contentUrl": "/track", "duration": 400000.0, "startOffset": 0.0]
+        XCTAssertThrowsError(try AudiobookshelfClient.parseItem(["id": "item", "libraryId": "library",
+            "media": ["metadata": ["title": "Book"], "tracks": [track, track]]]))
+    }
+
+    func testProgressRejectsExcessiveTimes() async throws {
+        let transport = try ABSFixtureTransport([["currentTime": 1e300, "duration": 30], ["currentTime": 1, "duration": 1e300]])
+        let client = AudiobookshelfClient(policy: try AudiobookshelfURLPolicy("https://books.example/"),
+            credentials: AudiobookshelfCredentials(accessToken: "fixture", refreshToken: nil, userID: "one"), transport: transport)
+        for _ in 0..<2 {
+            do { _ = try await client.progress(itemID: "item"); XCTFail("Invalid progress accepted") }
+            catch AudiobookshelfError.invalidResponse { }
+        }
+    }
+
+    @MainActor func testLegacyExtremeTimeLabels() {
+        for value in [Double.greatestFiniteMagnitude, -Double.greatestFiniteMagnitude, .infinity, -.infinity, .nan] {
+            XCTAssertEqual(durationLabel(value), "Duration unknown")
+            XCTAssertEqual(clockLabel(value), "0:00")
+            XCTAssertEqual(displaySeconds(value), 0)
+        }
+    }
     @MainActor func testLogoutWhileRefreshIsInFlightCannotResurrectKeychainCredentials() async throws {
         let root = URL.temporaryDirectory.appending(path: UUID().uuidString); defer { try? FileManager.default.removeItem(at: root) }
         let schema = Schema(versionedSchema: LibrarySchema.self)

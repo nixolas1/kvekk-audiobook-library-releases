@@ -82,7 +82,9 @@ enum HTMLSourceRuntime {
               let base = package.raw["baseUrl"].text.flatMap(URL.init(string:)), let url = URL(string: id, relativeTo: base)?.absoluteURL else { throw SourceError.invalid("Invalid saved source book reference.") }
         return url
     }
-    static func search(_ data: Data, package: SourcePackage, pageURL: URL? = nil) throws -> [SourceBook] {
+    /// `sessionCookies`: the page was fetched with, or absorbed, account cookies. Such a page's text
+    /// must never choose the cover host; anonymous pages may only reuse an unmodified image `src`.
+    static func search(_ data: Data, package: SourcePackage, pageURL: URL? = nil, sessionCookies: Bool = false) throws -> [SourceBook] {
         let doc = try document(data, package: package, detail: false, pageURL: pageURL), block = package.raw["search"], fields = block["fields"]
         let nodes = Array(try doc.select(block["item"].text ?? "").array().prefix(200))
         var books: [SourceBook] = [], seen = Set<String>()
@@ -95,8 +97,9 @@ enum HTMLSourceRuntime {
             let rawCover = try values("cover").first
             var cover: String?
             if let reference = rawCover, let base = package.raw["baseUrl"].text.flatMap(URL.init(string:)), let url = URL(string: reference, relativeTo: base)?.absoluteURL, let host = url.host {
-                let hosts = package.raw["coverPolicy"].text == "any-https" ? Set([host]) : package.hosts
-                cover = try? SourceURLPolicy.validate(url, hosts: hosts).absoluteString
+                let external = try package.raw["coverPolicy"].text == "any-https" && !sessionCookies &&
+                    unmodifiedImageSource(fields["cover"], in: node) == reference
+                cover = try? SourceURLPolicy.validate(url, hosts: external ? Set([host]) : package.hosts).absoluteString
             }
             let bytes = try values("sizeBytes").first.flatMap(Int64.init) ?? 0
             let author = sourceText(try values("author").joined(separator: ", "), limit: 120)
@@ -114,6 +117,19 @@ enum HTMLSourceRuntime {
             if books.count >= (Int(block["maxResults"].text ?? "50") ?? 50) { break }
         }
         return books
+    }
+    /// External public covers may only be the original `src` of an actual image element.
+    private static func unmodifiedImageSource(_ spec: SourceJSON, in scope: Element) throws -> String? {
+        guard spec["attr"].text == "src", spec["transforms"].array.isEmpty, spec["fallbacks"].array.isEmpty, spec["parts"].array.isEmpty, spec["join"].text == nil,
+              [nil, "first"].contains(spec["pick"].text) else { return nil }
+        let element: Element
+        if let selector = spec["selector"].text {
+            guard let match = try scope.select(selector).first() else { return nil }
+            element = match
+        } else {
+            element = scope
+        }
+        return element.tagNameNormal() == "img" ? try element.attr("src").trimmingCharacters(in: .whitespacesAndNewlines) : nil
     }
     static func torrent(_ data: Data, book: SourceBook, package: SourcePackage, pageURL: URL? = nil, allowLocalTorrentFixture: Bool = false) throws -> SourceAcquisition {
         guard book.sourceID == package.id else { throw SourceError.invalid("This book belongs to another source.") }

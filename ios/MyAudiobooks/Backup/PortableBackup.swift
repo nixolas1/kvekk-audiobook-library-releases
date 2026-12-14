@@ -20,7 +20,7 @@ struct PortableBackup {
         let value: JSONValue
         do { value = try JSONDecoder().decode(JSONValue.self, from: data) }
         catch { throw BackupError.invalid("This file is not a readable Kvekk backup.") }
-        guard let root = value.object, root["format"]?.string == "my-audiobooks-backup", root["version"]?.int64 == 1 else {
+        guard var root = value.object, root["format"]?.string == "my-audiobooks-backup", root["version"]?.int64 == 1 else {
             throw BackupError.invalid("This backup format or version is not supported.")
         }
         func records(_ key: String, limit: Int, optional: Bool = false) throws -> [[String: JSONValue]] {
@@ -82,6 +82,8 @@ struct PortableBackup {
             }
         }
         try validateFields(root, integers: ["createdAt", "rewindSeconds"], bools: ["unmeteredOnly"])
+        // Shortlist entries are catalog JSON strings copied as an unknown root key; strip locators here.
+        if let entries = root["interestedBooks"]?.array { root["interestedBooks"] = .array(entries.map { sanitizedJSONString($0) ?? $0 }) }
         return Self(root: root)
     }
     private static func validateFields(_ fields: [String: JSONValue], strings: [String] = [], nullableStrings: [String] = [], integers: [String] = [], bools: [String] = [], numbers: [String] = []) throws {
@@ -107,7 +109,9 @@ struct PortableBackup {
         return data
     }
 
-    /// Portable data is descriptive only. Never turn imported URIs or flags into deletion authority.
+    /// Portable data is descriptive only. Never turn imported URIs or flags into deletion authority,
+    /// and never let a saved catalog record carry an acquisition locator or recording link that a
+    /// trusted source's download action would follow. Those come only from the package's own response.
     static func sanitizedBook(_ original: [String: JSONValue]) -> [String: JSONValue] {
         var book = sanitize(.object(original)).object ?? [:]
         for key in ["acquisitionId", "acquisitionUri", "acquisitionKind"] { book[key] = .null }
@@ -125,13 +129,11 @@ struct PortableBackup {
             var clean: [String: JSONValue] = [:]
             for (key, value) in object {
                 let name = key.lowercased()
-                guard !["history", "downloadJobs", "plugins", "accounts"].contains(key), !["token", "secret", "password", "credential", "cookie", "authorization", "acquisition", "keystore", "folder", "deviceprofile", "outputprofile", "downloadjob", "permission", "signin", "accountsession", "audiopath", "audiodirectory"].contains(where: name.contains) else { continue }
-                if name == "bookjson", let text = value.string, let data = text.data(using: .utf8),
-                   let nested = try? JSONDecoder().decode(JSONValue.self, from: data) {
-                    let safe = sanitize(nested)
-                    if safe == nested { clean[key] = value }
-                    else if let encoded = try? JSONEncoder().encode(safe) { clean[key] = .string(String(decoding: encoded, as: UTF8.self)) }
-                } else { clean[key] = sanitize(value) }
+                guard !["history", "downloadJobs", "plugins", "accounts"].contains(key), !["token", "secret", "password", "credential", "cookie", "authorization", "acquisition", "keystore", "folder", "deviceprofile", "outputprofile", "downloadjob", "permission", "signin", "accountsession", "audiopath", "audiodirectory", "audiourl", "audiokind", "sourceurl"].contains(where: name.contains) else { continue }
+                if name == "bookjson", let safe = sanitizedJSONString(value) { clean[key] = safe }
+                // Shortlist entries are catalog JSON strings, so the same key filter must look inside them.
+                else if name == "interestedbooks", case .array(let items) = value { clean[key] = .array(items.map { sanitizedJSONString($0) ?? sanitize($0) }) }
+                else { clean[key] = sanitize(value) }
             }
             return .object(clean)
         case .array(let values): return .array(values.map(sanitize))
@@ -142,6 +144,13 @@ struct PortableBackup {
             return value.isEmpty ? .string("") : .string(value)
         default: return value
         }
+    }
+    private static func sanitizedJSONString(_ value: JSONValue) -> JSONValue? {
+        guard case .string(let text) = value, let data = text.data(using: .utf8),
+              let nested = try? JSONDecoder().decode(JSONValue.self, from: data) else { return nil }
+        let safe = sanitize(nested)
+        guard safe != nested else { return value }
+        return (try? JSONEncoder().encode(safe)).map { .string(String(decoding: $0, as: UTF8.self)) } ?? .null
     }
     static func portableSettings(_ original: [String: JSONValue]) -> [String: JSONValue] {
         var settings = sanitize(.object(original)).object ?? [:]

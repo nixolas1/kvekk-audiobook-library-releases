@@ -1,5 +1,6 @@
 package app.mybooks.sources.libby
 
+import app.mybooks.playback.ChapterBuilder
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONArray
@@ -103,15 +104,23 @@ internal object LibbyProtocol {
             LibbyPart(url, part.optLong("-odread-file-bytes"), (part.getDouble("audio-duration") * 1000).toLong())
         }
         val chapters = mutableListOf<LibbyChapter>()
-        fun visit(items: JSONArray) { items.objects().forEach { item ->
-            val path = item.optString("path")
-            val original = normalizePath(path.substringBefore('#'))
-            offsets[original]?.let { start ->
-                val seconds = path.substringAfter('#', "0").toDoubleOrNull() ?: 0.0
-                if (seconds >= 0 && seconds.isFinite()) chapters += LibbyChapter(Parser.unescapeEntities(item.getString("title"), false), start + (seconds * 1000).toLong())
+        fun visit(items: JSONArray, depth: Int = 0) {
+            if (depth >= 32) return
+            for (index in 0 until items.length()) {
+                if (chapters.size >= ChapterBuilder.MAX_CHAPTERS_PER_FILE) return
+                val item = items.optJSONObject(index) ?: continue
+                val path = item.optString("path")
+                val original = normalizePath(path.substringBefore('#'))
+                offsets[original]?.let { start ->
+                    val seconds = path.substringAfter('#', "0").toDoubleOrNull() ?: 0.0
+                    if (seconds >= 0 && seconds.isFinite()) {
+                        val title = ChapterBuilder.cleanTitle(Parser.unescapeEntities(item.optString("title"), false))
+                        chapters += LibbyChapter(title, start + (seconds * 1000).toLong())
+                    }
+                }
+                item.optJSONArray("contents")?.let { visit(it, depth + 1) }
             }
-            item.optJSONArray("contents")?.let { visit(it) }
-        } }
+        }
         book.optJSONObject("nav")?.optJSONArray("toc")?.let { visit(it) }
         return LibbyAudioPlan(parts, chapters.distinctBy { it.title to it.startMs }.sortedBy { it.startMs })
     }

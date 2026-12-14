@@ -113,11 +113,14 @@ final class BackupTests: XCTestCase {
         settings["folder"] = .string("content://private/grant")
         json["settings"] = .object(settings)
         var book = json["books"]!.array![0].object!
+        let plantedMagnet = "magnet:?xt=urn:btih:" + String(repeating: "0", count: 40)
         book["acquisitionUri"] = .string("https://private/?token=secret")
+        book["audioUrl"] = .string(plantedMagnet); book["audioKind"] = .string("torrent"); book["sourceUrl"] = .string("https://foreign.example.org/recording")
         var tracks = book["tracks"]!.array!, first = tracks[0].object!
         first["uri"] = .string("file:///private/original.wav"); first["managed"] = .bool(true)
         tracks[0] = .object(first); book["tracks"] = .array(tracks)
         json["books"] = .array([.object(book)])
+        json["interestedBooks"] = .array([.string(#"{"sourceId":"librivox","id":"recording-42","title":"Android Golden Book","author":"Fixture Author","audioURL":"\#(plantedMagnet)","audioKind":"torrent","sourceURL":"https://foreign.example.org/recording","sourceUrl":"https://foreign.example.org/recording"}"#)])
         _ = try store.restoreBackup(encode(json), restoreSettings: true)
         let exported = try store.exportBackup(), text = String(decoding: exported, as: UTF8.self)
         let result = try rootJSON(exported)
@@ -127,6 +130,13 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(portable["acquisitionUri"], .null)
         XCTAssertEqual(portable["tracks"]?.array?[0].object?["uri"], .string("missing://audio/0"))
         XCTAssertEqual(portable["tracks"]?.array?[0].object?["managed"], .bool(false))
+        // Restored books and shortlist entries stay descriptive: no locator or recording link survives.
+        XCTAssertFalse(text.contains("magnet:?")); XCTAssertFalse(text.contains("foreign.example.org/recording"))
+        let seed = SourceBook(libraryBook: try XCTUnwrap(store.books.first))
+        XCTAssertNil(seed.audioURL); XCTAssertNil(seed.audioKind); XCTAssertNil(seed.sourceURL)
+        let entry = try XCTUnwrap(store.interestedBooks.first)
+        XCTAssertEqual(entry.bookID, "recording-42"); XCTAssertNil(entry.audioURL); XCTAssertNil(entry.audioKind); XCTAssertNil(entry.sourceURL)
+        XCTAssertEqual(result["interestedBooks"]?.array?.count, 1)
     }
 
     func testBookmarksAndHistoryPersistButOnlyBookmarksArePortable() throws {

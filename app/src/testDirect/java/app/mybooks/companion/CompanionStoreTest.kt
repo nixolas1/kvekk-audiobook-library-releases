@@ -6,6 +6,21 @@ import java.io.File
 import java.nio.file.Files
 
 class CompanionStoreTest {
+    @Test fun firstOpenClearsAbandonedTransfersOnly() {
+        val root = Files.createTempDirectory("companion-orphans").toFile()
+        try {
+            val books = listOf("a", "b").map { File(root, it).apply { mkdirs() } }
+            books.forEach { book ->
+                for (name in listOf("pending.epub", "pending.epub.part", "book.epub")) File(book, name).writeText("data")
+            }
+            CompanionStore(root)
+            books.forEach { assertEquals(listOf("book.epub"), it.list().orEmpty().toList()) }
+            val live = File(books.first(), "pending.epub.part").apply { writeText("live") }
+            CompanionStore(root)
+            assertTrue(live.exists())
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun incompleteReplacementKeepsPreviousGenerationAndOldReaderFile() {
         val root = Files.createTempDirectory("companion-store").toFile()
         try {

@@ -16,6 +16,9 @@ private struct DelayedTransport: SourceTransport {
         return Data("{\"items\":[{\"id\":\"\(query)\",\"title\":\"\(query)\",\"author\":\"Author\"}]}".utf8)
     }
 }
+private struct RefusingTransport: SourceTransport {
+    func fetch(_ url: URL, hosts: Set<String>) async throws -> Data { throw SourceError.unknownSource }
+}
 
 @MainActor final class SourceRuntimeTests: XCTestCase {
     private func resource(_ name: String) throws -> Data {
@@ -167,6 +170,25 @@ private struct DelayedTransport: SourceTransport {
         XCTAssertEqual(catalog.searchedQuery, "new"); XCTAssertEqual(catalog.books.map(\.title), ["new"])
         try await Task.sleep(for: .milliseconds(250))
         XCTAssertEqual(catalog.books.map(\.title), ["new"])
+    }
+    func testReferenceAcquisitionUsesOnlyThePackagesOwnCurrentLocator() async throws {
+        var root = minimal(); var search = root["search"] as! [String: Any]; var fields = search["fields"] as! [String: Any]
+        fields["audioUrl"] = "audio"; search["fields"] = fields; root["search"] = search
+        let reference = try SourcePackage(data: data(root)), searchOnly = try SourcePackage(data: data(minimal()))
+        XCTAssertTrue(reference.canDownload); XCTAssertFalse(searchOnly.canDownload)
+        func planted(_ id: String) -> SourceBook {
+            SourceBook(sourceID: "org.test.books", bookID: id, title: "Book", author: "Author", summary: "", coverURL: nil, series: nil, narrator: nil, releaseDate: nil,
+                durationSeconds: 0, sizeBytes: 100, price: nil, availability: nil, tags: [],
+                audioURL: "magnet:?xt=urn:btih:" + String(repeating: "0", count: 40) + "&tr=udp://tracker.example.org:80", audioKind: "torrent")
+        }
+        let items = Data(#"{"items":[{"id":"one","title":"Book","author":"Author","audio":"https://books.example.com/audio/one.mp3"}]}"#.utf8)
+        let client = SourceClient(transport: FixtureTransport(files: ["books.example.com": items]))
+        // A planted magnet never resolves: only the package's own current response for that book id may supply the locator.
+        guard case .files(let files) = try await client.resolve(planted("one"), package: reference) else { return XCTFail("Expected the package's own locator") }
+        XCTAssertEqual(files.map(\.url.absoluteString), ["https://books.example.com/audio/one.mp3"])
+        guard case .unavailable = try await client.resolve(planted("missing"), package: reference) else { return XCTFail("A recording the source no longer returns must stay unavailable") }
+        // Packages that declare no downloadable audio never attempt reference acquisition.
+        guard case .unavailable = try await SourceClient(transport: RefusingTransport()).resolve(planted("one"), package: searchOnly) else { return XCTFail("Search-only package must stay unavailable") }
     }
     private func sample(id: String) -> SourceBook {
         SourceBook(sourceID: "org.archive.librivox", bookID: id, title: "Pride and Prejudice", author: "Jane Austen", summary: "", coverURL: nil, series: nil, narrator: nil, releaseDate: nil, durationSeconds: 0, sizeBytes: 0, price: nil, availability: nil, tags: [])

@@ -40,7 +40,8 @@ actor SourceClient {
         if package.isBuiltIn { return try await AudibleCatalog.search(query, market: await audibleMarket(), transport: transport) }
         if package.isHTML {
             let page = try await html(HTMLSourceRuntime.searchURL(query, package: package), package: package)
-            return try HTMLSourceRuntime.search(page.body, package: package, pageURL: page.finalURL)
+            return try HTMLSourceRuntime.search(page.body, package: package, pageURL: page.finalURL,
+                                                sessionCookies: page.requestHadCookies || !page.cookies.isEmpty)
         }
         let block = package.raw["search"]
         let url = try package.template(block["url"], variables: ["query"]).expand(["query": query])
@@ -88,8 +89,15 @@ actor SourceClient {
             return .external(url, label: block["label"].text ?? "Open source website")
         }
         guard !package.metadataOnly else { return .unavailable("This source provides metadata only.") }
-        if block.object.isEmpty { return try await SourceReferenceAcquisition.resolve(book, hosts: package.hosts, transport: transport) }
         guard package.canDownload else { return .unavailable("This source does not provide downloadable audio.") }
+        if block.object.isEmpty {
+            // Never treat a caller-supplied locator as a current source response: only the
+            // package's own search for this recording may supply the reference.
+            guard let current = try await search(book.title, package: package).first(where: { $0.bookID == book.bookID && $0.sourceID == book.sourceID }) else {
+                return .unavailable("This recording is no longer returned by its source.")
+            }
+            return try await SourceReferenceAcquisition.resolve(current, hosts: package.hosts, transport: transport)
+        }
         let url = try package.template(block["url"].text == nil ? package.raw["details"]["url"] : block["url"], variables: ["id"]).expand(["id": book.bookID])
         let root: SourceJSON
         do { root = try await fetch(url, package: package) }

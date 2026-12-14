@@ -1,3 +1,4 @@
+import Network
 import XCTest
 @testable import MyAudiobooks
 
@@ -28,6 +29,36 @@ final class CastMediaAuthorityTests: XCTestCase {
         let link=url.deletingLastPathComponent().appending(path:"linked.wav");try FileManager.default.createSymbolicLink(at:link,withDestinationURL:url)
         XCTAssertThrowsError(try CastAuthorizedMedia(url:link))
         XCTAssertThrowsError(try CastAuthorizedMedia(url:URL(string:"https://example.org/token.mp3")!))
+    }
+    func testIdleHeadersYieldToReceiverWithoutEvictingAuthorizedStreams() throws {
+        let (_, asset) = try fixture()
+        var pending = CastPendingHeaders()
+        let idle = (0..<8).map { _ in UUID() }
+        for (index, id) in idle.enumerated() {
+            let peer = NWEndpoint.Host("192.168.0.\(index + 1)")
+            XCTAssertTrue(pending.admit(id, peer: peer, connections: index).accepted)
+        }
+        let receiver = UUID()
+        let result = pending.admit(receiver, peer: "192.168.0.10", connections: 8)
+        XCTAssertTrue(result.accepted)
+        XCTAssertEqual(result.evicted, idle.first)
+        XCTAssertTrue(pending.contains(receiver))
+        let reply = CastHTTPRequest.reply("GET /selected HTTP/1.1\r\nHost: receiver\r\n\r\n",
+                                          expectedPath: "/selected", media: asset)
+        XCTAssertEqual(reply.status, 200)
+        XCTAssertEqual(reply.count, 100)
+        pending.remove(receiver)
+        for id in idle { pending.remove(id) }
+        XCTAssertFalse(pending.admit(UUID(), peer: "192.168.0.11", connections: 8).accepted)
+    }
+
+    func testIdlePeerReplacesItsOwnOldestConnection() {
+        var pending = CastPendingHeaders()
+        let first = UUID()
+        XCTAssertTrue(pending.admit(first, peer: "192.168.1.1", connections: 0).accepted)
+        XCTAssertTrue(pending.admit(UUID(), peer: "192.168.1.1", connections: 1).accepted)
+        XCTAssertEqual(pending.admit(UUID(), peer: "192.168.1.1", connections: 2).evicted, first)
+        XCTAssertTrue(pending.admit(UUID(), peer: "192.168.1.2", connections: 2).accepted)
     }
     func testRealLoopbackHTTPOnlyApprovedTrackAndRevokedTokens() async throws {
         let (url,asset)=try fixture();let server=CastHTTPServer(addressProvider:{"127.0.0.1"},interfaceType:nil)

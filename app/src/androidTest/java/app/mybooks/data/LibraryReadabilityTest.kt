@@ -8,6 +8,29 @@ import org.junit.Test
 
 /** In-memory ordinary records only. A small test limit exercises the production SQL check. */
 class LibraryReadabilityTest {
+    @Test fun oversizedInsertsAndTrackUpdatesLeaveLibraryReadable() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(context, LibraryDatabase::class.java).build()
+        try {
+            val sqlite = db.openHelper.writableDatabase
+            installLibraryRowGuards(sqlite)
+            val dao = db.library()
+            val book = Book(title = "Original", tracks = listOf(AudioTrack("content://original", "Part")))
+            dao.save(book)
+            val oversized = listOf(AudioTrack("content://other", "界".repeat(620_000)))
+            try {
+                dao.save(Book(title = "Too large", tracks = oversized))
+                fail("Oversized insert succeeded")
+            } catch (_: android.database.sqlite.SQLiteConstraintException) { }
+            try {
+                dao.updateTracks(book.id, oversized)
+                fail("Oversized update succeeded")
+            } catch (_: android.database.sqlite.SQLiteConstraintException) { }
+            checkLibraryRowSizes(sqlite)
+            assertEquals(book.tracks, dao.storedBooks().single().tracks)
+        } finally { db.close() }
+    }
+
     @Test fun everyTableIsCheckedWithoutChangingOriginalText() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val db = Room.inMemoryDatabaseBuilder(context, LibraryDatabase::class.java).build()

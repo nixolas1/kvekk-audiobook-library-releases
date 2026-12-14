@@ -9,6 +9,24 @@ import org.junit.Test
 import java.io.IOException
 
 class LibGenClientTest {
+    @Test fun boundsMirrorFieldsAndParsesSeriesFromTheEnd() = runBlocking {
+        for (label in listOf("Name 3", "Name, Book 03", "Name #3", "Name Vol. 3", "Name Volume 3", "Name №3")) {
+            assertEquals("Name #3", companionSeries(label))
+        }
+        assertEquals("Name text", companionSeries("Name" + " ".repeat(100_000) + "text"))
+        val long = "x".repeat(5000)
+        val html = """<table id="tablelibgen"><tr><td><b>$long</b><a href="edition.php?id=1">$long</a></td>
+            <td>$long</td><td></td><td>2000</td><td>$long</td><td>10</td><td>$long</td><td>$long</td>
+            <td><a title="libgen" href="/ads.php?md5=72a90439b9594a05b4383c4b60325b2a">GET</a></td></tr></table>"""
+        val row = LibGenClient(CompanionFetcher { _, _ -> html }, listOf("https://libgen.li".toHttpUrl())).search("book").single()
+        assertEquals(300, row.title.length)
+        assertEquals(300, row.author.length)
+        assertEquals(200, row.series.length)
+        assertEquals(60, row.language.length)
+        assertEquals(32, row.sizeText.length)
+        assertEquals(16, row.extension.length)
+    }
+
     @Test fun parsesRealRows() = runBlocking {
         val client = LibGenClient(CompanionFetcher { _, _ -> fixture("search-fiction.html") }, listOf("https://libgen.li".toHttpUrl()))
         val rows = client.search("Earthsea")

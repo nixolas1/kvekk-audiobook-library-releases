@@ -15,6 +15,8 @@ private actor HTMLAccountTransport: HTMLSourceSessionTransport {
     var body = "<a href='/member/logout.php'>Log out</a>"
     var requests: [(URL, [HTMLSourceCookie])] = []
     var hold = false
+    var clearCookies = false
+    func clearResponseCookies() { clearCookies = true }
     var held: CheckedContinuation<Void, Never>?
     func setBody(_ value: String) { body = value }
     func setHold() { hold = true }
@@ -22,7 +24,7 @@ private actor HTMLAccountTransport: HTMLSourceSessionTransport {
     func get(_ url: URL, hosts: Set<String>, cookieHosts: Set<String>, cookies: [HTMLSourceCookie]) async throws -> HTMLSourcePage {
         requests.append((url, cookies))
         if hold { await withCheckedContinuation { held = $0 } }
-        return HTMLSourcePage(finalURL: url, status: 200, body: Data(body.utf8), cookies: cookies)
+        return HTMLSourcePage(finalURL: url, status: 200, body: Data(body.utf8), cookies: clearCookies ? [] : cookies)
     }
 }
 @MainActor final class HTMLSourceAccountTests: XCTestCase {
@@ -54,6 +56,24 @@ private actor HTMLAccountTransport: HTMLSourceSessionTransport {
         let restored = HTMLSourceAccountService(secrets: secrets, transport: transport)
         try await restored.revalidate(package: package)
         XCTAssertEqual(restored.status(sourceID: package.id), .signedIn)
+    }
+    func testSignedInSearchThatClearsCookiesStillBlocksExternalCovers() async throws {
+        let package = try package(), transport = HTMLAccountTransport()
+        let service = HTMLSourceAccountService(secrets: HTMLMemorySecrets(), transport: transport)
+        let attempt = try service.beginLogin(package: package)
+        try await service.verifyLogin(package: package, cookies: [cookie()], attempt: attempt)
+        await transport.clearResponseCookies()
+        await transport.setBody("""
+            <h1 class="archiveTitle">Search</h1>
+            <div class="post"><div class="postTitle"><h2><a href="/abss/book/">Book - Author</a></h2></div>
+            <p class="center"><img src="https://images.example.org/book.jpg"></p></div>
+            """)
+        let client = SourceClient(htmlPages: service)
+        let signedIn = try await client.search("book", package: package)
+        XCTAssertNil(try XCTUnwrap(signedIn.first).coverURL)
+        XCTAssertEqual(service.status(sourceID: package.id), .signedOut)
+        let anonymous = try await client.search("book", package: package)
+        XCTAssertEqual(anonymous.first?.coverURL, "https://images.example.org/book.jpg")
     }
     func testLoginChallengeAndUnknownPageCannotPublishAuthenticatedStatus() async throws {
         for body in ["<a href='/member/logout'>Log out</a><form><input type=password name=password></form>",
@@ -149,5 +169,17 @@ private actor HTMLAccountTransport: HTMLSourceSessionTransport {
         XCTAssertThrowsError(try SourceURLPolicy.validate(URL(string: "https://audiobookbay.lu./member/users/")!, hosts: ["audiobookbay.lu"]))
         XCTAssertNil(HTMLSourceCookie(try cookie(expiry: .distantPast), allowedHosts: ["audiobookbay.lu"]))
         XCTAssertFalse(accepted.description.contains(accepted.value))
+    }
+    func testCoverPolicyAndPackageBytesBoundTheSessionFingerprint() throws {
+        let bundle = Bundle(for: Self.self)
+        let data = try Data(contentsOf: XCTUnwrap(bundle.url(forResource: "audiobookbay-html.source", withExtension: "json", subdirectory: "HTMLSources")
+            ?? bundle.url(forResource: "audiobookbay-html.source", withExtension: "json")))
+        func fingerprint(_ mutate: (inout [String: Any]) -> Void = { _ in }) throws -> String {
+            var root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any]); mutate(&root)
+            return try HTMLSourceAccountConfiguration(package: SourcePackage(data: JSONSerialization.data(withJSONObject: root))).fingerprint
+        }
+        XCTAssertEqual(try fingerprint(), try fingerprint(), "Identical package bytes keep one fingerprint")
+        XCTAssertNotEqual(try fingerprint(), try fingerprint { $0["coverPolicy"] = "declared" }, "The cover policy is a session boundary")
+        XCTAssertNotEqual(try fingerprint(), try fingerprint { $0["version"] = "1.0.1" }, "Different package bytes are a different origin even with identical boundary fields")
     }
 }

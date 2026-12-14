@@ -2,6 +2,22 @@ import Foundation
 import Network
 import Darwin
 
+/// Only pending requests are replaceable. A peer cannot evict another peer's
+/// pending request by opening more sockets once it has two of its own.
+struct CastPendingHeaders {
+    private var entries: [(id: UUID, peer: NWEndpoint.Host)] = []
+    func contains(_ id: UUID) -> Bool { entries.contains { $0.id == id } }
+    mutating func remove(_ id: UUID) { entries.removeAll { $0.id == id } }
+    mutating func admit(_ id: UUID, peer: NWEndpoint.Host, connections: Int) -> (accepted: Bool, evicted: UUID?) {
+        let own = entries.filter { $0.peer == peer }
+        let victim = own.count >= 2 ? own.first : (connections >= 8 ? entries.first : nil)
+        if let victim { remove(victim.id) }
+        else if connections >= 8 { return (false, nil) }
+        entries.append((id, peer))
+        return (true, victim?.id)
+    }
+}
+
 /// LAN only, one explicitly approved asset, random capability per selection; never a directory server.
 final class CastHTTPServer: @unchecked Sendable {
     private let addressProvider: @Sendable () -> String?
@@ -11,7 +27,7 @@ final class CastHTTPServer: @unchecked Sendable {
     private let lock = NSLock()
     private var listener: NWListener?
     private var connections: [UUID:NWConnection] = [:]
-    private var pendingHeaders = Set<UUID>()
+    private var pendingHeaders = CastPendingHeaders()
     private var approved: (path:String,media:CastAuthorizedMedia)?
     private var host: String?
     func start() async throws {
@@ -46,19 +62,26 @@ final class CastHTTPServer: @unchecked Sendable {
     func authorize(_ media: CastAuthorizedMedia) throws -> URL {
         try lock.withLock {
             guard let port=listener?.port,let host else { throw CastMediaError.unavailable }
-            for connection in connections.values { connection.cancel() };connections=[:];pendingHeaders=[]
+            for connection in connections.values { connection.cancel() };connections=[:];pendingHeaders=CastPendingHeaders()
             let path="/"+UUID().uuidString+"/"+UUID().uuidString
             approved=(path,media)
             return URL(string:"http://\(host):\(port.rawValue)\(path)")!
         }
     }
     func revoke() {
-        lock.withLock { approved=nil;for connection in connections.values { connection.cancel() };connections=[:];pendingHeaders=[] }
+        lock.withLock { approved=nil;for connection in connections.values { connection.cancel() };connections=[:];pendingHeaders=CastPendingHeaders() }
     }
     func stop() { revoke();lock.withLock { listener?.cancel();listener=nil;host=nil } }
     private func accept(_ connection:NWConnection) {
         let id=UUID()
-        let accepted=lock.withLock { if connections.count>=8{return false};connections[id]=connection;pendingHeaders.insert(id);return true }
+        guard case let .hostPort(peer, _) = connection.endpoint else { connection.cancel(); return }
+        let accepted = lock.withLock {
+            let admission = pendingHeaders.admit(id, peer: peer, connections: connections.count)
+            guard admission.accepted else { return false }
+            if let victim = admission.evicted { connections.removeValue(forKey: victim)?.cancel() }
+            connections[id] = connection
+            return true
+        }
         guard accepted else {connection.cancel();return}
         connection.stateUpdateHandler={ [weak self] state in if case .cancelled=state {self?.lock.withLock {self?.connections[id]=nil;self?.pendingHeaders.remove(id)}} }
         connection.start(queue:queue)
@@ -80,9 +103,12 @@ final class CastHTTPServer: @unchecked Sendable {
         }
     }
     private func respond(_ connection:NWConnection,id:UUID,request:String) {
-        _ = lock.withLock { pendingHeaders.remove(id) }
         let asset=lock.withLock {approved}
         let reply=CastHTTPRequest.reply(request,expectedPath:asset?.path ?? "",media:asset?.media)
+        // An invalid request remains evictable until its error response closes.
+        if reply.status == 200 || reply.status == 206 {
+            lock.withLock { pendingHeaders.remove(id) }
+        }
         let headers="HTTP/1.1 \(reply.status) \([200:"OK",206:"Partial Content",404:"Not Found",416:"Range Not Satisfiable"][reply.status] ?? "Error")\r\n"+reply.headers.sorted{$0.key<$1.key}.map{"\($0.key): \($0.value)\r\n"}.joined()+"\r\n"
         connection.send(content:Data(headers.utf8),completion:.contentProcessed { [weak self] error in
             guard let self,error==nil,!reply.head,reply.count>0,let asset,let file=try? FileHandle(forReadingFrom:asset.media.url) else {connection.cancel();return}

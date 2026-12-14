@@ -36,4 +36,23 @@ class AbbRecordingDetailsTest {
         assertNull(parseAbbRecordingEvidence(book, Jsoup.parse(original.replace("<h1 itemprop=\"name\">Worth the Candle", "<h1 itemprop=\"name\">Different Work"))))
         assertNull(parseAbbRecordingEvidence(book, Jsoup.parse(original.replace("itemprop=\"author\" itemtype=\"https://schema.org/Person\">Alexander Wales", "itemprop=\"author\" itemtype=\"https://schema.org/Person\">Other Writer"))))
     }
+
+    @Test(timeout = 30_000) fun postRepeatingWrittenByWithoutReadByIsRejectedInLinearTime() {
+        val book = CatalogBook("audiobookbay", "/abss/one/", "Worth the Candle", "Alexander Wales")
+        val doc = Jsoup.parse(
+            "<div class=\"postTitle\"><h1 itemprop=\"name\">Worth the Candle - Alexander Wales</h1></div>" +
+                "<div class=\"postContent\">${"Written by Alexander Wales ".repeat(120_000)}</div>", // about 3 MiB
+        )
+        assertNull(parseAbbRecordingEvidence(book, doc))
+    }
+
+    @Test fun authorClaimKeepsTheLazyScanSemantics() {
+        assertEquals("Alexander Wales", writtenByReadByAuthor("Written by Alexander Wales Read by Eric Michael Summerer Format: MP3"))
+        assertEquals("A. Written by B", writtenByReadByAuthor("Written by A. Written by B Read by C")) // The first "Written by" wins.
+        assertEquals("Read by", writtenByReadByAuthor("Written by    Read by Read by X")) // Too close to be the terminator.
+        assertEquals("", writtenByReadByAuthor("Written by    Read by X")) // Only the leading whitespace can be the group.
+        assertNull(writtenByReadByAuthor("Written by  Read by X"))
+        assertNull(writtenByReadByAuthor("Written by: X Read by: Y"))
+        assertEquals("X", writtenByReadByAuthor("WRITTEN BY\tX  READ BY Y"))
+    }
 }

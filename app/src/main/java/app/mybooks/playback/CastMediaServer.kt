@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
+import android.os.SystemClock
 import java.io.BufferedInputStream
 import java.io.FileInputStream
 import java.io.IOException
@@ -14,11 +15,13 @@ import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 
 /** A single `Range` request resolved against a file of known size. */
 internal sealed interface ByteRange {
@@ -92,11 +95,17 @@ internal class CastMediaServer(private val context: Context) {
     @Volatile private var socket: ServerSocket? = null
     private var workers: ExecutorService? = null
 
+    private companion object {
+        const val MAX_CONNECTIONS = 8
+        const val HEAD_DEADLINE_MS = 10_000L
+        const val IO_TIMEOUT_MS = 30_000
+    }
+
     /** A receiver-reachable URL for [uri], or null when the phone has no local network address. */
     @Synchronized fun urlFor(uri: Uri, mime: String): Uri? {
         if (!isAllowed(uri)) return null
         val host = localAddress() ?: return null
-        val server = socket ?: start() ?: return null
+        val server = socket?.takeIf { it.inetAddress == host } ?: start(host) ?: return null
         val key = keys.getOrPut(uri.toString()) { "${keys.size}" }
         entries[key] = Entry(uri, mime)
         val extension = mime.substringAfter('/').substringBefore(';').let { if (it == "mpeg") "mp3" else if (it == "mp4") "m4a" else it }
@@ -122,27 +131,37 @@ internal class CastMediaServer(private val context: Context) {
         entries.clear(); keys.clear()
     }
 
-    private fun start(): ServerSocket? {
-        val server = runCatching { ServerSocket(0, 16) }.getOrNull() ?: return null
+    private fun start(host: InetAddress): ServerSocket? {
+        stop()
+        // Listen only on the address handed to the receiver; loopback, cellular and VPN interfaces never reach the parser.
+        val server = runCatching { ServerSocket(0, 16, host) }.getOrNull() ?: return null
         val pool = Executors.newCachedThreadPool { Thread(it, "cast-media").apply { isDaemon = true } }
+        val slots = Semaphore(MAX_CONNECTIONS)
         socket = server; workers = pool
         pool.execute {
             while (!server.isClosed) {
                 val client = try { server.accept() } catch (_: IOException) { break }
+                // Served connections have a fixed bound; an excess socket closes before a byte of it is read.
+                if (!slots.tryAcquire()) { runCatching { client.close() }; continue }
                 // Receivers routinely drop a connection mid-body and reopen it with a Range; that ends only this request.
-                runCatching { pool.execute { runCatching { client.use(::serve) } } }.onFailure { runCatching { client.close() } }
+                runCatching { pool.execute { runCatching { client.use(::serve) }.also { slots.release() } } }
+                    .onFailure { slots.release(); runCatching { client.close() } }
             }
         }
         return server
     }
 
     private fun serve(client: Socket) {
-        client.soTimeout = 30_000
+        client.soTimeout = IO_TIMEOUT_MS
         val input = BufferedInputStream(client.getInputStream())
-        val requestLine = readLine(input) ?: return
-        val headers = generateSequence { readLine(input)?.takeIf { it.isNotEmpty() } }.take(64)
+        // The head is parsed before the token is checked, so it gets one overall deadline instead of a fresh
+        // idle timeout per read; a peer without a token cannot hold a worker past it.
+        val deadline = SystemClock.elapsedRealtime() + HEAD_DEADLINE_MS
+        val requestLine = readLine(input, client, deadline) ?: return
+        val headers = generateSequence { readLine(input, client, deadline)?.takeIf { it.isNotEmpty() } }.take(64)
             .mapNotNull { line -> line.indexOf(':').takeIf { it > 0 }?.let { line.substring(0, it).trim().lowercase() to line.substring(it + 1).trim() } }
             .toMap()
+        client.soTimeout = IO_TIMEOUT_MS
         val out = client.getOutputStream()
         val parts = requestLine.split(' ')
         val method = parts.getOrNull(0).orEmpty()
@@ -195,9 +214,13 @@ internal class CastMediaServer(private val context: Context) {
         }
     }
 
-    private fun readLine(input: InputStream): String? {
+    /** The socket timeout shrinks to the time left before [deadline], so a dripped line still ends at the deadline. */
+    private fun readLine(input: InputStream, client: Socket, deadline: Long): String? {
         val line = StringBuilder()
         while (line.length < 8192) {
+            val remaining = deadline - SystemClock.elapsedRealtime()
+            if (remaining <= 0) throw SocketTimeoutException("Request head deadline")
+            client.soTimeout = remaining.coerceAtMost(IO_TIMEOUT_MS.toLong()).toInt()
             when (val c = input.read()) {
                 -1 -> return line.takeIf { it.isNotEmpty() }?.toString()
                 '\n'.code -> return line.toString().trimEnd('\r')

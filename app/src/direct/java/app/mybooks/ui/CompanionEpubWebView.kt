@@ -36,6 +36,8 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import java.io.ByteArrayInputStream
 import java.net.URLDecoder
+import java.security.SecureRandom
+import java.util.Base64
 import java.util.Locale
 
 private const val COMPANION_HOST = "companion.kvekk.invalid"
@@ -280,6 +282,18 @@ internal fun companionBaseUrl(entryPath: String): String {
     return "https://$COMPANION_HOST/$encodedDir"
 }
 
+internal val SCRIPT_URL_ATTRIBUTES = setOf("href", "xlink:href", "src", "action", "formaction", "poster")
+private val SCRIPT_URL_SCHEMES = listOf("javascript:", "vbscript:", "livescript:")
+
+/** Browsers ignore whitespace and control characters when resolving a URL scheme. */
+internal fun isScriptSchemeUrl(value: String): Boolean {
+    val compact = value.filterNot { it <= ' ' || it == '\u007F' }.lowercase(Locale.ROOT)
+    return SCRIPT_URL_SCHEMES.any { compact.startsWith(it) }
+}
+
+private fun newCspNonce(): String = Base64.getUrlEncoder().withoutPadding()
+    .encodeToString(ByteArray(16).also { SecureRandom().nextBytes(it) })
+
 internal fun rewriteEpubHtml(
     rawHtml: String,
     epub: EpubBook,
@@ -306,13 +320,16 @@ internal fun rewriteEpubHtml(
         img.attr("data-kvekk-order", order.toString())
     }
 
-    doc.select("script, base, iframe, frame, frameset, object, embed, portal, fencedframe").remove()
+    doc.select("script, base, iframe, frame, frameset, object, embed, portal, fencedframe, noscript").remove()
     doc.select("meta[http-equiv]").remove()
     doc.select("meta[name=viewport]").remove()
 
     doc.allElements.forEach { el ->
         val handlers = el.attributes().asList().map { it.key }.filter { it.startsWith("on", ignoreCase = true) }
         handlers.forEach(el::removeAttr)
+        SCRIPT_URL_ATTRIBUTES.forEach { attr ->
+            if (el.hasAttr(attr) && isScriptSchemeUrl(el.attr(attr))) el.removeAttr(attr)
+        }
     }
 
     doc.select("img").forEach { img ->
@@ -340,6 +357,15 @@ internal fun rewriteEpubHtml(
     }
 
     val head = doc.head()
+    // Publisher markup may smuggle script past the deny-list above (parser
+    // differentials, missed attributes); only the app's own nonce'd script runs.
+    // Prepend so the policy is enforced before any publisher head content loads.
+    val scriptNonce = newCspNonce()
+    head.prependElement("meta")
+        .attr("http-equiv", "Content-Security-Policy")
+        .attr("content", "default-src 'none'; script-src 'nonce-$scriptNonce'; " +
+            "style-src 'unsafe-inline' https://$COMPANION_HOST; img-src https://$COMPANION_HOST; " +
+            "font-src https://$COMPANION_HOST; base-uri 'none'; form-action 'none'")
     head.appendElement("meta").attr("name", "viewport").attr("content", "width=device-width, initial-scale=1")
     head.appendElement("style").appendText(
         """
@@ -384,7 +410,7 @@ internal fun rewriteEpubHtml(
     } else {
         body.removeAttr("data-kvekk-scroll")
     }
-    body.appendElement("script").appendChild(DataNode(
+    body.appendElement("script").attr("nonce", scriptNonce).appendChild(DataNode(
         """
         (function() {
             document.addEventListener('click', function(e) {

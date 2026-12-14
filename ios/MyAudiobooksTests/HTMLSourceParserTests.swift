@@ -47,6 +47,12 @@ final class HTMLSourceParserTests: XCTestCase {
         XCTAssertFalse(torrent.magnet.absoluteString.contains("file.mp3"))
         XCTAssertFalse(torrent.magnet.absoluteString.contains("javascript"))
     }
+    func testNumericTrackerHostSpellingsAreRejected() {
+        for host in ["127.0.0.1", "0177.0.0.1", "127.0x1", "0x7f.0x0.0x0.0x1", "0x7f000001", "::1"] {
+            XCTAssertFalse(SourceURLPolicy.validateHost(host), host)
+        }
+        XCTAssertTrue(SourceURLPolicy.validateHost("tracker.example.org"))
+    }
     func testExplicitMagnetIdentityWinsAndConflictingHashIsUnavailable() throws {
         let raw = "magnet:?xt=urn:btih:" + fixtureHash + "&dn=Original&tr=udp%3A%2F%2Ftracker.example.org%3A6969%2Fannounce"
         let html = String(decoding: try resource("abb-public-detail", "html"), as: UTF8.self)
@@ -110,6 +116,26 @@ final class HTMLSourceParserTests: XCTestCase {
         let package = try package()
         try HTMLSourceRuntime.validateDetailIdentity(URL(string: "https://www.audiobookbay.lu/abss/synthetic-%62ook")!, bookID: "/abss/synthetic-book/", package: package)
         XCTAssertThrowsError(try HTMLSourceRuntime.validateDetailIdentity(URL(string: "https://audiobookbay.lu/abss/other/")!, bookID: "/abss/synthetic-book/", package: package))
+    }
+    func testAnyHTTPSCoversFollowOnlyUnmodifiedImageSourcesAndNeverSignedInPageText() throws {
+        var root = try XCTUnwrap(JSONSerialization.jsonObject(with: resource("audiobookbay-html.source", "json")) as? [String: Any])
+        XCTAssertEqual(root["coverPolicy"] as? String, "any-https")
+        var search = try XCTUnwrap(root["search"] as? [String: Any]); let original = try XCTUnwrap(search["fields"] as? [String: Any])
+        func cover(_ rule: [String: Any], page: Data? = nil, sessionCookies: Bool = false) throws -> String? {
+            var fields = original; fields["cover"] = rule; search["fields"] = fields; root["search"] = search
+            return try HTMLSourceRuntime.search(page ?? resource("abb-public-search", "html"), package: SourcePackage(data: JSONSerialization.data(withJSONObject: root)), sessionCookies: sessionCookies).first?.coverURL
+        }
+        let image: [String: Any] = ["selector": "p.center img[src]", "attr": "src"]
+        // Anonymous pages may reuse the unmodified src of an actual image element from any public HTTPS host.
+        XCTAssertEqual(try cover(image), "https://covers.example.org/original.jpg")
+        // Signed-in page text never chooses the cover host, even through an unmodified image attribute.
+        XCTAssertNil(try cover(image, sessionCookies: true))
+        // Values built from page text by transforms stay on the declared hosts.
+        XCTAssertNil(try cover(["selector": "p.center img[src]", "attr": "src", "transforms": [["type": "prefix", "text": "https://attacker.example.org/?d="]]]))
+        let lazy = Data("<h1 class='archiveTitle'>Synthetic search</h1><div class='post'><div class='postTitle'><h2><a href='/abss/declared/'>Declared - Author</a></h2></div><p class='center'><img src='https://audiobookbay.lu/cover.jpg' data-src='https://covers.example.org/lazy.jpg'></p></div>".utf8)
+        XCTAssertEqual(try cover(image, page: lazy, sessionCookies: true), "https://audiobookbay.lu/cover.jpg")
+        // Only an image element's own src is a public image source; other attributes stay declared.
+        XCTAssertNil(try cover(["selector": "p.center img", "attr": "data-src"], page: lazy))
     }
 
 }

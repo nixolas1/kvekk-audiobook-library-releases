@@ -2,6 +2,7 @@ package app.mybooks.ui
 
 import app.mybooks.sources.CatalogBook
 import java.net.URI
+import java.net.URISyntaxException
 import java.time.LocalDate
 
 internal fun detailReleaseIsFuture(releaseDate: String?, today: LocalDate = LocalDate.now()): Boolean =
@@ -53,7 +54,8 @@ internal fun detailOfferNarrator(offer: CatalogBook, displayed: CatalogBook): St
 internal fun detailSourceLandingPage(offer: CatalogBook, audibleStoreHost: String, allowedHosts: Set<String> = emptySet()): String? {
     val hosts = if (offer.isAudibleOffer()) app.mybooks.sources.ProviderLinks.audibleHosts else allowedHosts
     fun landing(raw: String?): String? = app.mybooks.sources.UrlPolicy.allowedHttpsOrNull(raw, hosts)?.takeUnless {
-        Regex("\\.(torrent|mp3|m4b|m4a|aac|ogg|opus|flac|wav|zip)$", RegexOption.IGNORE_CASE).containsMatchIn(URI(it).path.orEmpty())
+        val path = try { URI(it).path } catch (_: URISyntaxException) { return@takeUnless true }
+        Regex("\\.(torrent|mp3|m4b|m4a|aac|ogg|opus|flac|wav|zip)$", RegexOption.IGNORE_CASE).containsMatchIn(path.orEmpty())
     }
     return landing(offer.sourceUrl)
         ?: if (offer.isAudibleOffer()) landing(offer.audibleUrl)

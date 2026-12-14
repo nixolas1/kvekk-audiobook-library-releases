@@ -79,10 +79,34 @@ class AudioControllerAccessTest {
         assertFalse(access.receivesPrivateEvents)
     }
 
+    @Test fun `trusted flag whose declared package the UID does not own is rejected`() {
+        val access = access(platform = true, platformPackageOwned = false)
+        assertFalse(access.accepted)
+        assertFalse(access.canRouteToSession)
+        assertFalse(access.canResumeSavedPlayback)
+        assertFalse(access.canSetMediaItems)
+        assertFalse(access.receivesPrivateEvents)
+    }
+
+    @Test fun `own UID and verified driving host do not depend on platform trust`() {
+        assertTrue(access(uid = appUid, platform = true, platformPackageOwned = false).accepted)
+        assertTrue(access(driving = true, platform = true, platformPackageOwned = false).accepted)
+    }
+
+    @Test fun `package ownership follows PackageManager for the caller UID`() {
+        val packagesForUid: (Int) -> Array<String>? = { if (it == 10_234) arrayOf("com.attacker.app") else null }
+        assertFalse(callerOwnsPackage(ANDROID_AUTO_PACKAGE, 10_234, packagesForUid))
+        assertTrue(callerOwnsPackage("com.attacker.app", 10_234, packagesForUid))
+        assertFalse(callerOwnsPackage(ANDROID_AUTO_PACKAGE, 10_999, packagesForUid))
+        assertFalse(callerOwnsPackage(ANDROID_AUTO_PACKAGE, -1) { arrayOf(ANDROID_AUTO_PACKAGE) })
+        assertFalse(callerOwnsPackage(ANDROID_AUTO_PACKAGE, 10_234) { throw SecurityException() })
+    }
+
     private fun legacyCaller(pkg: String, version: Int = 1008000300, interfaceVersion: Int = 7) =
         AudioControllerAccess(-1, appUid, false, false, pkg, "no.nixo.kvekk",
             version, interfaceVersion, 1008000300)
 
-    private fun access(uid: Int = appUid + 1, platform: Boolean = false, driving: Boolean = false) =
-        AudioControllerAccess(uid, appUid, platform, driving)
+    private fun access(uid: Int = appUid + 1, platform: Boolean = false, driving: Boolean = false,
+        platformPackageOwned: Boolean = platform) =
+        AudioControllerAccess(uid, appUid, platform, driving, platformTrustedPackageOwned = platformPackageOwned)
 }

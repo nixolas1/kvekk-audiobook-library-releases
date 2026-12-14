@@ -11,10 +11,13 @@ internal class AudioControllerAccess(
     controllerVersion: Int = -1,
     interfaceVersion: Int = -1,
     currentMedia3Version: Int = -1,
+    platformTrustedPackageOwned: Boolean = false,
 ) {
     val isAppController = callerUid >= 0 && callerUid == appUid
     val isDrivingController = callerUid >= 0 && verifiedDrivingHost
-    val accepted = isAppController || (callerUid >= 0 && platformTrusted) || isDrivingController
+    // Media3 derives isTrusted from a package name the caller declares, so it only counts when
+    // PackageManager confirms that package belongs to callerUid (see callerOwnsPackage).
+    val accepted = isAppController || (callerUid >= 0 && platformTrusted && platformTrustedPackageOwned) || isDrivingController
     // Media3 1.8.0 uses this sentinel to route legacy browser binds and media-button
     // starts before the real caller reaches onConnect. Routing is not authorization.
     private val legacyRoutingCaller = callerUid == -1 &&
@@ -35,3 +38,7 @@ internal class AudioControllerAccess(
     val canSetMediaItems = isAppController || isDrivingController
     val receivesPrivateEvents = isAppController
 }
+
+/** Media3 computes `isTrusted` from a package name the caller declares; it is the caller's only if PackageManager lists it under [uid]. A failed lookup is not owned. */
+internal fun callerOwnsPackage(packageName: String, uid: Int, packagesForUid: (Int) -> Array<String>?): Boolean =
+    uid >= 0 && runCatching { packagesForUid(uid)?.contains(packageName) == true }.getOrDefault(false)

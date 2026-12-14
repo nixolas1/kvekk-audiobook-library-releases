@@ -9,6 +9,15 @@ class BookDetailOfferFactsTest {
     private val displayed = CatalogBook("audible", "B000000001", "Title", "Author",
         durationMs = 3_600_000, releaseDate = "2026-10-24", narrator = "Reader")
 
+    @Test fun malformedLandingPagesDoNotBreakOfferRendering() {
+        for (url in listOf("https://source.example/a%zz", "https://source.example/book?q=|")) {
+            val offer = displayed.copy(sourceId = "audiobookbay", id = url, sourceUrl = url)
+            assertNull(detailSourceLandingPage(offer, "www.audible.com", setOf("source.example")))
+        }
+        val audible = displayed.copy(id = "invalid", audibleUrl = "https://www.audible.com/bad%", sourceUrl = null)
+        assertNull(detailSourceLandingPage(audible, "www.audible.com"))
+    }
+
     @Test fun libroEditionsKeepTheirRecordingFactsAndPreferExactOwnedId() {
         val older = displayed.copy(sourceId = "librofm", id = "9780000000001", releaseDate = "2001-01-01")
         val newer = older.copy(id = "9780000000002", releaseDate = "2020-01-01", durationMs = 7_200_000)

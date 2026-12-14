@@ -1,6 +1,7 @@
 package app.mybooks.companion
 
 import app.mybooks.sources.CatalogBook
+import app.mybooks.sources.MetadataText
 import app.mybooks.sources.SearchRanking
 import app.mybooks.sources.detailAbbAlternateQuery
 import app.mybooks.sources.detailSearchTitle
@@ -8,9 +9,21 @@ import app.mybooks.sources.sameDetailWork
 
 /** Normalize the provider's displayed series/volume without changing the edition title. */
 internal fun companionSeries(display: String): String {
-    val numbered = Regex("^(.+?)\\s*(?:,?\\s*(?:Book|Volume|Vol\\.?|№|#)\\s*|\\s+)([0-9]+)(?:\\s*)$", RegexOption.IGNORE_CASE).matchEntire(display.trim())
-        ?: return display.trim()
-    return "${numbered.groupValues[1].trim()} #${(numbered.groupValues[2].toIntOrNull() ?: return display.trim())}"
+    val text = MetadataText.line(display, MetadataText.MAX_SERIES)
+    val digits = text.takeLastWhile { it in '0'..'9' }
+    val number = digits.toIntOrNull() ?: return text
+    val prefix = text.dropLast(digits.length)
+    val label = prefix.trimEnd()
+    val marker = listOf("Book", "Volume", "Vol.", "Vol", "№", "#").firstOrNull {
+        label.endsWith(it, ignoreCase = true) && (it == "#" || it == "№" || label.getOrNull(label.length - it.length - 1) in listOf(' ', ','))
+    }
+    val name = when {
+        marker != null -> label.dropLast(marker.length).trimEnd().removeSuffix(",").trimEnd()
+        prefix.endsWith(' ') -> label
+        else -> return text
+    }
+    if (name.isEmpty()) return text
+    return "$name #$number".takeIf { it.length <= MetadataText.MAX_SERIES } ?: text
 }
 
 internal fun companionSearchBook(title: String, author: String): CatalogBook {

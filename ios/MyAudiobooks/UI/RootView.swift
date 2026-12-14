@@ -125,14 +125,19 @@ struct BookCover: View {
             .overlay { Text(title).font(.system(elevated ? .title3 : .footnote, design: .serif)).foregroundStyle(.white).lineLimit(4).multilineTextAlignment(.center).padding(10) }.clipShape(RoundedRectangle(cornerRadius: elevated ? 10 : 5)).shadow(color: .black.opacity(elevated ? 0.25 : 0), radius: elevated ? 12 : 0)
     }
 }
+// Also used for legacy saved positions that predate input validation.
+func displaySeconds(_ seconds: Double) -> Int {
+    guard seconds.isFinite, seconds >= 0, seconds <= Double(Int32.max) else { return 0 }
+    return Int(seconds)
+}
+
 func durationLabel(_ seconds: Double) -> String {
-    guard seconds.isFinite, seconds > 0 else { return "Duration unknown" }
+    guard seconds.isFinite, seconds > 0, seconds <= Double(Int32.max) else { return "Duration unknown" }
     let minutes = Int(seconds / 60)
     return minutes >= 60 ? "\(minutes / 60) hr \(minutes % 60) min" : "\(minutes) min"
 }
 func clockLabel(_ seconds: Double) -> String {
-    guard seconds.isFinite else { return "0:00" }
-    let total = max(0, Int(seconds))
+    let total = displaySeconds(seconds)
     return total >= 3600 ? String(format: "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60) : String(format: "%d:%02d", total / 60, total % 60)
 }
 

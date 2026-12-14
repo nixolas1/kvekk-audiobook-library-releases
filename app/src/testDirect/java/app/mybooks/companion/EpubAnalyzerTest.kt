@@ -4,6 +4,34 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class EpubAnalyzerTest {
+    @Test fun rejectsRepeatedSpineAndTooManyImages() {
+        val repeated = rewriteZip { name, bytes ->
+            if (name == "OEBPS/content.opf") name to bytes.decodeToString()
+                .replace("<spine>", "<spine><itemref idref='one'/>").toByteArray() else name to bytes
+        }
+        val images = rewriteZip { name, bytes ->
+            if (name == "OEBPS/text/one.xhtml") name to "<img src='../images/X.png'>".repeat(4100).toByteArray()
+            else name to bytes
+        }
+        for ((file, message) in listOf(repeated to "repeated spine", images to "too many images")) {
+            try { EpubAnalyzer.analyze(file); fail(message) }
+            catch (e: IllegalArgumentException) { assertTrue(e.message.orEmpty().contains(message)) }
+        }
+    }
+
+    @Test fun preservesCancellationAndConvertsMemoryFailureToAnEditionError() {
+        val file = tempEpub()
+        var checks = 0
+        try {
+            EpubAnalyzer.analyze(file) { if (++checks == 5) throw kotlinx.coroutines.CancellationException("clear") }
+            fail()
+        } catch (_: kotlinx.coroutines.CancellationException) { assertEquals(5, checks) }
+        try {
+            EpubAnalyzer.analyze(file) { throw OutOfMemoryError("simulated") }
+            fail()
+        } catch (e: IllegalArgumentException) { assertTrue(e.cause is OutOfMemoryError) }
+    }
+
     @Test fun epub3KeepsSpineTocMatterAndIllustrations() {
         val book = EpubAnalyzer.analyze(tempEpub())
         assertEquals("Test Edition", book.title)

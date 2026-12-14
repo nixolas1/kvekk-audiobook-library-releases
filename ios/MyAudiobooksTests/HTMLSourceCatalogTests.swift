@@ -126,4 +126,22 @@ private struct CatalogSessionTransport: HTMLSourceSessionTransport {
         XCTAssertEqual(try HTMLSourceAccountConfiguration(package: XCTUnwrap(catalog.package(package.id))).fingerprint,
             try HTMLSourceAccountConfiguration(package: package).fingerprint)
     }
+    func testReplacingSignedInSourceLogsOutWhenCoverPolicyOrPackageBytesChange() async throws {
+        let original = try data()
+        for (key, value) in [("coverPolicy", "declared" as Any), ("version", "2.0.0" as Any)] {
+            let package = try SourcePackage(data: original), secrets = CatalogSessionSecrets()
+            let service = try await verify(package, secrets: secrets)
+            let suite = "html-cover-policy-" + UUID().uuidString
+            let isolated = try XCTUnwrap(UserDefaults(suiteName: suite)); defer { isolated.removePersistentDomain(forName: suite) }
+            let catalog = SourceCatalog(defaults: isolated, registry: SourceRegistry(defaults: isolated, packages: [package]), accountService: service)
+            // Reinstalling identical bytes keeps the session; a changed cover policy or package is a new origin for page data.
+            try catalog.install(SourceInstallPreview(data: original, package: package, sha256: SourceMarketplace.hash(original), previousHosts: [], previousCapabilities: []))
+            XCTAssertEqual(service.status(sourceID: package.id), .signedIn, key)
+            var root = try XCTUnwrap(JSONSerialization.jsonObject(with: original) as? [String: Any]); root[key] = value
+            let replacement = try JSONSerialization.data(withJSONObject: root), parsed = try SourceRegistry.parse(replacement)
+            try catalog.install(SourceInstallPreview(data: replacement, package: parsed, sha256: SourceMarketplace.hash(replacement), previousHosts: [], previousCapabilities: []))
+            XCTAssertEqual(service.status(sourceID: package.id), .signedOut, key)
+            XCTAssertEqual(secrets.removalCount, 1, key)
+        }
+    }
 }

@@ -9,7 +9,7 @@ struct SourceURLPolicy {
     }
     static func validateHost(_ host: String) -> Bool {
         host == host.lowercased() && host.count <= 253 && host.range(of: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$", options: .regularExpression) != nil &&
-        !host.contains("..") && host.range(of: "\\.[0-9]+$", options: .regularExpression) == nil && !["localhost", "local", "internal", "lan", "home", "onion", "arpa"].contains(String(host.split(separator: ".").last ?? ""))
+        !host.contains("..") && host.range(of: "\\.([0-9]+|0x[0-9a-f]+)$", options: .regularExpression) == nil && !["localhost", "local", "internal", "lan", "home", "onion", "arpa"].contains(String(host.split(separator: ".").last ?? ""))
     }
 }
 

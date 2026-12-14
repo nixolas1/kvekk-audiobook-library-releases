@@ -532,6 +532,7 @@ class AudioService : MediaLibraryService() {
         controllerVersion = controller.controllerVersion,
         interfaceVersion = controller.interfaceVersion,
         currentMedia3Version = MediaLibraryInfo.VERSION_INT,
+        platformTrustedPackageOwned = callerOwnsPackage(controller.packageName, controller.uid) { packageManager.getPackagesForUid(it) },
     )
 
     /** These events contain private book, position and device details, beyond platform metadata. */

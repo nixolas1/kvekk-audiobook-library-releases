@@ -1,5 +1,12 @@
 import Foundation
 
+extension PlaybackLocation {
+    var fileLabel: String {
+        guard trackIndex >= 0, trackIndex < Int.max else { return "Unknown file" }
+        return "File \(trackIndex + 1)"
+    }
+}
+
 enum PlaybackHistoryPresentation {
     static func returnTarget(_ event: PlaybackHistoryEvent) -> PlaybackLocation { event.before ?? event.location }
     static func delta(from: PlaybackLocation, to: PlaybackLocation, durations: [Double]) -> Double? {
@@ -10,9 +17,9 @@ enum PlaybackHistoryPresentation {
     }
     static func returnLabel(target: PlaybackLocation, current: PlaybackLocation) -> String {
         if target.trackIndex != current.trackIndex || (!target.chapterTitle.isEmpty && target.chapterTitle != current.chapterTitle) {
-            return target.chapterTitle.isEmpty ? "File \(target.trackIndex + 1)" : target.chapterTitle
+            return target.chapterTitle.isEmpty ? target.fileLabel : target.chapterTitle
         }
-        let seconds = Int(abs(target.positionSeconds - current.positionSeconds).rounded())
+        let seconds = displaySeconds(abs(target.positionSeconds - current.positionSeconds).rounded())
         return "\(seconds) sec \(target.positionSeconds < current.positionSeconds ? "back" : "forward")"
     }
     static func title(_ kind: String) -> String {

@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import java.io.File
@@ -15,29 +16,37 @@ import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
-open class CompanionDownloader(client: OkHttpClient) {
+open class CompanionDownloader(
+    client: OkHttpClient,
+    private val maxBytes: Long = 256L * 1024 * 1024,
+    private val timeoutMillis: Long = 5 * 60_000L,
+) {
+    init { require(maxBytes >= 2 && timeoutMillis > 0) }
+
     private val client = client.newBuilder().followRedirects(false).followSslRedirects(false)
         .readTimeout(30, TimeUnit.SECONDS).build()
 
     /** Streams [url] to [into]. A dropped or stalled connection is resumed from the partial file (HTTP Range) up to [MAX_RETRIES] times. */
-    @OptIn(kotlinx.coroutines.InternalCoroutinesApi::class)
     open suspend fun download(url: HttpUrl, referer: HttpUrl?, into: File, onProgress: (bytes: Long, total: Long?) -> Unit) = withContext(Dispatchers.IO) {
         into.parentFile?.mkdirs()
         val part = File(into.parentFile, "${into.name}.part")
         var retries = 0
         try {
             part.delete()
-            while (true) {
-                try {
-                    transfer(url, referer, part, part.length().takeIf { it > 0 }, onProgress)
-                    break
-                } catch (e: IOException) {
-                    currentCoroutineContext().ensureActive()
-                    if (e is CompanionDownloadException || retries >= MAX_RETRIES) throw e
-                    retries++
-                    delay(1_000L shl (retries - 1))
+            withTimeoutOrNull(timeoutMillis) {
+                while (true) {
+                    try {
+                        transfer(url, referer, part, part.length().takeIf { it > 0 }, onProgress)
+                        break
+                    } catch (e: IOException) {
+                        currentCoroutineContext().ensureActive()
+                        if (e is CompanionDownloadException || retries >= MAX_RETRIES) throw e
+                        retries++
+                        delay(1_000L shl (retries - 1))
+                    }
                 }
-            }
+            } ?: throw CompanionDownloadException("Companion download timed out")
+            currentCoroutineContext().ensureActive()
             if (!part.renameTo(into)) throw IOException("Cannot save companion EPUB")
         } finally { part.delete() }
     }
@@ -78,31 +87,38 @@ open class CompanionDownloader(client: OkHttpClient) {
                             throw CompanionDownloadException("Unexpected download range")
                         }
                     }
-                    var bytes = if (appending) resumeFrom else 0L
+                    var bytes = if (appending) requireNotNull(resumeFrom) else 0L
                     val total = if (appending) {
                         response.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()?.takeIf { it > 0 }
                             ?: body.contentLength().takeIf { it >= 0 }?.plus(bytes)
                     } else body.contentLength().takeIf { it >= 0 }
+                    if (body.contentLength() > maxBytes - bytes || (total != null && total > maxBytes)) {
+                        throw CompanionDownloadException("Companion EPUB is too large")
+                    }
                     body.byteStream().use { input ->
                         if (!appending) {
                             val first = input.read()
                             val second = input.read()
                             if (first != 'P'.code || second != 'K'.code) throw CompanionDownloadException("Downloaded companion is not a ZIP/EPUB")
-                            FileOutputStream(part, false).use { it.write(first); it.write(second) }
+                            localWrite { FileOutputStream(part, false).use { it.write(first); it.write(second) } }
                             bytes = 2
                         }
                         onProgress(bytes, total)
-                        FileOutputStream(part, true).use { output ->
+                        val output = localWrite { FileOutputStream(part, true) }
+                        try {
                             val buffer = ByteArray(64 * 1024)
                             while (true) {
                                 currentCoroutineContext().ensureActive()
                                 val count = input.read(buffer)
                                 if (count < 0) break
-                                output.write(buffer, 0, count)
+                                if (count > maxBytes - bytes || (total != null && count > total - bytes)) {
+                                    throw CompanionDownloadException("Companion EPUB exceeds the download limit")
+                                }
+                                localWrite { output.write(buffer, 0, count) }
                                 bytes += count
                                 onProgress(bytes, total)
                             }
-                        }
+                        } finally { localWrite { output.close() } }
                     }
                     if (total != null && bytes != total) throw IOException("Incomplete companion download")
                     return
@@ -110,6 +126,13 @@ open class CompanionDownloader(client: OkHttpClient) {
             } finally { cancellation.dispose() }
         }
         throw CompanionDownloadException("Too many download redirects")
+    }
+
+    // Only network I/O may trigger Range retries.
+    private inline fun <T> localWrite(block: () -> T): T = try {
+        block()
+    } catch (e: IOException) {
+        throw CompanionDownloadException("Cannot write companion EPUB").apply { initCause(e) }
     }
 
     private companion object { const val MAX_RETRIES = 4 }

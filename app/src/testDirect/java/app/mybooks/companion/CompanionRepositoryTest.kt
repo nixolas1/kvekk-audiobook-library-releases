@@ -11,6 +11,31 @@ import java.nio.file.Files
 import java.io.IOException
 
 class CompanionRepositoryTest {
+    @Test fun unreadableEditionIsNotDownloadedAgainOnNextOpen() = runBlocking {
+        val bytes = "PK invalid archive".toByteArray()
+        val md5 = hash(bytes)
+        val client = LibGenClient(CompanionFetcher { url, _ ->
+            if (url.encodedPath == "/ads.php") "<a href='get.php?md5=$md5&amp;key=test'>GET</a>"
+            else fixture("search-fiction.html").replace("72a90439b9594a05b4383c4b60325b2a", md5)
+        }, listOf(mirror))
+        var attempts = 0
+        val downloader = object : CompanionDownloader(OkHttpClient()) {
+            override suspend fun download(url: HttpUrl, referer: HttpUrl?, into: File, onProgress: (Long, Long?) -> Unit) {
+                attempts++
+                into.writeBytes(bytes)
+            }
+        }
+        val dir = Files.createTempDirectory("companion-invalid").toFile()
+        try {
+            repeat(2) {
+                val repo = CompanionRepository(client, downloader, CompanionStore(dir), candidateLimit = 1)
+                try { repo.open("book", "The Books of Earthsea", "Le Guin", emptyList()); fail() }
+                catch (_: Exception) { assertTrue(repo.state("book") is CompanionState.Error) }
+            }
+            assertEquals(1, attempts)
+        } finally { dir.deleteRecursively() }
+    }
+
     private val mirror = "https://libgen.li".toHttpUrl()
     private companion object {
         val primaryBytes = epubBytes()

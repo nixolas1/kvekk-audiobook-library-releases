@@ -407,6 +407,53 @@ class SoulseekGroupingTest {
     }
 
     @Test
+    fun bundleRangesKeepOrdinaryNamesAndStayBoundedOnWhitespaceRuns() {
+        fun peer(name: String, folder: String) = SoulseekSearchResponse(
+            username = name,
+            token = 60,
+            files = listOf(SoulseekSearchFile("@@share\\Audiobooks\\Frank Herbert\\$folder\\Dune.m4b", 600_000_000L, bitrateKbps = 64)),
+            slotAvailable = true,
+            uploadSpeedBytesPerSec = 1_000_000L,
+            queueLength = 0,
+        )
+        // 254 characters: the keyword and digit are followed by whitespace runs that never reach a second digit.
+        val crafted = "Dune Books 1" + " ".repeat(120) + "to" + " ".repeat(120)
+        val offers = SoulseekGrouping.group(
+            "Frank Herbert Dune",
+            listOf(
+                peer("dashbundle", "Dune Books 1-6"),
+                peer("tobundle", "Dune Books 1 to 6"),
+                peer("seriesrange", "Dune 01-03"),
+                peer("crafted", crafted),
+                peer("plain", "Dune"),
+            ),
+        )
+        assertEquals(5, offers.size)
+        assertEquals(setOf("crafted", "plain"), offers.take(2).map { it.username }.toSet())
+        assertEquals(setOf("dashbundle", "tobundle", "seriesrange"), offers.drop(2).map { it.username }.toSet())
+    }
+
+    @Test(timeout = 30_000)
+    fun groupsAMaximumBudgetOfWhitespaceCraftedFoldersInBoundedTime() {
+        val responses = (1..SoulseekLimits.MAX_RESPONSES).map { peerIndex ->
+            SoulseekSearchResponse(
+                username = "peer$peerIndex",
+                token = 70,
+                files = (1..56).map { folderIndex ->
+                    val folder = "Dune $folderIndex Books " + "1".repeat(50) + " ".repeat(90) + "to" + " ".repeat(90)
+                    SoulseekSearchFile("@@share\\Audiobooks\\Frank Herbert\\$folder\\Dune.m4b", 600_000_000L, bitrateKbps = 64)
+                },
+                slotAvailable = true,
+                uploadSpeedBytesPerSec = 1_000_000L,
+                queueLength = 0,
+            )
+        }
+        val offers = SoulseekGrouping.group("Frank Herbert Dune", responses)
+        assertEquals(SoulseekGrouping.MAX_OFFERS, offers.size)
+        assertEquals(SoulseekGrouping.MAX_OFFERS, offers.map { it.id }.toSet().size)
+    }
+
+    @Test
     fun capsGroupedOffersAtMaxOffers() {
         val responses = (1..35).map { idx ->
             SoulseekSearchResponse(

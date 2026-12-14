@@ -100,13 +100,22 @@ actor AudiobookshelfClient {
         var url = URLComponents(url: try policy.url("api", "items", id), resolvingAgainstBaseURL: false)!; url.queryItems = [URLQueryItem(name: "expanded", value: "1")]
         return try Self.parseItem(Self.object(await raw(url.url!)))
     }
+    private static let maximumSeconds: Double = 7 * 86_400
+    private static func validTime(_ value: Double) -> Bool {
+        value.isFinite && (0...maximumSeconds).contains(value)
+    }
     static func parseItem(_ root: [String: Any]) throws -> AudiobookshelfItem {
         guard let id = root["id"] as? String, let library = root["libraryId"] as? String, let media = root["media"] as? [String: Any],
               let metadata = media["metadata"] as? [String: Any], let title = metadata["title"] as? String else { throw AudiobookshelfError.invalidResponse }
         let rows = media["tracks"] as? [[String: Any]] ?? []; guard rows.count <= 10000 else { throw AudiobookshelfError.invalidResponse }
+        let total = media["duration"] as? Double ?? 0
+        guard validTime(total) else { throw AudiobookshelfError.invalidResponse }
+        var trackSeconds = 0.0
         let tracks = try rows.enumerated().map { index, row -> AudiobookshelfTrack in
-            guard let reference = row["contentUrl"] as? String, let duration = row["duration"] as? Double, duration.isFinite, duration > 0,
-                  let offset = row["startOffset"] as? Double, offset.isFinite, offset >= 0 else { throw AudiobookshelfError.invalidResponse }
+            guard let reference = row["contentUrl"] as? String, let duration = row["duration"] as? Double, validTime(duration), duration > 0,
+                  let offset = row["startOffset"] as? Double, validTime(offset),
+                  validTime(offset + duration), validTime(trackSeconds + duration) else { throw AudiobookshelfError.invalidResponse }
+            trackSeconds += duration
             guard var locator = URLComponents(string: reference), locator.user == nil, locator.password == nil else { throw AudiobookshelfError.unsafeURL }
             locator.query = nil; locator.fragment = nil
             guard let stable = locator.string else { throw AudiobookshelfError.invalidResponse }
@@ -115,7 +124,7 @@ actor AudiobookshelfClient {
         let authors = (metadata["authors"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }.joined(separator: ", ")
         return AudiobookshelfItem(id: id, libraryID: library, title: title, author: metadata["authorName"] as? String ?? authors,
             narrator: metadata["narratorName"] as? String ?? "", summary: metadata["description"] as? String ?? "", series: metadata["seriesName"] as? String,
-            duration: media["duration"] as? Double ?? 0, bytes: (media["size"] as? NSNumber)?.int64Value ?? 0, tracks: tracks)
+            duration: total, bytes: (media["size"] as? NSNumber)?.int64Value ?? 0, tracks: tracks)
     }
     static func object(_ data: Data) throws -> [String: Any] { guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw AudiobookshelfError.invalidResponse }; return root }
     static func parseCredentials(_ row: [String: Any]) throws -> AudiobookshelfCredentials {
@@ -132,14 +141,14 @@ extension AudiobookshelfClient {
     func progress(itemID: String) async throws -> AudiobookshelfRemoteProgress? {
         do {
             let row = try Self.object(await raw(policy.url("api", "me", "progress", itemID)))
-            guard let time = row["currentTime"] as? Double, time.isFinite, time >= 0,
-                  let duration = row["duration"] as? Double, duration.isFinite, duration >= 0 else { throw AudiobookshelfError.invalidResponse }
+            guard let time = row["currentTime"] as? Double, Self.validTime(time),
+                  let duration = row["duration"] as? Double, Self.validTime(duration) else { throw AudiobookshelfError.invalidResponse }
             return AudiobookshelfRemoteProgress(position: time, duration: duration, finished: row["isFinished"] as? Bool == true,
                 updatedAt: (row["lastUpdate"] as? NSNumber)?.int64Value)
         } catch AudiobookshelfError.missingItem { return nil }
     }
     func updateProgress(itemID: String, progress: AudiobookshelfRemoteProgress) async throws {
-        guard progress.position.isFinite, progress.position >= 0, progress.duration.isFinite, progress.duration >= 0 else { throw AudiobookshelfError.invalidResponse }
+        guard Self.validTime(progress.position), Self.validTime(progress.duration) else { throw AudiobookshelfError.invalidResponse }
         var request = try authenticatedRequest(policy.url("api", "me", "progress", itemID)); request.httpMethod = "PATCH"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: ["currentTime": progress.position, "duration": progress.duration, "isFinished": progress.finished])
