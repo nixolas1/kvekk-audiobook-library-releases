@@ -380,8 +380,8 @@ class PublicAssetCompatibilityTest(unittest.TestCase):
         full = gradle_command(root, skip_checks=False)
         self.assertEqual(full, [
             "/tmp/kvekk/gradlew", "--no-daemon", "-PreleaseApkSplits=true",
-            ":app:testDirectDebugUnitTest", ":app:testPlayDebugUnitTest",
-            ":app:lintDirectRelease", ":app:lintPlayRelease", ":app:assembleDirectRelease",
+            ":app:testDirectDebugUnitTest", ":app:testPlayDebugUnitTest", ":app:testFdroidDebugUnitTest",
+            ":app:lintDirectRelease", ":app:lintPlayRelease", ":app:lintFdroidRelease", ":app:assembleDirectRelease",
         ])
         fast = gradle_command(root, skip_checks=True)
         self.assertEqual(fast, [

@@ -31,10 +31,15 @@ android {
             providers.gradleProperty("playVersionCode").orNull?.toIntOrNull()?.let { versionCode = it }
             providers.gradleProperty("playVersionName").orNull?.takeIf { it.isNotBlank() }?.let { versionName = it }
         }
+        create("fdroid") {
+            dimension = "distribution"
+            buildConfigField("boolean", "PLAY_DISTRIBUTION", "false")
+        }
     }
+    val releaseKeystorePath = providers.environmentVariable("RELEASE_KEYSTORE_PATH").orNull?.takeIf { it.isNotBlank() }
     signingConfigs {
         create("release") {
-            storeFile = providers.environmentVariable("RELEASE_KEYSTORE_PATH").orNull?.let { file(it) }
+            storeFile = releaseKeystorePath?.let { file(it) }
             storePassword = providers.environmentVariable("RELEASE_KEYSTORE_PASSWORD").orNull
             keyAlias = providers.environmentVariable("RELEASE_KEY_ALIAS").orNull
             keyPassword = providers.environmentVariable("RELEASE_KEY_PASSWORD").orNull
@@ -42,7 +47,9 @@ android {
     }
     buildTypes {
         getByName("release") {
-            signingConfig = signingConfigs.getByName("release")
+            if (releaseKeystorePath != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
@@ -59,10 +66,28 @@ android {
         }
     }
     buildFeatures { compose = true; buildConfig = true }
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     testOptions { unitTests.isReturnDefaultValues = true }
-    sourceSets["direct"].assets.srcDir(rootProject.file("marketplace"))
-    sourceSets["androidTest"].assets.srcDir("$projectDir/schemas")
+    listOf("direct", "play").forEach { flavor ->
+        sourceSets[flavor].kotlin.directories.add("src/cast/java")
+    }
+    listOf("direct", "fdroid").forEach { flavor ->
+        sourceSets[flavor].kotlin.directories.add("src/companion/java")
+        sourceSets[flavor].res.directories.add("src/fullSources/res")
+        sourceSets[flavor].assets.directories.add(rootProject.file("marketplace").path)
+    }
+    listOf("play", "fdroid").forEach { flavor ->
+        sourceSets[flavor].kotlin.directories.add("src/noUpdates/java")
+    }
+    listOf("testDirect", "testFdroid").forEach { testSet ->
+        sourceSets[testSet].kotlin.directories.add("src/testCompanion/java")
+        sourceSets[testSet].resources.directories.add("src/testCompanion/resources")
+    }
+    sourceSets["androidTest"].assets.directories.add("$projectDir/schemas")
     packaging {
         jniLibs.useLegacyPackaging = true
         resources.excludes += setOf("META-INF/AL2.0", "META-INF/LGPL2.1", "META-INF/INDEX.LIST", "META-INF/DEPENDENCIES")
@@ -95,9 +120,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jsoup:jsoup:1.21.2")
-    implementation(files("libs/ffmpeg-audio-6.0.4.aar"))
-    // Local AARs do not carry Maven transitive dependencies.
-    implementation("com.arthenica:smart-exception-java:0.2.1")
     implementation("io.coil-kt:coil-compose:2.7.0")
     val media3 = "1.8.0"
     implementation("androidx.media3:media3-exoplayer:$media3")
@@ -107,8 +129,15 @@ dependencies {
     implementation("androidx.media:media:1.7.0")
     implementation("androidx.media3:media3-database:$media3")
     implementation("androidx.media3:media3-datasource:$media3")
-    implementation("androidx.media3:media3-cast:$media3")
-    implementation("androidx.mediarouter:mediarouter:1.8.1")
+    for (cfg in listOf("directImplementation", "playImplementation")) {
+        add(cfg, files("libs/ffmpeg-audio-6.0.4.aar"))
+        // Local AARs do not carry Maven transitive dependencies.
+        add(cfg, "com.arthenica:smart-exception-java:0.2.1")
+        add(cfg, "androidx.media3:media3-cast:$media3")
+        add(cfg, "androidx.mediarouter:mediarouter:1.8.1")
+    }
+    // F-Droid builds without checked-in binary blobs; Maven Central provides LGPL-3.0 FFmpegKit + smart-exception.
+    add("fdroidImplementation", "dev.ffmpegkit-maintained:ffmpeg:6.0.4")
     implementation("org.libtorrent4j:libtorrent4j:2.1.0-39")
     implementation("org.libtorrent4j:libtorrent4j-android-arm64:2.1.0-39")
     implementation("org.libtorrent4j:libtorrent4j-android-x86_64:2.1.0-39")

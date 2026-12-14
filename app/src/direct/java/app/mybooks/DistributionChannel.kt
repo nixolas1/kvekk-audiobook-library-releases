@@ -13,6 +13,7 @@ internal object DistributionChannel {
     const val isPlayDistribution: Boolean = false
     const val supportsInAppUpdates: Boolean = true
     const val allowsAudibleDecrypt: Boolean = true
+    const val supportsCast: Boolean = true
 
     fun audiobookBayLogoRes(): Int? = R.drawable.source_logo_audiobookbay
 

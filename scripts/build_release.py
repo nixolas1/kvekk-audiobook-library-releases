@@ -263,7 +263,7 @@ def gradle_command(root=ROOT, skip_checks=False):
     if skip_checks:
         cmd.extend([":app:assembleDirectRelease", "-x", "lintVitalDirectRelease"])
     else:
-        cmd.extend([":app:testDirectDebugUnitTest", ":app:testPlayDebugUnitTest", ":app:lintDirectRelease", ":app:lintPlayRelease", ":app:assembleDirectRelease"])
+        cmd.extend([":app:testDirectDebugUnitTest", ":app:testPlayDebugUnitTest", ":app:testFdroidDebugUnitTest", ":app:lintDirectRelease", ":app:lintPlayRelease", ":app:lintFdroidRelease", ":app:assembleDirectRelease"])
     return cmd
 
 
