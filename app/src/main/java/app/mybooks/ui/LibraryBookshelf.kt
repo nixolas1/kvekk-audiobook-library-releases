@@ -1,0 +1,221 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
+package app.mybooks.ui
+
+import android.content.Context
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import app.mybooks.data.Book
+import app.mybooks.data.LibraryList
+import app.mybooks.data.LibraryListMembership
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+
+internal data class BookListShelf(val id: String, val name: String, val books: List<Book>)
+
+internal fun bookshelfRows(
+    books: List<Book>, lists: List<LibraryList>, memberships: List<LibraryListMembership>, selected: String?,
+): List<BookListShelf> {
+    val byBook = memberships.groupBy({ it.bookId }, { it.listId })
+    val groups = mutableMapOf<String, MutableList<Book>>()
+    for (book in books) {
+        for (id in byBook[book.id] ?: listOf("default")) {
+            if (selected == null || selected == id) groups.getOrPut(id) { mutableListOf() }.add(book)
+        }
+    }
+    return (lists + LibraryList("default", "Default")).mapNotNull { list ->
+        groups[list.id]?.let { BookListShelf(list.id, list.name, it) }
+    }
+}
+
+// A filter temporarily hides slots. Preserve them, including when the same book is on other shelves.
+internal fun mergeShelfOrder(saved: List<String>, all: List<String>, visible: List<String>): List<String> {
+    val positions = saved.withIndex().associate { it.value to it.index }
+    val fullOrder = all.sortedBy { positions[it] ?: Int.MAX_VALUE }
+    val ids = visible.toSet()
+    val replacements = visible.iterator()
+    return fullOrder.map { if (it in ids) replacements.next() else it }
+}
+
+internal class ShelfOrder(
+    private val state: LazyListState, initial: List<String>, private val save: (List<String>) -> Unit,
+) {
+    var ids by mutableStateOf(initial)
+        private set
+    var dragging by mutableStateOf<String?>(null)
+        private set
+    private var displacement by mutableFloatStateOf(0f)
+    private var start = initial
+
+    private fun move(id: String, direction: Int): Boolean {
+        val from = ids.indexOf(id)
+        val to = from + direction
+        if (from < 0 || to !in ids.indices) return false
+        // Keep the viewport fixed even when the first visible item's key moves.
+        state.requestScrollToItem(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)
+        ids = ids.toMutableList().apply { add(to, removeAt(from)) }
+        return true
+    }
+
+    private fun advance(id: String, delta: Float) {
+        displacement += delta
+        val info = state.layoutInfo
+        val item = info.visibleItemsInfo.firstOrNull { it.key == id } ?: return
+        val step = item.size + info.mainAxisItemSpacing
+        val direction = if (displacement > 0) 1 else -1
+        while (step > 0 && displacement * direction > step / 2f && move(id, direction)) {
+            displacement -= direction * step
+        }
+    }
+
+    suspend fun scrollAtEdge(id: String) {
+        while (dragging == id) {
+            val layout = state.layoutInfo
+            layout.visibleItemsInfo.firstOrNull { it.key == id }?.let { item ->
+                val center = item.offset + item.size / 2 + displacement
+                val edge = item.size * .45f
+                val delta = when {
+                    center < layout.viewportStartOffset + edge -> -12f
+                    center > layout.viewportEndOffset - edge -> 12f
+                    else -> 0f
+                }
+                if (delta != 0f) advance(id, state.scrollBy(delta))
+            }
+            delay(16)
+        }
+    }
+
+    fun placement(id: String, vertical: Boolean): Modifier =
+        Modifier.zIndex(if (dragging == id) 1f else 0f).graphicsLayer {
+            val active = dragging == id
+            translationY = if (active && vertical) displacement else 0f
+            translationX = if (active && !vertical) displacement else 0f
+            scaleX = if (active) 1.04f else 1f
+            scaleY = scaleX
+        }
+
+    fun handle(id: String, vertical: Boolean): Modifier {
+        if (ids.size < 2) return Modifier
+        return Modifier.semantics {
+            fun shift(direction: Int): Boolean = move(id, direction).also { if (it) save(ids) }
+            customActions = buildList {
+                if (id != ids.first()) add(CustomAccessibilityAction(if (vertical) "Move up" else "Move left") { shift(-1) })
+                if (id != ids.last()) add(CustomAccessibilityAction(if (vertical) "Move down" else "Move right") { shift(1) })
+            }
+        }.pointerInput(this, id) {
+            detectDragGestures(
+                onDragStart = { start = ids; dragging = id; displacement = 0f },
+                onDragCancel = { dragging = null; ids = start },
+                onDragEnd = { dragging = null; if (ids != start) save(ids) },
+                onDrag = { change, amount ->
+                    change.consume()
+                    advance(id, if (vertical) amount.y else amount.x)
+                },
+            )
+        }
+    }
+}
+
+@Composable internal fun rememberShelfOrder(
+    state: LazyListState, key: String, visible: List<String>, all: List<String>, editing: Boolean,
+): ShelfOrder {
+    val context = LocalContext.current
+    val order = remember(state, key, visible, all, editing) {
+        val prefs = context.getSharedPreferences("bookshelf_order", Context.MODE_PRIVATE)
+        val saved = JSONArray(prefs.getString(key, "[]") ?: "[]").let { array ->
+            List(array.length()) { array.getString(it) }
+        }
+        val positions = saved.withIndex().associate { it.value to it.index }
+        ShelfOrder(state, visible.sortedBy { positions[it] ?: Int.MAX_VALUE }) { current ->
+            prefs.edit().putString(key, JSONArray(mergeShelfOrder(saved, all, current)).toString()).apply()
+        }
+    }
+    LaunchedEffect(order, order.dragging) { order.dragging?.let { order.scrollAtEdge(it) } }
+    return order
+}
+
+@Composable internal fun LazyItemScope.BookshelfRow(
+    row: BookListShelf, all: BookListShelf, rows: ShelfOrder, editing: Boolean, onBook: (Book) -> Unit, onOptions: (Book) -> Unit,
+) {
+    val state = rememberLazyListState()
+    val order = rememberShelfOrder(state, "books/${row.id}", row.books.map { it.id }, all.books.map { it.id }, editing)
+    val byId = remember(row.books) { row.books.associateBy { it.id } }
+    val scope = rememberCoroutineScope()
+    val colors = MaterialTheme.colorScheme
+    val motion = if (editing) rememberInfiniteTransition(label = "Arrange books").animateFloat(
+        -1.6f, 1.6f, infiniteRepeatable(tween(155, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "Wiggle",
+    ) else null
+    Column(Modifier.fillMaxWidth().then(if (rows.dragging == row.id) Modifier else Modifier.animateItem())
+        .then(rows.placement(row.id, true)).background(colors.background).padding(bottom = 16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp).height(52.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(row.name, Modifier.weight(1f), fontFamily = FontFamily.Serif,
+                style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (row.books.size == 1) "1 book" else "${row.books.size} books",
+                Modifier.padding(horizontal = 8.dp), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+            if (editing && rows.ids.size > 1) {
+                Box(Modifier.size(48.dp).semantics { contentDescription = "Move ${row.name}" }.then(rows.handle(row.id, true)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.DragHandle, null, tint = colors.primary)
+                }
+            } else if (!editing && (state.canScrollBackward || state.canScrollForward)) {
+                IconButton(enabled = state.canScrollBackward, onClick = {
+                    scope.launch { state.animateScrollToItem((state.firstVisibleItemIndex - 1).coerceAtLeast(0)) }
+                }) { Icon(Icons.Rounded.ChevronLeft, "Previous books in ${row.name}") }
+                IconButton(enabled = state.canScrollForward, onClick = {
+                    scope.launch { state.animateScrollToItem((state.firstVisibleItemIndex + 1).coerceAtMost(row.books.lastIndex)) }
+                }) { Icon(Icons.Rounded.ChevronRight, "Next books in ${row.name}") }
+            }
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // Round down in pixels so rounding three covers never creates a phantom scroll step.
+            val width = with(androidx.compose.ui.platform.LocalDensity.current) {
+                val available = constraints.maxWidth - 2 * (24.dp.roundToPx() + 12.dp.roundToPx())
+                (available / 3).toDp().coerceIn(88.dp, 148.dp)
+            }
+            LazyRow(state = state, contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                itemsIndexed(order.ids, key = { _, id -> id }) { index, id ->
+                    val book = byId.getValue(id)
+                    val action = if (editing) order.handle(id, false) else Modifier.combinedClickable(
+                        onClick = { onBook(book) }, onLongClickLabel = "Book options", onLongClick = { onOptions(book) })
+                    Box(Modifier.width(width).height(width * 1.38f)
+                        .then(if (order.dragging == id) Modifier else Modifier.animateItem())
+                        .then(order.placement(id, false))
+                        .graphicsLayer { rotationZ = (motion?.value ?: 0f) * if (index % 2 == 0) 1f else -1f }
+                        .semantics { contentDescription = book.title; stateDescription = libraryBookStatus(book) }
+                        .then(action)) {
+                        Cover(book.title, book.coverUrl, Modifier.fillMaxSize())
+                        libraryProgress(book)?.let { BookProgressBar(it) }
+                        LibraryCloudBadge(book, Modifier.align(Alignment.TopStart))
+                    }
+                }
+            }
+        }
+        val lip = RoundedCornerShape(3.dp)
+        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(10.dp).shadow(5.dp, lip)
+            .background(Brush.verticalGradient(listOf(colors.outline, colors.outlineVariant)), lip))
+    }
+}

@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mybooks.AudiobookApp
+import app.mybooks.ui.sources.NativeSourceUi
 import app.mybooks.data.*
 import app.mybooks.downloads.*
 import app.mybooks.playback.*
@@ -758,7 +759,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                             onLibbyWebDownload = ::downloadLibbyWithWebPlayer, libbyWebPreparing = preparingLibbyWeb,
                             bookActions = { book, dismiss -> app.nativeSourceUi.values.forEach { it.BookMenuItems(book, { prepareDownload(book.discoveryBook()) }, dismiss) } }, bookStatus = { book -> app.nativeSourceUi.values.forEach { it.BookStatus(book) } }) }
                         else LibraryScreen(books, follows, settings.librarySort, onSort = { app.preferences.update(settings.copy(librarySort = it, librarySortDescending = it.defaultDescending)) }, onBook = { detail = it },
-                            selectedListId = selectedListId, memberships = libraryMemberships, onManageBookLists = { listsBook = it },
+                            selectedListId = selectedListId, lists = libraryLists, memberships = libraryMemberships, onManageBookLists = { listsBook = it },
                             currentBookId = player.bookId, descending = settings.librarySortDescending ?: settings.librarySort.defaultDescending,
                             onDirection = { app.preferences.update(settings.copy(librarySortDescending = it)) }, searchActive = librarySearchOpen,
                             onPlay = { playback.play(it); playerOpen = true }, filter = libraryFilter, query = libraryQuery,
@@ -1130,6 +1131,23 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
     }, confirmButton = { TextButton(onClick = { onStart(title.trim().ifBlank { suggestedDownloadTitle(source) }, source.trim(), kind) }, enabled = source.isNotBlank()) { Text(stringResource(R.string.ui_download_d6eafe)) } }, dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_cancel_19766e)) } })
 }
 
+@Composable internal fun SavedPlaybackActions(book: Book, streamUi: NativeSourceUi?, onPlay: () -> Unit, onDownload: () -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        streamUi?.streamHeading?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
+        Button(onClick = onPlay, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Icon(Icons.Rounded.PlayArrow, null)
+            Spacer(Modifier.width(8.dp))
+            Text(when {
+                streamUi != null -> "Stream"
+                book.finished -> "Listen again"
+                book.positionMs > 0 || book.trackIndex > 0 -> "Continue listening"
+                else -> "Play"
+            })
+        }
+        streamUi?.CompactBookActions(book, onDownload)
+    }
+}
+
 @Composable internal fun BookDetail(app: AudiobookApp, book: Book, registeredSources: List<SourceInfo>, saved: List<Book>, follows: List<Follow>, taste: List<Taste>, onTaste: (CatalogBook, String?) -> Unit, onBrowseTarget: (DiscoveryTarget) -> Unit, onSimilar: (CatalogBook) -> Unit, onPlay: () -> Unit, onFinish: () -> Unit, onFollow: (Follow) -> Unit, onRemove: () -> Unit, onUnlink: () -> Unit, onRemoveBook: () -> Unit, onDownload: () -> Unit,
     onSave: () -> Unit, onManageLists: () -> Unit, onRelink: () -> Unit, onOfferDownload: (CatalogBook) -> Unit, onSignIn: (String) -> Unit,
     onRefreshAudible: () -> Unit, onOpenBook: (CatalogGroup) -> Unit, onSeriesPlay: (Book) -> Unit) {
@@ -1150,7 +1168,16 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             BookDetailFacts(listOf("Length" to formatLength(lengthOf(book)), releaseDateLabel(book.releaseDate) to formatReleaseDate(book.releaseDate)), ratingMetadata)
         }
-        if (book.hasAudio || book.sourceId !in setOf("audible", AudibleSource.LIBRARY_SOURCE_ID))
+        val promotedNativeUis = mutableListOf<NativeSourceUi>()
+        key(book.id) {
+            for (nativeUi in app.nativeSourceUi.values) {
+                if (key(nativeUi.sourceId) { nativeUi.rememberCanPromoteBookDownload(book) }) {
+                    promotedNativeUis.add(nativeUi)
+                }
+            }
+        }
+        val streamUi = promotedNativeUis.firstOrNull { it.streamHeading != null && book.isInCloud }
+        if (streamUi == null && (book.hasAudio || book.sourceId !in setOf("audible", AudibleSource.LIBRARY_SOURCE_ID)))
             formatBytes(sizeOf(book))?.let { Facts(listOf("Size" to it), showUnknown = false) }
         if (book.finished) {
             Row(Modifier.align(Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
@@ -1164,19 +1191,9 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
             book.acquisitionUri != null &&
             book.sourceId !in setOf("audible", AudibleSource.LIBRARY_SOURCE_ID) &&
             app.nativeSourceUi[book.sourceId]?.hasCatalogActions(book.discoveryBook()) != true
-        val promotedNativeUis = mutableListOf<app.mybooks.ui.sources.NativeSourceUi>()
-        key(book.id) {
-            for (nativeUi in app.nativeSourceUi.values) {
-                if (key(nativeUi.sourceId) { nativeUi.rememberCanPromoteBookDownload(book) }) {
-                    promotedNativeUis.add(nativeUi)
-                }
-            }
-        }
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (book.hasAudio) Column(Modifier.fillMaxWidth()) {
-                Button(onClick = onPlay, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text(if (book.finished) "Listen again" else if (book.positionMs > 0 || book.trackIndex > 0) "Continue listening" else "Play")
-                }
+                SavedPlaybackActions(book, streamUi, onPlay, onDownload)
                 if (book.finished) FinishedBookArchiveAction(app.audiobookshelf, book)
                 EnjoyedBookInsight(app, ratingMetadata, book, taste, exactOffers,
                     modifier = Modifier.padding(top = BookDetailSpacing.playbackToEnjoyedInsight))
@@ -1195,7 +1212,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
-                        key(book.id) { promotedNativeUis.forEach { key(it.sourceId) { it.CompactBookActions(book, onDownload) } } }
+                        key(book.id) { promotedNativeUis.filterNot { it === streamUi }.forEach { key(it.sourceId) { it.CompactBookActions(book, onDownload) } } }
                     }
                     if (book.tracks.any { it.managed || it.offlinePackage }) TextButton(onClick = { removeConfirm = true }, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Rounded.DeleteOutline, "Delete downloaded files", Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Delete files")

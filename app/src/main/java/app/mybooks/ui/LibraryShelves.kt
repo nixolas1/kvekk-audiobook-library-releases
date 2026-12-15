@@ -17,12 +17,11 @@ internal enum class LibraryAction(val icon: ImageVector) {
     COVER(Icons.Rounded.Image), FINISHED(Icons.Rounded.CheckCircleOutline), UNREAD(Icons.Rounded.RadioButtonUnchecked),
     DELETE_FILES(Icons.Rounded.DeleteOutline), REMOVE(Icons.Rounded.RemoveCircleOutline);
     val destructive get() = this == REMOVE || this == DELETE_FILES
-    fun subtitle(series: Boolean) = when (this) {
-        COVER -> "Choose an image from your device"
-        FINISHED -> if (series) "Marks every book in the series as listened" else "Moves it out of your in-progress listens"
-        UNREAD -> if (series) "Clears finished status; keeps listening positions and history" else "Keeps your listening position and history"
-        DELETE_FILES -> "Permanently delete audio; books and progress stay"
-        REMOVE -> if (series) "Removes the series and its listening history" else "Removes it and its listening history; audio files stay"
+    fun warning(series: Boolean): String? = when (this) {
+        DELETE_FILES -> "Permanently deletes audio. Books and progress stay."
+        REMOVE -> if (series) "Removes all books and listening history. Audio files stay."
+            else "Removes listening history. Audio files stay."
+        else -> null
     }
     fun label(series: Boolean) = when (this) {
         COVER -> "Change cover art"

@@ -14,7 +14,8 @@ import app.mybooks.data.Book
 import app.mybooks.ui.AudiobookshelfConnectionScreen
 import app.mybooks.ui.AudiobookshelfUploadMenuItem
 import app.mybooks.ui.AudiobookshelfUploadStatus
-import app.mybooks.ui.DetailDownloadHeading
+import app.mybooks.ui.formatBytes
+import app.mybooks.ui.sizeOf
 import app.mybooks.ui.sources.NativeSourceUi
 import app.mybooks.ui.sources.SourceCardPresentation
 import coil.ComponentRegistry
@@ -44,14 +45,14 @@ internal class AudiobookshelfNativeUi(private val repository: AudiobookshelfRepo
             leadingIcon = { Icon(Icons.Rounded.Download, null) }, onClick = { onDismiss(); onDownload() })
         AudiobookshelfUploadMenuItem(repository, book, onDismiss)
     }
+    override val streamHeading = "In your Audiobookshelf"
     @Composable override fun CompactBookActions(book: Book, onDownload: () -> Unit) {
-        if (hasBookDownloadActions(book)) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                DetailDownloadHeading(title)
-                TextButton(onClick = onDownload, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Icon(Icons.Rounded.Download, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Download")
-                }
-            }
+        if (!hasBookDownloadActions(book)) return
+        val size = formatBytes(sizeOf(book))
+        OutlinedButton(onClick = onDownload, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(if (size == null) "Download" else "Download · $size")
         }
     }
     override fun artwork(components: ComponentRegistry.Builder) {

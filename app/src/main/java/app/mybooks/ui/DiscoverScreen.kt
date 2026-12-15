@@ -610,10 +610,16 @@ private fun isAudible(offer: CatalogBook) = offer.sourceId == "audible" || offer
                         catch (_: Exception) { previewError = "Could not update finished status. Try again." }
                     }
                 })
-                if (playable != null) Column(Modifier.fillMaxWidth()) {
-                    Button(onClick = { onPlay(playable); onDismiss() }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text(if (playable.finished) "Listen again" else if (playable.positionMs > 0) "Continue listening" else "Play")
+                // A work match can point to another recording. Only offer this download for the exact edition.
+                val streamUi = if (playable != null && playable.isInCloud &&
+                    playable.sourceId == book.sourceId && playable.sourceBookId == book.id) {
+                    app.nativeSourceUi[playable.sourceId]?.takeIf {
+                        it.streamHeading != null && it.rememberCanPromoteBookDownload(playable)
                     }
+                } else null
+                if (playable != null) Column(Modifier.fillMaxWidth()) {
+                    SavedPlaybackActions(playable, streamUi, onPlay = { onPlay(playable); onDismiss() },
+                        onDownload = { onDownload(playable.discoveryBook()) })
                     EnjoyedBookInsight(app, ratingMetadata, local, taste, exactOffers,
                         modifier = Modifier.padding(top = BookDetailSpacing.playbackToEnjoyedInsight))
                 } else EnjoyedBookInsight(app, ratingMetadata, local, taste, exactOffers)
@@ -623,7 +629,8 @@ private fun isAudible(offer: CatalogBook) = offer.sourceId == "audible" || offer
                     Column(Modifier.padding(top = if (samplePresent) 24.dp else 0.dp)) { primaryNativeUi.CatalogAcquisition(book, local) }
                 }
                 BookSourcesAndNext(app, selected, enabledSources, saved, targetBook = local,
-                    primaryDownloadKey = detailDownloadKey(book).takeIf { promoteNativeDownload },
+                    primaryDownloadKey = if (streamUi != null && playable != null) detailDownloadKey(playable.discoveryBook())
+                        else detailDownloadKey(book).takeIf { promoteNativeDownload },
                     onDownload = onDownload, onSignIn = onSignIn,
                     onCheckAudibleLibrary = onCheckAudibleLibrary, onBrowseTarget = browse,
                     onOpenBook = { selected = it }, onMetadata = { ratingMetadata = it }, onOffers = { exactOffers = it }, relatedActions = { SimilarBooksAction(book, onSimilar) },
