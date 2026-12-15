@@ -16,6 +16,8 @@ internal interface NativeSourceUi {
     fun hasBookDownloadActions(book: Book): Boolean = false
     /** Menu rows only; dismiss the owning popup before navigation or opening a stable host dialog. */
     @Composable fun BookMenuItems(book: Book, onDownload: () -> Unit, onDismiss: () -> Unit) {}
+    /** Promoted downloads for remote audio can sit directly below Stream, sharing this heading. */
+    val streamHeading: String? get() = null
     @Composable fun CompactBookActions(book: Book, onDownload: () -> Unit) {}
     @Composable fun SearchFailure(query: String) {}
     fun hasCatalogActions(book: app.mybooks.sources.CatalogBook): Boolean = false

@@ -24,9 +24,10 @@ class LibraryHeaderTest {
     private val app get() = compose.activity.application as AudiobookApp
     private lateinit var connection: PlaybackConnection
     private var launched = false
+    private val isolatedQa get() = app.packageName in setOf("app.mybooks.redesignqa", "app.mybooks.workshopqa")
 
     @Before fun setup() {
-        assumeTrue(app.packageName == "app.mybooks.redesignqa")
+        assumeTrue(isolatedQa)
         app.welcome.finish(skipped = true)
         clearLibrary()
         app.getSharedPreferences("library_display", 0).edit().putBoolean("series", true).remove("source_filter").remove("excluded_source_ids").commit()
@@ -34,7 +35,7 @@ class LibraryHeaderTest {
         compose.runOnUiThread { compose.activity.enableEdgeToEdge(); connection = PlaybackConnection(app) }
     }
     @After fun cleanup() {
-        if (app.packageName != "app.mybooks.redesignqa") return
+        if (!isolatedQa) return
         if (::connection.isInitialized) compose.runOnUiThread { connection.stop(); connection.release() }
         app.stopService(Intent(app, AudioService::class.java))
         clearLibrary()
@@ -324,10 +325,10 @@ class LibraryHeaderTest {
             launch(); waitText("Continue listening")
             compose.onNodeWithContentDescription("Continue One in progress").assertIsDisplayed()
             compose.onNodeWithContentDescription("Continue One in progress").performTouchInput { longClick() }
-            click("Open book details")
-            waitText("Added to library")
+            waitText("Manage lists")
+            compose.onNodeWithText("Open book details").assertDoesNotExist()
             back()
-            until { exists(hasContentDescription("Continue One in progress")) }
+            waitGone(hasText("Manage lists"))
             click("See all →")
             until { exists(hasContentDescription("Back to library")) }
             compose.onNodeWithText("One in progress").assertIsDisplayed()
@@ -337,6 +338,10 @@ class LibraryHeaderTest {
             DesignCapture.capture(compose, "dec03-library-continue-all-oled", hasContentDescription("Back to library"),
                 "Actual Library Continue listening destination; unfinished playable sample book and visible Back, finished book omitted",
                 ThemeMode.BLACK, "library-header")
+            compose.onNodeWithText("One in progress").performClick()
+            waitText("Added to library")
+            back()
+            until { exists(hasContentDescription("Back to library")) }
             compose.onNodeWithContentDescription("Back to library").performClick()
             until { exists(hasContentDescription("Continue One in progress")) }
             waitSort("Newest added")

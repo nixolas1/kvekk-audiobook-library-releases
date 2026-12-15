@@ -65,12 +65,15 @@ import kotlinx.coroutines.flow.first
 
 @Composable internal fun LibraryScreen(books: List<Book>, follows: List<Follow>, sort: LibrarySort, onSort: (LibrarySort) -> Unit, onBook: (Book) -> Unit, onPlay: (Book) -> Unit, filter: String, query: String, onClearQuery: () -> Unit, onShowAll: () -> Unit, onDiscover: () -> Unit, onUnfollow: (Follow) -> Unit, onBrowseFollow: (Follow) -> Unit, onBrowseSeries: (String, String) -> Unit, onLibraryAction: (List<Book>, LibraryAction) -> Unit, sourceNames: Map<String, String> = emptyMap(), refreshing: Boolean = false, onRefresh: () -> Unit = {}, onSearchExplore: (String) -> Unit = {}, bookActions: @Composable (Book, () -> Unit) -> Unit = { _, _ -> }, currentBookId: String? = null,
     descending: Boolean = sort.defaultDescending, onDirection: (Boolean) -> Unit = {}, searchActive: Boolean = query.isNotBlank(),
-    selectedListId: String? = null, memberships: List<LibraryListMembership> = emptyList(),
+    selectedListId: String? = null, lists: List<LibraryList> = emptyList(), memberships: List<LibraryListMembership> = emptyList(),
     onManageBookLists: (Book) -> Unit = {}, cloudConnected: Boolean = false,
     onConnectCloud: () -> Unit = {}) {
     val context = LocalContext.current
     val displayPrefs = remember(context) { context.getSharedPreferences("library_display", android.content.Context.MODE_PRIVATE) }
     var seriesView by rememberSaveable { mutableStateOf(displayPrefs.getBoolean("series", true)) }
+    var bookshelf by rememberSaveable { mutableStateOf(displayPrefs.getBoolean("bookshelf", false)) }
+    var arranging by remember(bookshelf, selectedListId, filter, query) { mutableStateOf(false) }
+    BackHandler(arranging) { arranging = false }
     val listBooks = remember(books, memberships, selectedListId) {
         val id = selectedListId
         if (id == null) books else {
@@ -100,16 +103,24 @@ import kotlinx.coroutines.flow.first
     var continueOpen by rememberSaveable { mutableStateOf(false) }
     BackHandler(continueOpen) { continueOpen = false }
     // This destination does not change the listener's saved library settings.
-    val projectionRequest = remember(listBooks, excludedSources, filter, sort, query, sourceNames, seriesView, descending, continueOpen) {
+    val projectionRequest = remember(listBooks, excludedSources, filter, sort, query, sourceNames, seriesView, descending, continueOpen, bookshelf) {
         LibraryProjectionRequest(listBooks, excludedSources, if (continueOpen) "All" else filter,
-            if (continueOpen) LibrarySort.RECENT else sort, if (continueOpen) "" else query,
-            sourceNames, seriesView && !continueOpen, if (continueOpen) true else descending, continueOnly = continueOpen)
+            if (continueOpen) LibrarySort.RECENT else if (bookshelf) LibrarySort.ADDED else sort, if (continueOpen) "" else query,
+            sourceNames, seriesView && !bookshelf && !continueOpen, if (continueOpen || bookshelf) true else descending, continueOnly = continueOpen)
     }
-    val completedProjection by produceState<LibraryProjection?>(null, projectionRequest) {
-        value = projectLibrary(projectionRequest)
+    val completedProjection by produceState<Pair<LibraryProjection, List<BookListShelf>>?>(
+        null, projectionRequest, books, lists, memberships
+    ) {
+        val projected = projectLibrary(projectionRequest)
+        val allRows = if (!bookshelf) emptyList() else withContext(Dispatchers.Default) {
+            val allBooks = if (projected.shown.size == books.size) projected.shown
+                else sortedLibrary(books, LibrarySort.ADDED, "")
+            bookshelfRows(allBooks, lists, memberships, null)
+        }
+        value = projected to allRows
     }
     // produceState retains its previous value until completion; never label that snapshot current.
-    val projection = completedProjection?.takeIf { it.request === projectionRequest }
+    val projection = completedProjection?.first?.takeIf { it.request === projectionRequest }
     val sourceChoices = projection?.sourceChoices.orEmpty()
     val hiddenSourceCount = sourceChoices.count { it.id in excludedSources }
     val shown = projection?.shown.orEmpty()
@@ -120,17 +131,29 @@ import kotlinx.coroutines.flow.first
     val continueListState = androidx.compose.foundation.lazy.rememberLazyListState()
     // Created once per shelf so the initial reveal never overrides a later manual scroll.
     val shelfStates = remember { mutableMapOf<String, androidx.compose.foundation.lazy.LazyListState>() }
+    val bookshelfState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val allRows = completedProjection?.second.orEmpty()
+    val bookRows = remember(allRows, shown, selectedListId) {
+        if (allRows.isEmpty()) return@remember emptyList<BookListShelf>()
+        val visible = shown.mapTo(mutableSetOf()) { it.id }
+        allRows.mapNotNull { row ->
+            if (selectedListId != null && row.id != selectedListId) return@mapNotNull null
+            val members = row.books.filter { it.id in visible }
+            if (members.isEmpty()) null else row.copy(books = members)
+        }
+    }
+    val rowOrder = rememberShelfOrder(bookshelfState, "rows", bookRows.map { it.id }, allRows.map { it.id }, arranging)
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
     if (projection == null && books.isNotEmpty()) {
         Text("Loading library…", Modifier.fillMaxWidth().padding(24.dp), color = Muted)
-    } else LazyColumn(modifier = Modifier.fillMaxSize(), state = if (continueOpen) continueListState else listState, contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    } else LazyColumn(modifier = Modifier.fillMaxSize(), state = if (continueOpen) continueListState else if (bookshelf) bookshelfState else listState, contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (continueOpen) item(key = "continue-header") {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { continueOpen = false }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to library") }
                 Text("Continue listening", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
             }
         }
-        val continuing = if (!continueOpen && filter == "All" && sort != LibrarySort.RECENT && !searchActive) continueListening(shown, currentBookId) else emptyList()
+        val continuing = if (!bookshelf && !continueOpen && filter == "All" && sort != LibrarySort.RECENT && !searchActive) continueListening(shown, currentBookId) else emptyList()
         // A normal item: the shelf scrolls away with the library instead of pinning above the list.
         if (continuing.isNotEmpty()) item(key = "continue-listening", contentType = "continue-listening") {
             Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
@@ -152,13 +175,21 @@ import kotlinx.coroutines.flow.first
             }
         }
         if (!continueOpen && (books.isNotEmpty() || filter == "On device" || filter == "In cloud")) {
-            item { Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) {
+            val controls: @Composable () -> Unit = {
+                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(start = 12.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (bookshelf) Box(Modifier.weight(1f)) {
+                    TextButton(onClick = { arranging = !arranging }, enabled = arranging || shown.isNotEmpty()) {
+                        Icon(if (arranging) Icons.Rounded.Check else Icons.Rounded.Edit, null, Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (arranging) "Done" else "Edit shelves")
+                    }
+                } else Box(Modifier.weight(1f)) {
                     TextButton(onClick = { sortOpen = true }, modifier = Modifier.semantics { contentDescription = "Sort library, currently ${sort.label}" },
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)) {
                         Column(horizontalAlignment = Alignment.Start) {
                             Text(sort.label, style = MaterialTheme.typography.labelLarge)
-                            Text(if (shown.size == books.size) "${books.size} books" else "${shown.size} of ${books.size} books", style = MaterialTheme.typography.bodySmall)
+                            val count = if (books.size == 1) "1 book" else "${books.size} books"
+                            Text(if (shown.size == books.size) count else "${shown.size} of $count", style = MaterialTheme.typography.bodySmall)
                         }
                         Spacer(Modifier.width(6.dp))
                         Icon(Icons.Rounded.ExpandMore, null, Modifier.size(20.dp))
@@ -201,14 +232,17 @@ import kotlinx.coroutines.flow.first
                 }
                 Box {
                     IconButton(onClick = { displayOpen = true }) {
-                        Icon(if (seriesView) Icons.Rounded.ViewCarousel else Icons.AutoMirrored.Rounded.ViewList, "Library display")
+                        Icon(if (bookshelf) Icons.Rounded.LocalLibrary else if (seriesView) Icons.Rounded.ViewCarousel else Icons.AutoMirrored.Rounded.ViewList, "Library display")
                     }
                     DropdownMenu(displayOpen, onDismissRequest = { displayOpen = false }) {
                         listOf(true to "Series shelves", false to "Book list").forEach { (value, label) ->
                             DropdownMenuItem(text = { Text(label) }, leadingIcon = { Icon(if (value) Icons.Rounded.ViewCarousel else Icons.AutoMirrored.Rounded.ViewList, null) },
-                                trailingIcon = { if (seriesView == value) Icon(Icons.Rounded.Check, "Selected") },
-                                onClick = { seriesView = value; displayPrefs.edit().putBoolean("series", value).apply(); displayOpen = false })
+                                trailingIcon = { if (!bookshelf && seriesView == value) Icon(Icons.Rounded.Check, "Selected") },
+                                onClick = { bookshelf = false; seriesView = value; displayPrefs.edit().putBoolean("bookshelf", false).putBoolean("series", value).apply(); displayOpen = false })
                         }
+                        DropdownMenuItem(text = { Text("Bookshelf") }, leadingIcon = { Icon(Icons.Rounded.LocalLibrary, null) },
+                            trailingIcon = { if (bookshelf) Icon(Icons.Rounded.Check, "Selected") },
+                            onClick = { bookshelf = true; displayPrefs.edit().putBoolean("bookshelf", true).apply(); displayOpen = false })
                     }
                 }
                 if (filter == "On device") IconButton(onClick = onRefresh, enabled = !refreshing, modifier = Modifier.semantics {
@@ -219,6 +253,8 @@ import kotlinx.coroutines.flow.first
                     else Icon(Icons.Rounded.Refresh, null)
                 }
             } }
+            if (bookshelf) stickyHeader(key = "library-controls") { controls() }
+            else item { controls() }
         }
         if (shown.isEmpty()) item {
             if (continueOpen) EmptyShelf("No books in progress", "Your unfinished listens appear here after you start playing.", "Back to library", { continueOpen = false })
@@ -231,8 +267,8 @@ import kotlinx.coroutines.flow.first
             else if (shown.isEmpty() && filter == "On device" && query.isBlank() && books.none { it.isOnDevice }) EmptyShelf("No audio on this device", "Scan your audiobook folder to find books stored here.", "Scan audiobook folder", onRefresh)
             else if (books.isEmpty() && query.isBlank()) EmptyShelf("Find your first listen", "Books you download appear here, ready to play.", "Browse books", onDiscover)
             else Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (query.isNotBlank()) "No books match “${query.trim()}”" else if (sort == LibrarySort.RECENT) "No recently played books" else "No books here yet", fontFamily = FontFamily.Serif, fontSize = 22.sp)
-                Text(if (query.isNotBlank()) "Search Explore for this title, or clear your library search." else if (sort == LibrarySort.RECENT) "Only books you have played appear here. Choose Newest added to see imports." else "Books matching this filter will appear here.", Modifier.padding(top = 8.dp), color = Muted)
+                Text(if (query.isNotBlank()) "No books match “${query.trim()}”" else if (!bookshelf && sort == LibrarySort.RECENT) "No recently played books" else "No books here yet", fontFamily = FontFamily.Serif, fontSize = 22.sp)
+                Text(if (query.isNotBlank()) "Search Explore for this title, or clear your library search." else if (!bookshelf && sort == LibrarySort.RECENT) "Only books you have played appear here. Choose Newest added to see imports." else "Books matching this filter will appear here.", Modifier.padding(top = 8.dp), color = Muted)
                 if (query.isNotBlank()) {
                     Button(onClick = { onSearchExplore(query.trim()) }, modifier = Modifier.padding(top = 16.dp)) {
                         Icon(Icons.Rounded.Search, null)
@@ -241,12 +277,19 @@ import kotlinx.coroutines.flow.first
                     }
                     TextButton(onClick = onClearQuery) { Text(stringResource(R.string.ui_clear_search_3b7ea5)) }
                 }
-                else if (sort == LibrarySort.RECENT) TextButton(onClick = { onSort(LibrarySort.ADDED) }) { Text("Show newest added") }
+                else if (!bookshelf && sort == LibrarySort.RECENT) TextButton(onClick = { onSort(LibrarySort.ADDED) }) { Text("Show newest added") }
                 else if (excludedSources.isNotEmpty()) TextButton(onClick = { setExcludedSources(emptySet()) }) { Text("Show all sources") }
                 else if (filter != "All") TextButton(onClick = onShowAll) { Text(stringResource(R.string.ui_show_all_books_b3f468)) }
             }
         }
-        if (seriesView && !continueOpen) {
+        if (bookshelf && !continueOpen) {
+            val byId = bookRows.associateBy { it.id }
+            val allById = allRows.associateBy { it.id }
+            items(rowOrder.ids, key = { it }, contentType = { "book-list-shelf" }) { id ->
+                BookshelfRow(byId.getValue(id), allById.getValue(id), rowOrder, arranging, onBook,
+                    onOptions = { selection = LibrarySelection(it.title, listOf(it), false) })
+            }
+        } else if (seriesView && !continueOpen) {
             shelves.forEach { shelf ->
                 item(key = "heading/${shelf.key}", contentType = "shelf-heading") {
                     Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -338,50 +381,8 @@ import kotlinx.coroutines.flow.first
     }
     if (sortOpen) LibrarySortSheet(sort, descending, onSort, onDirection, onDismiss = { sortOpen = false })
     selection?.let { selected ->
-        AlertDialog(onDismissRequest = { selection = null }, title = { Text(selected.title) }, text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (selected.series) Text("Applies to all ${selected.books.size} books in this series, including books hidden by filters.", Modifier.padding(bottom = 8.dp), color = Muted)
-                if (!selected.series) selected.books.singleOrNull()?.takeIf { it.hasAudio }?.let { bookActions(it) { selection = null } }
-                if (!selected.series) selected.books.singleOrNull()?.let { book ->
-                    TextButton(onClick = { selection = null; onBook(book) }) {
-                        Icon(Icons.AutoMirrored.Rounded.MenuBook, null); Spacer(Modifier.width(8.dp)); Text("Open book details")
-                    }
-                    TextButton(onClick = { selection = null; onManageBookLists(book) }) { Icon(Icons.Rounded.CollectionsBookmark, null); Spacer(Modifier.width(8.dp)); Text("Manage lists") }
-                    discoverySeries(book.series)?.let { series ->
-                        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).clickable {
-                            selection = null
-                            onBrowseSeries(series, book.author)
-                        }.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Rounded.CollectionsBookmark, null); Spacer(Modifier.width(16.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text("Go to series", style = MaterialTheme.typography.bodyLarge)
-                                Text(series, color = Muted, style = MaterialTheme.typography.bodySmall)
-                            }
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Muted)
-                        }
-                    }
-                }
-                LibraryAction.entries.filter { action -> when (action) {
-                    LibraryAction.COVER -> !selected.series && selected.books.singleOrNull()?.hasAudio == true
-                    LibraryAction.FINISHED -> selected.books.any { !it.finished }
-                    LibraryAction.UNREAD -> selected.books.any { it.finished }
-                    LibraryAction.DELETE_FILES -> selected.books.any(::libraryHasDeletableFiles)
-                    else -> true
-                } }.forEach { action ->
-                    val tint = if (action.destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-                    Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp)).clickable {
-                        selection = null
-                        onLibraryAction(selected.books, action)
-                    }.padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(action.icon, null, tint = tint); Spacer(Modifier.width(16.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(action.label(selected.series), color = tint, style = MaterialTheme.typography.bodyLarge)
-                            Text(action.subtitle(selected.series), color = if (action.destructive) tint else Muted, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-            }
-        }, confirmButton = { TextButton(onClick = { selection = null }) { Text("Close") } })
+        LibraryActionsSheet(selected, bookActions, onManageBookLists, onBrowseSeries, onLibraryAction,
+            onDismiss = { selection = null })
     }
 
 }

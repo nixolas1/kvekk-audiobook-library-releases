@@ -27,7 +27,7 @@ class BookActionsRefinementTest {
 
     @Test fun libraryBookMenuOpensSeriesAndClearsFinishedWithoutLosingProgress() {
         val app = compose.activity.application as AudiobookApp
-        assumeTrue(app.packageName == "app.mybooks.redesignqa")
+        assumeTrue(app.packageName in setOf("app.mybooks.redesignqa", "app.mybooks.workshopqa"))
         val originalSettings = app.preferences.state.value
         val display = app.getSharedPreferences("library_display", 0)
         val originalSeries = display.getBoolean("series", true)
@@ -61,8 +61,12 @@ class BookActionsRefinementTest {
             DesignCapture.awaitDisplayed(compose, hasText("Books") and hasClickAction())
             click("Books")
             openOptions()
-            compose.onNodeWithText("Go to series").assertIsDisplayed()
+            compose.onNodeWithText("Open book details").assertDoesNotExist()
+            compose.onNodeWithText("Go to series").assertIsDisplayed().assertIsEnabled().assertHasClickAction()
             compose.onNodeWithText("Mark as not finished").assertIsDisplayed()
+            compose.onNodeWithText("Remove from library").assertIsDisplayed()
+            compose.onNodeWithText("Keeps your listening position and history").assertDoesNotExist()
+            compose.onNodeWithText("Audio files stay.", substring = true).assertIsDisplayed()
             DesignCapture.capture(compose, "library-finished-book-actions", hasText("Mark as not finished"),
                 "Actual Library Books menu; finished saved series volume with persisted listening position",
                 ThemeMode.DARK, "library-finished-actions")
