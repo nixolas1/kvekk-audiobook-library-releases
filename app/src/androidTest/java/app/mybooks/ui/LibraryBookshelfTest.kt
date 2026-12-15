@@ -68,6 +68,7 @@ class LibraryBookshelfTest {
             }
             DesignCapture.awaitDisplayed(compose, hasContentDescription("Library display"))
             compose.onNodeWithContentDescription("Library display").performClick()
+            compose.onNodeWithText("Edit shelves").assertDoesNotExist()
             compose.onNodeWithText("Bookshelf").performClick()
             DesignCapture.capture(compose, "library-bookshelf", hasText("Up next"), "Three lists", ThemeMode.DARK)
             compose.onNodeWithContentDescription("Next books in Up next").assertDoesNotExist()
@@ -76,7 +77,13 @@ class LibraryBookshelfTest {
             previous.assertIsNotEnabled()
             next.assertIsEnabled().performClick()
             previous.assertIsEnabled().performClick()
+            val summary = "3 shelves · ${books.size} books"
+            compose.onNodeWithText(summary).assertIsDisplayed()
+            compose.onNodeWithText("Edit shelves").assertDoesNotExist()
+            compose.onNodeWithContentDescription("Library display").performClick()
+            DesignCapture.capture(compose, "library-bookshelf-menu", hasText("Edit shelves"), "Bookshelf display menu", ThemeMode.DARK)
             compose.onNodeWithText("Edit shelves").performClick()
+            compose.onNodeWithText("Done").assertIsDisplayed()
             DesignCapture.capture(compose, "library-bookshelf-edit", hasContentDescription("Move Up next"),
                 "Arrange books and rows", ThemeMode.DARK, captureScope = "component")
             // Keep the pointer down across recompositions to exercise placement during a live drag.
@@ -103,7 +110,13 @@ class LibraryBookshelfTest {
             fun top(name: String) = compose.onNodeWithText(name).fetchSemanticsNode().boundsInRoot.top
             assertTrue("Book order persisted", left(1) < left(0))
             assertTrue("Shelf order persisted", top("Space opera") < top("Up next"))
-            DesignCapture.capture(compose, "library-bookshelf-reordered", hasText("Edit shelves"), "After both drags", ThemeMode.DARK)
+            DesignCapture.capture(compose, "library-bookshelf-reordered", hasText(summary), "After both drags", ThemeMode.DARK)
+            compose.onNodeWithContentDescription("Library display").performClick()
+            compose.onNodeWithText("Edit shelves").performClick()
+            compose.onNodeWithText("Done").assertIsDisplayed()
+            DesignCapture.pressBack()
+            DesignCapture.awaitDisplayed(compose, hasText(summary))
+            compose.onNodeWithContentDescription("Move Up next").assertDoesNotExist()
         } finally {
             order.edit().clear().apply { before.forEach { (k, v) -> putString(k, v as String) } }.commit()
             prefs.edit().apply { if (original == null) remove("bookshelf") else putBoolean("bookshelf", original) }.commit()

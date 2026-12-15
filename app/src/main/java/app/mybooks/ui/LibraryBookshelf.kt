@@ -10,16 +10,21 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
@@ -214,8 +219,42 @@ internal class ShelfOrder(
                 }
             }
         }
-        val lip = RoundedCornerShape(3.dp)
-        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(10.dp).shadow(5.dp, lip)
-            .background(Brush.verticalGradient(listOf(colors.outline, colors.outlineVariant)), lip))
+        ShelfLedge()
     }
+}
+
+@Composable private fun ShelfLedge() {
+    val colors = MaterialTheme.colorScheme
+    Spacer(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(16.dp).drawWithCache {
+        val depth = 6.dp.toPx()
+        val inset = 6.dp.toPx()
+        val radius = 2.dp.toPx()
+        val width = size.width
+        val top = Path().apply {
+            moveTo(inset, 0f)
+            lineTo(width - inset, 0f)
+            lineTo(width - radius, depth - radius)
+            quadraticTo(width, depth, width, depth + radius)
+            lineTo(0f, depth + radius)
+            quadraticTo(0f, depth, radius, depth - radius)
+            close()
+        }
+        // Darken the back where the books meet the shelf, leaving a fine lit edge.
+        val timber = colors.outlineVariant
+        val plane = Brush.verticalGradient(
+            listOf(lerp(timber, Color.Black, .38f), lerp(timber, colors.outline, .28f)), endY = depth,
+        )
+        val face = Brush.verticalGradient(
+            listOf(lerp(timber, Color.Black, .13f), lerp(timber, Color.Black, .23f)), startY = depth,
+        )
+        val shadow = Brush.verticalGradient(
+            listOf(Color.Black.copy(alpha = .18f), Color.Transparent), startY = size.height, endY = size.height + 8.dp.toPx(),
+        )
+        onDrawBehind {
+            drawRect(shadow, Offset(inset, size.height), Size(width - 2 * inset, 8.dp.toPx()))
+            drawPath(top, plane)
+            drawRoundRect(face, Offset(0f, depth), Size(width, size.height - depth), CornerRadius(radius))
+            drawLine(Color.White.copy(alpha = .12f), Offset(radius, depth), Offset(width - radius, depth), .65.dp.toPx())
+        }
+    })
 }

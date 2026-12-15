@@ -178,10 +178,15 @@ import kotlinx.coroutines.flow.first
             val controls: @Composable () -> Unit = {
                 Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(start = 12.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (bookshelf) Box(Modifier.weight(1f)) {
-                    TextButton(onClick = { arranging = !arranging }, enabled = arranging || shown.isNotEmpty()) {
-                        Icon(if (arranging) Icons.Rounded.Check else Icons.Rounded.Edit, null, Modifier.size(20.dp))
+                    if (arranging) TextButton(onClick = { arranging = false }) {
+                        Icon(Icons.Rounded.Check, null, Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text(if (arranging) "Done" else "Edit shelves")
+                        Text("Done")
+                    } else {
+                        val shelfCount = if (bookRows.size == 1) "1 shelf" else "${bookRows.size} shelves"
+                        val bookCount = if (shown.size == 1) "1 book" else "${shown.size} books"
+                        Text("$shelfCount · $bookCount", Modifier.padding(start = 12.dp),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else Box(Modifier.weight(1f)) {
                     TextButton(onClick = { sortOpen = true }, modifier = Modifier.semantics { contentDescription = "Sort library, currently ${sort.label}" },
@@ -243,6 +248,11 @@ import kotlinx.coroutines.flow.first
                         DropdownMenuItem(text = { Text("Bookshelf") }, leadingIcon = { Icon(Icons.Rounded.LocalLibrary, null) },
                             trailingIcon = { if (bookshelf) Icon(Icons.Rounded.Check, "Selected") },
                             onClick = { bookshelf = true; displayPrefs.edit().putBoolean("bookshelf", true).apply(); displayOpen = false })
+                        if (bookshelf && !arranging && shown.isNotEmpty()) {
+                            HorizontalDivider()
+                            DropdownMenuItem(text = { Text("Edit shelves") }, leadingIcon = { Icon(Icons.Rounded.Edit, null) },
+                                onClick = { displayOpen = false; arranging = true })
+                        }
                     }
                 }
                 if (filter == "On device") IconButton(onClick = onRefresh, enabled = !refreshing, modifier = Modifier.semantics {
