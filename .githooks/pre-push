@@ -116,7 +116,6 @@ if [ "$needs_deploy_scripts" = "1" ]; then
     scripts/test_deploy_pipeline.py \
     scripts/test_deploy_ci.py \
     scripts/test_ship.py \
-    scripts/test_verify_fdroid_apk.py \
     scripts/test_verify_website_release.py
 fi
 
@@ -140,7 +139,7 @@ if [ "$needs_android" = "1" ]; then
       export PATH="$JAVA_HOME/bin:$PATH"
     fi
   fi
-  echo "[pre-push] Running Android unit tests and release lint across distribution flavors..."
-  ./gradlew --max-workers=2 :app:testDirectDebugUnitTest :app:testPlayDebugUnitTest :app:testFdroidDebugUnitTest
-  ./gradlew --max-workers=2 :app:lintDirectRelease :app:lintPlayRelease :app:lintFdroidRelease
+  echo "[pre-push] Running Direct Android unit tests and release lint..."
+  ./gradlew --max-workers=2 :app:testDirectDebugUnitTest
+  ./gradlew --max-workers=2 :app:lintDirectRelease
 fi

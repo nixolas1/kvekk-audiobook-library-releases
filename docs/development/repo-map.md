@@ -16,17 +16,17 @@ Single-home index of Kvekk project constants, copy-paste commands, verified file
 | Public release repo | `nixolas1/kvekk-audiobook-library-releases` | `scripts/deploy-defaults.json` |
 | Production website | `https://kvekk.no` (Vercel project `kvekk-site`, scope `nico-eltonapps-projects`) | `scripts/deploy-defaults.json` |
 | Release signer SHA-256 | `0f627b0eaef4877011b1541d58cd0090e150ae9219bf0d83240b405f62038407` | [release-signing.sha256](release-signing.sha256) |
-| Play internal testing | `:app:bundlePlayRelease` (`play` Gradle flavor; opt-in via `scripts/prepare_play_internal.py`) | `app/build.gradle.kts`, [Play internal testing](play-internal-testing.md) |
-| F-Droid distribution | `:app:assembleFdroidRelease` (`fdroid` Gradle flavor; FLOSS build without Cast/updater) | `app/build.gradle.kts`, [F-Droid distribution](f-droid-distribution.md) |
+| Play internal testing (on hold) | `-PenablePlay=true :app:bundlePlayRelease`, or `scripts/prepare_play_internal.py` | `app/build.gradle.kts`, [Play internal testing](play-internal-testing.md) |
+| F-Droid distribution (on hold) | `-PenableFdroid=true :app:assembleFdroidRelease` | `app/build.gradle.kts`, [F-Droid distribution](f-droid-distribution.md) |
 
 ## Common commands
 
 ```sh
-# Android debug builds & JVM unit tests across direct, play, and fdroid flavors
-./gradlew :app:assembleDirectDebug :app:assemblePlayDebug :app:assembleFdroidDebug :app:testDirectDebugUnitTest :app:testPlayDebugUnitTest :app:testFdroidDebugUnitTest
+# Android debug build and JVM unit tests
+./gradlew :app:assembleDirectDebug :app:testDirectDebugUnitTest
 
 # Release lint (clean gate; prefer over lintDebug for release checks)
-./gradlew :app:lintDirectRelease :app:lintPlayRelease :app:lintFdroidRelease
+./gradlew :app:lintDirectRelease
 
 # Isolated UI design capture (side-effect-free plan; drop --plan to run)
 python3 scripts/ui_design_check.py --case book-details --serial <serial> --output /tmp/<dir> --plan
@@ -34,7 +34,7 @@ python3 scripts/ui_design_check.py --case book-details --serial <serial> --outpu
 # Website checks, build, discovery generation, and dist staging
 cd website && bun install --frozen-lockfile && bun test src/lib/pond-life.test.ts && node --test backend/backend.test.mjs && bun run build && python3 backend/generate-discovery.py && node backend/stage.mjs
 
-# Python tooling unit tests
+# Full Python tooling suite (includes optional distribution checks)
 python3 -m unittest discover -s scripts -p 'test_*.py'
 
 # Enable local smart pre-push checks once per clone (runs affected tests/lint before push)
@@ -103,7 +103,7 @@ All paths below live under `app/src/main/java/app/mybooks/` unless noted otherwi
 | `scripts/deploy_pipeline.py` | Shared orchestration logic for version allocation, staging, release, and website deploy |
 | `scripts/ship.py` | Resumable cloud build handoff, local authenticated protected tag/publication, anonymous verification and release PR |
 | `scripts/deploy_ci.py` | Shared cloud signed-build/staging and authenticated publication helpers |
-| `scripts/build_release.py` | Runs flavor JVM tests and `lintDirectRelease`/`lintPlayRelease`/`lintFdroidRelease`, signs `direct` universal + arm64 APKs, verifies certs/ABIs, writes `dist/` |
+| `scripts/build_release.py` | Runs Direct JVM tests and release lint, signs Direct universal and arm64 APKs, verifies certs/ABIs, writes `dist/` |
 | `scripts/verify_fdroid_apk.py` | Verifies an unsigned/signed `fdroid` APK excludes GMS/Cast/updater, `DEPENDENCY_INFO_BLOCK`, and meets 16 KB/marketplace invariants |
 | `scripts/verify_public_release.py` | Anonymously downloads and verifies public release APKs, `update.json`, checksums, and notices |
 | `scripts/verify_website_release.py` | Verifies live `https://kvekk.no` responses, version/links, and homepage screenshot |
@@ -114,8 +114,7 @@ All paths below live under `app/src/main/java/app/mybooks/` unless noted otherwi
 ## Known gotchas
 
 - **Real-app safety:** Never uninstall or clear `no.nixo.kvekk` or legacy `app.mybooks` to resolve a signature mismatch; user books, accounts, and folder grants live there. Run instrumentation only on a disposable emulator or isolated QA package.
-- **`lintDebug` vs release lint:** `androidTest` files contain pre-existing `StateFlowValueCalledInComposition` lint findings when running debug lint; `:app:lintDirectRelease`, `:app:lintPlayRelease`, and `:app:lintFdroidRelease` are the clean release lint gates.
+- **Release lint.** Use `:app:lintDirectRelease` for the routine release gate. Debug lint reports pre-existing `StateFlowValueCalledInComposition` findings in `androidTest` files.
 - **`release.yml` vs `deploy.yml`:** `release.yml` manually builds without publication; `deploy.yml` manually builds and retains a signed publication handoff. `ship.py --watch` creates the protected tag, publishes and anonymously verifies with local GitHub authentication. The website deploys independently.
-- **Play distribution flavor:** `play` is a separate Gradle product flavor built only via `:app:bundlePlayRelease` / `scripts/prepare_play_internal.py`; ordinary GitHub/website deploys build `direct`.
 - **Website staging:** Always run `bun run build`, `python3 backend/generate-discovery.py`, and `node backend/stage.mjs` inside `website/` so `website/dist` is complete before deploying to Vercel.
 - **Landing PRs:** After merging a PR with `gh pr merge <n> --rebase`, fast-forward the main checkout with `git pull --ff-only`.

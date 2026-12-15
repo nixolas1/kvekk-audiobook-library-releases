@@ -1,6 +1,6 @@
 # F-Droid Distribution
 
-Kvekk ships an official `fdroid` Gradle product flavor alongside `direct` (GitHub Releases / Obtainium) and `play` (Google Play internal testing).
+F-Droid submission is on hold. The draft merge request, changelog, and pinned recipe are archived locally under `~/.local/share/kvekk/fdroid-archive/2026-12-15/`. Direct remains the default build and distribution channel.
 
 ## Flavor architecture
 
@@ -23,7 +23,7 @@ Build an unsigned `fdroid` release APK (ensure `RELEASE_KEYSTORE_*` are unset, j
 
 ```sh
 env -u RELEASE_KEYSTORE_PATH -u RELEASE_KEYSTORE_PASSWORD -u RELEASE_KEY_ALIAS -u RELEASE_KEY_PASSWORD \
-  ./gradlew :app:assembleFdroidRelease
+  ./gradlew -PenableFdroid=true :app:assembleFdroidRelease
 ```
 
 Verify the resulting APK and R8 mapping against F-Droid invariants (package ID, no `REQUEST_INSTALL_PACKAGES`, no `CastOptionsProvider` or `gms`/`media3-cast` DEX references, no `DEPENDENCY_INFO_BLOCK`, 16 KB ELF alignment, and expected marketplace/notices assets):
@@ -34,12 +34,14 @@ python3 scripts/verify_fdroid_apk.py \
   --mapping app/build/outputs/mapping/fdroidRelease/mapping.txt
 ```
 
-To simulate F-Droid's `rm: - app/libs/ffmpeg-audio-6.0.4.aar` pre-build step locally, export `HEAD` to a temporary directory outside the repository, delete `app/libs/ffmpeg-audio-6.0.4.aar`, and run `:app:assembleFdroidRelease` plus `scripts/verify_fdroid_apk.py`.
+To simulate F-Droid's `rm: - app/libs/ffmpeg-audio-6.0.4.aar` pre-build step locally, export the candidate commit to a temporary directory outside the repository, delete `app/libs/ffmpeg-audio-6.0.4.aar`, and repeat the build and verification commands above.
 
-## Submitting to official F-Droid (`fdroid/fdroiddata`)
+## Resuming submission to official F-Droid (`fdroid/fdroiddata`)
+
+When submission resumes, refresh the archived draft and revalidate the new public tag and its commit. The archived recipe and evidence describe the December 2026 candidate.
 
 1. **Merge & tag a release:** Merge the F-Droid preparation changes into `main`. Before cutting the release tag, add a release changelog file at `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` (500 characters max), bump `versionName`/`versionCode` in [`app/build.gradle.kts`](../../app/build.gradle.kts), and publish the next tagged release (e.g. `v2026.12.xx`).
-2. **Prepare the metadata recipe:** Copy [`docs/development/f-droid/no.nixo.kvekk.yml`](f-droid/no.nixo.kvekk.yml) to `metadata/no.nixo.kvekk.yml` in a fork of [`fdroid/fdroiddata`](https://gitlab.com/fdroid/fdroiddata) on GitLab, replacing `REPLACE_WITH_RELEASE_VERSION` and `versionCode: 0` / `CurrentVersionCode: 0` with the published release tag's exact `versionName` and `versionCode`.
+2. **Prepare the metadata recipe:** Copy [`docs/development/f-droid/no.nixo.kvekk.yml`](f-droid/no.nixo.kvekk.yml) to `metadata/no.nixo.kvekk.yml` in a fork of [`fdroid/fdroiddata`](https://gitlab.com/fdroid/fdroiddata) on GitLab. Fill in the new release's exact version name and code and pin the build commit to the SHA resolved from the public tag. The recipe's `gradleprops` passes `-PenableFdroid=true` to Gradle. Repeat the unsigned build and APK verification from that exact commit and refresh the draft's evidence before opening the MR. See the [F-Droid Build Metadata Reference](https://f-droid.org/docs/Build_Metadata_Reference/#gradleprops).
 3. **Open the Merge Request:** Submit an MR on GitLab from your `fdroiddata` fork targeting `fdroid/fdroiddata:master`. Once merged, F-Droid polls `^v[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$` tags automatically via `UpdateCheckMode`.
 
 ## Reviewer notes

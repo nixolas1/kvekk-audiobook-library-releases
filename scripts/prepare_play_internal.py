@@ -199,7 +199,7 @@ def main():
         if bundle.exists(): raise ValueError('Candidate already exists; use --verify-only. Preserve it before preparing changed source.')
         frozen = source_identity()
         print('Building signed Play candidate (no upload/install).', flush=True)
-        gradle_cmd = [str(ROOT / 'gradlew'), '--no-daemon', ':app:bundlePlayRelease']
+        gradle_cmd = [str(ROOT / 'gradlew'), '--no-daemon', '-PenablePlay=true', ':app:bundlePlayRelease']
         if args.version_code:
             gradle_cmd.append(f'-PplayVersionCode={version_code}')
         if args.version_name:
