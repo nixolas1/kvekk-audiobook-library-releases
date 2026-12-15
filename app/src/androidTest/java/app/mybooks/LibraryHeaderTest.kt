@@ -381,6 +381,151 @@ class LibraryHeaderTest {
         } finally { runBlocking { app.library.deleteList(list.id) } }
     }
 
+    @Test fun bookshelfDragScrollsPastRecycledSourceToDistantList() {
+        val prefs = app.getSharedPreferences("library_display", 0)
+        val oldMode = prefs.all["bookshelf"] as? Boolean
+        val order = app.getSharedPreferences("bookshelf_order", 0)
+        val oldOrder = order.all
+        val lists = List(12) { LibraryList(name = "Reading list ${it + 1}", createdAt = it.toLong()) }
+        val cover = File(app.cacheDir, "edge-scroll-qa.jpg")
+        try {
+            InstrumentationRegistry.getInstrumentation().context.assets.open("website-fixtures/cover-0.jpg")
+                .use { input -> cover.outputStream().use(input::copyTo) }
+            val book = save(Book(id = "edge-move", title = "Dungeon Crawler Carl", author = "Matt Dinniman",
+                coverUrl = cover.toURI().toString()))
+            runBlocking {
+                lists.forEach { app.library.dao.insertList(it) }
+                app.library.setBookLists(book.id, setOf(lists.first().id))
+            }
+            order.edit().clear().commit()
+            prefs.edit().putBoolean("bookshelf", true).commit()
+            launch()
+            waitText(lists.first().name)
+            clickDescription("Library display")
+            click("Edit shelves")
+            waitText("Done")
+            val target = compose.onNodeWithContentDescription("Drop on ${lists.last().name}")
+            target.assertDoesNotExist()
+            val viewport = compose.onNode(hasScrollToIndexAction() and hasAnyDescendant(hasText("Done")))
+                .fetchSemanticsNode().boundsInRoot
+            val start = compose.onNodeWithContentDescription(book.title).fetchSemanticsNode().boundsInRoot.center
+            val root = compose.onRoot()
+            root.performTouchInput {
+                down(start)
+                moveTo(androidx.compose.ui.geometry.Offset(start.x, viewport.bottom - 12f), delayMillis = 600)
+            }
+            // Keep holding through lazy disposal of the original row. Default follows the last custom list.
+            until(timeoutMs = 35_000) {
+                runCatching { compose.onNodeWithContentDescription("Drop on Default").assertIsDisplayed() }.isSuccess
+            }
+            compose.onNodeWithText(lists.first().name).assertDoesNotExist()
+            val end = target.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center
+            root.performTouchInput { moveTo(end, delayMillis = 200) }
+            DesignCapture.awaitDisplayed(compose, hasStateDescription("Move to ${lists.last().name}"))
+            root.performTouchInput { up() }
+            until { runBlocking { app.library.dao.allListMemberships() } == listOf(LibraryListMembership(lists.last().id, book.id)) }
+            click("Done")
+            waitText(lists.last().name)
+            compose.onNodeWithContentDescription(book.title).assertIsDisplayed()
+        } finally {
+            runBlocking { lists.forEach { app.library.deleteList(it.id) } }
+            cover.delete()
+            order.edit().clear().apply { oldOrder.forEach { (key, value) -> putString(key, value as String) } }.commit()
+            prefs.edit().apply { if (oldMode == null) remove("bookshelf") else putBoolean("bookshelf", oldMode) }.commit()
+        }
+    }
+
+    @Test fun bookshelfMovesBooksAcrossListsAndRestoresInsertionOrder() {
+        val prefs = app.getSharedPreferences("library_display", 0)
+        val oldMode = prefs.all["bookshelf"] as? Boolean
+        val order = app.getSharedPreferences("bookshelf_order", 0)
+        val oldOrder = order.all
+        val source = LibraryList(name = "Up next", createdAt = 1L)
+        val destination = LibraryList(name = "Weekend listens", createdAt = 2L)
+        val assets = InstrumentationRegistry.getInstrumentation().context.assets
+        val records = org.json.JSONArray(assets.open("website-fixtures/books.json").bufferedReader().use { it.readText() })
+        val covers = List(5) { File(app.cacheDir, "move-qa-$it.jpg") }
+        try {
+            val books = covers.mapIndexed { index, cover ->
+                val record = records.getJSONObject(index)
+                assets.open("website-fixtures/${record.getString("cover")}").use { input -> cover.outputStream().use(input::copyTo) }
+                save(Book(id = "move-$index", title = record.getString("title"), author = record.getString("author"),
+                    addedAt = 1000L - index, coverUrl = cover.toURI().toString()))
+            }
+            runBlocking {
+                app.library.dao.insertList(source)
+                app.library.dao.insertList(destination)
+                books.forEach { app.library.setBookLists(it.id, setOf(source.id)) }
+            }
+            order.edit().clear().commit()
+            prefs.edit().putBoolean("bookshelf", true).commit()
+            app.preferences.update(app.preferences.state.value.copy(theme = ThemeMode.DARK))
+            launch()
+            fun cover(index: Int) = compose.onNodeWithContentDescription(books[index].title)
+            fun center(node: SemanticsNodeInteraction) = node.fetchSemanticsNode().boundsInRoot.center
+            fun memberships() = runBlocking { app.library.dao.allListMemberships().toSet() }
+            fun expected(moved: Int) = books.mapIndexed { index, book ->
+                LibraryListMembership(if (index < moved) destination.id else source.id, book.id)
+            }.toSet()
+            fun drag(index: Int, target: SemanticsNodeInteraction, canceled: Boolean = false, capture: String? = null) {
+                val start = center(cover(index))
+                val end = center(target)
+                val root = compose.onRoot()
+                root.performTouchInput { down(start) }
+                repeat(16) { step ->
+                    root.performTouchInput { moveTo(start + (end - start) * ((step + 1) / 16f), 40) }
+                    compose.waitForIdle()
+                }
+                if (capture != null) {
+                    DesignCapture.capture(compose, capture, hasStateDescription("Move to ${destination.name}"),
+                        "Library with a book held over the destination shelf", ThemeMode.DARK, "library-header",
+                        captureScope = "component")
+                }
+                root.performTouchInput { if (canceled) cancel() else up() }
+                compose.waitForIdle()
+            }
+            waitText(source.name)
+            clickDescription("Library display")
+            click("Edit shelves")
+            val empty = compose.onNodeWithContentDescription("Drop on ${destination.name}")
+            DesignCapture.awaitDisplayed(compose, hasContentDescription("Drop on ${destination.name}"))
+            // Neither a canceled drag nor a drop above the shelves may write through to Room.
+            drag(0, empty, canceled = true)
+            assertEquals(expected(0), memberships())
+            drag(0, compose.onNodeWithText("Done"))
+            assertEquals(expected(0), memberships())
+            assertTrue(center(cover(0)).x < center(cover(1)).x)
+            drag(0, empty, capture = "bookshelf-move-empty")
+            until { memberships() == expected(1) }
+            waitGone(hasContentDescription("Drop on ${destination.name}"))
+            until { runCatching { center(cover(0)).y > center(cover(1)).y }.getOrDefault(false) }
+            // Dropping on a cover places the new book ahead of it, against newest-added order.
+            drag(1, cover(0), capture = "bookshelf-move-insert")
+            until { memberships() == expected(2) }
+            click("Done")
+            waitText("2 shelves · 5 books")
+            clickDescription("Library display")
+            click("Book list")
+            waitText("5 books")
+            clickDescription("Library display")
+            click("Bookshelf")
+            waitText("2 shelves · 5 books")
+            assertTrue(center(cover(1)).y > center(cover(2)).y)
+            assertTrue(center(cover(1)).x < center(cover(0)).x)
+            assertEquals(expected(2), memberships())
+            DesignCapture.capture(compose, "bookshelf-moved", hasText(destination.name),
+                "Library after switching views and returning to the saved list order", ThemeMode.DARK, "library-header")
+        } finally {
+            runBlocking {
+                app.library.deleteList(source.id)
+                app.library.deleteList(destination.id)
+            }
+            covers.forEach { it.delete() }
+            order.edit().clear().apply { oldOrder.forEach { (key, value) -> putString(key, value as String) } }.commit()
+            prefs.edit().apply { if (oldMode == null) remove("bookshelf") else putBoolean("bookshelf", oldMode) }.commit()
+        }
+    }
+
     @Test fun bookshelfFooterCreatesListWithoutChangingSelection() {
         val prefs = app.getSharedPreferences("library_display", 0)
         val oldMode = prefs.all["bookshelf"] as? Boolean

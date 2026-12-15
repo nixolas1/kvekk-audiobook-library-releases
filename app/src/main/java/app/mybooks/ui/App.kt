@@ -760,6 +760,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                             bookActions = { book, dismiss -> app.nativeSourceUi.values.forEach { it.BookMenuItems(book, { prepareDownload(book.discoveryBook()) }, dismiss) } }, bookStatus = { book -> app.nativeSourceUi.values.forEach { it.BookStatus(book) } }) }
                         else LibraryScreen(books, follows, settings.librarySort, onSort = { app.preferences.update(settings.copy(librarySort = it, librarySortDescending = it.defaultDescending)) }, onBook = { detail = it },
                             selectedListId = selectedListId, lists = libraryLists, memberships = libraryMemberships, onManageBookLists = { listsBook = it },
+                            onMoveBook = app.library::moveBookBetweenLists,
                             onCreateList = { name -> task {
                                 app.library.createList(name)
                                 message("List created. Long-press a book and choose Manage lists.")

@@ -11,6 +11,62 @@ import org.junit.Test
 import java.util.UUID
 
 class LibraryListsPersistenceTest {
+    @Test fun movingBetweenListsPreservesOtherMembershipsAndRejectsStaleDrags(): Unit = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(context.packageName in setOf("app.mybooks.redesignqa", "app.mybooks.workshopqa"))
+        val library = (context.applicationContext as AudiobookApp).library
+        val dao = library.dao
+        val key = UUID.randomUUID().toString()
+        val saved = Book(title = "A Library Journey", author = "Author $key", sourceId = "audible.owned",
+            sourceBookId = key, narrator = "One", addedAt = READ_STATUS_ADDED_AT, finished = true)
+        val audio = Book(title = saved.title, author = saved.author, sourceId = "audiobookbay", sourceBookId = key,
+            narrator = "One", tracks = listOf(AudioTrack("file:///fixture.m4b", "Recording")))
+        val other = audio.copy(id = "other-$key", sourceBookId = "other-$key", narrator = "Two")
+        val first = library.createList("First $key").id
+        val second = library.createList("Second $key").id
+        val third = library.createList("Third $key").id
+        val books = listOf(saved, audio, other)
+        suspend fun assertLists(vararg expected: String) {
+            val memberships = dao.allListMemberships().filter { it.bookId in setOf(saved.id, audio.id) }
+            assertEquals(expected.size * 2, memberships.size)
+            for (book in listOf(saved, audio)) {
+                assertEquals(expected.toSet(), memberships.filter { it.bookId == book.id }.map { it.listId }.toSet())
+            }
+            assertTrue(dao.allListMemberships().none { it.bookId == other.id })
+        }
+        suspend fun reject(from: String, to: String, id: String = audio.id) {
+            val error = runCatching { library.moveBookBetweenLists(id, from, to) }.exceptionOrNull()
+            assertTrue("Expected move to fail, got $error", error is IllegalStateException)
+        }
+        try {
+            books.forEach { dao.save(it) }
+            dao.persistProgress(PlaybackProgress(audio.id, 0, 777, 999))
+            library.moveBookBetweenLists(audio.id, "default", first)
+            assertLists(first)
+            assertFalse(dao.book(saved.id)!!.isReadStatusOnly)
+            // A legacy alias can have a membership missing from the playable row.
+            dao.addListMembership(LibraryListMembership(second, saved.id))
+            library.moveBookBetweenLists(audio.id, first, third)
+            assertLists(second, third)
+            reject(first, second)
+            reject("default", first)
+            reject(third, "default")
+            library.deleteList(first)
+            reject(third, first)
+            reject("default", third, "missing-$key")
+            assertLists(second, third)
+            library.moveBookBetweenLists(saved.id, second, third)
+            assertLists(third)
+            library.moveBookBetweenLists(audio.id, third, "default")
+            assertLists()
+            assertEquals(777L, dao.book(audio.id)!!.positionMs)
+            assertEquals(audio.tracks, dao.book(audio.id)!!.tracks)
+        } finally {
+            books.forEach { dao.removeBook(it) }
+            listOf(first, second, third).forEach { library.deleteList(it) }
+        }
+    }
+
     @Test fun explicitListAssignmentRetainsAndPromotesPastReadBooksAcrossRatingUndoOrRemoval(): Unit = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(context.packageName == "app.mybooks.redesignqa")
