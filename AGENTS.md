@@ -40,7 +40,7 @@ Use the change-to-check matrix in the workflow, report actual results and limita
 
 The primary agent coordinates and delegates all implementation, testing and documentation work to bounded workers. One designated worker owns builds, devices and publication; if the active harness only exposes read-only subagents or uses a plan/execute split, delegate research/review where supported and perform bounded edits/sequential builds in the active turn while respecting single-owner build/device boundaries; see the [delegation workflow](docs/development/agent-workflow.md#delegation-and-handoff).
 
-Keep reads bounded and avoid rereading unchanged files. Save verbose logs and temporary worker briefs under a task-specific scratch directory; show concise results and actionable failures. Use Gemini Carbon or Gemini Neon for all subagents, selecting either model by name when available and inheriting only when already on one of those two. If neither is available, report that without silently substituting. Delegate suitable well-defined subtasks with bounded briefs following the [delegation workflow](docs/development/agent-workflow.md#delegation-and-handoff).
+Keep reads bounded and avoid rereading unchanged files. Save verbose logs and temporary worker briefs under a task-specific scratch directory; show concise results and actionable failures. Follow the model selection guidance and use bounded briefs for suitable subtasks in the [delegation workflow](docs/development/agent-workflow.md#delegation-and-handoff).
 
 ## Documentation ownership
 
