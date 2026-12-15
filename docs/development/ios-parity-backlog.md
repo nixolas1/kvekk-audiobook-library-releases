@@ -2,6 +2,13 @@
 
 The [native iPhone plan](../future-plans/ios-app.md) owns scope and architecture. This file owns actionable Android-to-iOS deltas, platform fallbacks and implementation evidence. Android remains primary; iOS catch-up must not hold an unrelated Android release.
 
+## IOS-LIBRARY-SUGGESTIONS-20261215 — Optional on-device Library suggestions
+
+Android commit `5ff30fd8` covers `assistant/LibraryAssistant.kt`, `ui/{LibrarySuggestionsSettings,LibraryScreen,LibraryAssistantSheet,SaveSuggestedList}.kt` and `data/{Library,Preferences}.kt`. The [Android walkthrough](../design/reference/2026-12-15-library-suggestions/21-next.png) shows basic suggestions. Native iOS Library parity is pending.
+
+- [ ] Offer [Library suggestions](library-care.md#library-suggestions-on-android) as an opt-in. Preserve local picks with reading order, match reasons and keyword lists when no model is available. Only offer mood matching and summaries with a ready on-device model.
+- [ ] Keep results when returning from book details. Let listeners rename a draft and review its membership before saving. Disabling suggestions must preserve saved lists.
+
 ## IOS-LISTENER-CONTROLS-20261214 — Adaptive resume rewind, Nth-chapter sleep, detail action placement
 
 Android reference: `6f60d21b` on `playback-sleep-rewind-refinements`; [PR #43](https://github.com/nixolas1/kvekk-audiobook-library-releases/pull/43) owns review and Android evidence. Focused paths: `playback/{ResumeRewindPreference,SleepController,SleepSession,AudioService}.kt`, `ui/{ResumeRewindSettings,PlayerSettingsSheets,Player,BookDetails,DiscoverScreen,App}.kt`, `ui/sources/NativeSourceUi.kt` plus per-source native UIs, and `data/{Preferences,WelcomePreferences,LibraryBackup}.kt`. Status / owner: **pending / native iOS Player and source owners**. No shared-core API changed; Android verification does not establish iOS parity.
