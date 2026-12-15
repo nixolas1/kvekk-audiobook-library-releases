@@ -415,8 +415,9 @@ class LibraryHeaderTest {
                 moveTo(androidx.compose.ui.geometry.Offset(start.x, viewport.bottom - 12f), delayMillis = 600)
             }
             // Keep holding through lazy disposal of the original row. Default follows the last custom list.
+            val lastRow = hasContentDescription("Drop on Default") or hasStateDescription("Move to Default")
             until(timeoutMs = 35_000) {
-                runCatching { compose.onNodeWithContentDescription("Drop on Default").assertIsDisplayed() }.isSuccess
+                runCatching { compose.onNode(lastRow).assertIsDisplayed() }.isSuccess
             }
             compose.onNodeWithText(lists.first().name).assertDoesNotExist()
             val end = target.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.center
@@ -467,40 +468,77 @@ class LibraryHeaderTest {
             fun expected(moved: Int) = books.mapIndexed { index, book ->
                 LibraryListMembership(if (index < moved) destination.id else source.id, book.id)
             }.toSet()
-            fun drag(index: Int, target: SemanticsNodeInteraction, canceled: Boolean = false, capture: String? = null) {
+            fun drag(index: Int, end: androidx.compose.ui.geometry.Offset, canceled: Boolean = false,
+                whileHeld: () -> Unit = {}) {
                 val start = center(cover(index))
-                val end = center(target)
                 val root = compose.onRoot()
                 root.performTouchInput { down(start) }
-                repeat(16) { step ->
-                    root.performTouchInput { moveTo(start + (end - start) * ((step + 1) / 16f), 40) }
-                    compose.waitForIdle()
+                // Deliver separate frames so a placement animation can run while the pointer is moving.
+                compose.mainClock.autoAdvance = false
+                try {
+                    repeat(24) { step ->
+                        root.performTouchInput { moveTo(start + (end - start) * ((step + 1) / 24f), 32) }
+                        compose.mainClock.advanceTimeBy(32)
+                        compose.waitForIdle()
+                    }
+                } finally {
+                    compose.mainClock.autoAdvance = true
                 }
-                if (capture != null) {
-                    DesignCapture.capture(compose, capture, hasStateDescription("Move to ${destination.name}"),
-                        "Library with a book held over the destination shelf", ThemeMode.DARK, "library-header",
-                        captureScope = "component")
-                }
+                compose.waitForIdle()
+                whileHeld()
                 root.performTouchInput { if (canceled) cancel() else up() }
                 compose.waitForIdle()
+            }
+            fun captureDrag(name: String, list: LibraryList) {
+                DesignCapture.capture(compose, name, hasStateDescription("Move to ${list.name}"),
+                    "Library with a book held over ${list.name} before release", ThemeMode.DARK, "library-header",
+                    captureScope = "component")
             }
             waitText(source.name)
             clickDescription("Library display")
             click("Edit shelves")
             val empty = compose.onNodeWithContentDescription("Drop on ${destination.name}")
             DesignCapture.awaitDisplayed(compose, hasContentDescription("Drop on ${destination.name}"))
+            val first = center(cover(0))
+            val second = center(cover(1))
+            val step = second.x - first.x
+            // The neighbor must have moved a full slot before release, then returned on cancellation.
+            drag(0, second.copy(x = second.x + step * .2f), canceled = true) {
+                assertEquals(first.x, center(cover(1)).x, step * .1f)
+                captureDrag("bookshelf-same-shelf-gap", source)
+            }
+            assertEquals(second.x, center(cover(1)).x, step * .1f)
+            assertEquals(first.x, center(cover(0)).x, step * .1f)
             // Neither a canceled drag nor a drop above the shelves may write through to Room.
-            drag(0, empty, canceled = true)
+            drag(0, center(empty), canceled = true)
             assertEquals(expected(0), memberships())
-            drag(0, compose.onNodeWithText("Done"))
+            drag(0, center(compose.onNodeWithText("Done")))
             assertEquals(expected(0), memberships())
             assertTrue(center(cover(0)).x < center(cover(1)).x)
-            drag(0, empty, capture = "bookshelf-move-empty")
+            drag(0, center(empty)) {
+                captureDrag("bookshelf-move-empty", destination)
+                // Moving the first spacer to the end of a wide shelf must not scroll the row.
+                assertEquals(first.x, center(cover(1).assertIsDisplayed()).x, step * .1f)
+                assertEquals(second.x, center(cover(2).assertIsDisplayed()).x, step * .1f)
+            }
             until { memberships() == expected(1) }
             waitGone(hasContentDescription("Drop on ${destination.name}"))
             until { runCatching { center(cover(0)).y > center(cover(1)).y }.getOrDefault(false) }
-            // Dropping on a cover places the new book ahead of it, against newest-added order.
-            drag(1, cover(0), capture = "bookshelf-move-insert")
+            val target = center(cover(0))
+            // Both rows preview the move, while the persisted lists remain unchanged until drop.
+            fun assertPreview() {
+                assertEquals(first.x, center(cover(2)).x, step * .1f)
+                assertEquals(target.x + step, center(cover(0)).x, step * .1f)
+                assertEquals(expected(1), memberships())
+            }
+            drag(1, target, canceled = true) { assertPreview() }
+            assertEquals(second.x, center(cover(2)).x, step * .1f)
+            assertEquals(target.x, center(cover(0)).x, step * .1f)
+            assertEquals(expected(1), memberships())
+            drag(1, target) {
+                captureDrag("bookshelf-move-insert", destination)
+                assertPreview()
+            }
             until { memberships() == expected(2) }
             click("Done")
             waitText("2 shelves · 5 books")

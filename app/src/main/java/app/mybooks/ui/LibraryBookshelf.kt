@@ -17,7 +17,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -182,6 +181,21 @@ internal class ShelfOrder(
     }
     val hovered = drag.drop?.takeIf { it.shelf === target }
     val lifted = drag.lifted
+    val pending = drag.pending
+    val slots = remember(order.ids, lifted, hovered, pending, row) {
+        when {
+            lifted != null -> previewShelfSlots(order.ids, lifted.book.id, lifted.source.row.id == row.id, hovered?.gap)
+            pending != null && row == pending.from -> order.ids - pending.book.id
+            pending != null && row.id == pending.to.id -> pending.ids
+            else -> order.ids
+        }
+    }
+    // Anchor the viewport in the same composition that installs the new item keys.
+    // A request from the pointer event can be consumed by a measure of the old slots.
+    if (editing) DisposableEffect(state, slots) {
+        state.requestScrollToItem(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)
+        onDispose {}
+    }
     val byId = remember(row.books) { row.books.associateBy { it.id } }
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
@@ -211,34 +225,31 @@ internal class ShelfOrder(
                 }) { Icon(Icons.Rounded.ChevronRight, "Next books in ${row.name}") }
             }
         }
-        BoxWithConstraints(Modifier.fillMaxWidth().onGloballyPositioned { target.covers = it }
-            .drawWithContent {
-                drawContent()
-                if (hovered != null && row.books.isNotEmpty()) {
-                    val x = hovered.marker.coerceIn(2.dp.toPx(), size.width - 2.dp.toPx())
-                    drawLine(colors.primary, Offset(x, 6.dp.toPx()), Offset(x, size.height), 3.dp.toPx())
-                }
-            }) {
+        BoxWithConstraints(Modifier.fillMaxWidth().onGloballyPositioned { target.covers = it }) {
             // Round down in pixels so rounding three covers never creates a phantom scroll step.
             val width = with(androidx.compose.ui.platform.LocalDensity.current) {
                 val available = constraints.maxWidth - 2 * (24.dp.roundToPx() + 12.dp.roundToPx())
                 (available / 3).toDp().coerceIn(88.dp, 148.dp)
             }
-            if (row.books.isEmpty()) {
+            if (slots.isEmpty()) {
                 Box(Modifier.fillMaxWidth().height(width * 1.38f + 6.dp)
                     .semantics { contentDescription = "Drop on ${row.name}" }, contentAlignment = Alignment.Center) {
                     Text("Drop a book here", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                 }
             } else LazyRow(state = state, contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                itemsIndexed(order.ids, key = { _, id -> id }) { index, id ->
-                    val book = byId.getValue(id)
+                // A gap belongs to its slot, never follow it to the other end of a shelf.
+                itemsIndexed(slots, key = { index, id -> id ?: index }) { index, id ->
+                    if (id == null) {
+                        Spacer(Modifier.width(width).height(width * 1.38f))
+                        return@itemsIndexed
+                    }
+                    val book = byId[id] ?: pending?.book?.takeIf { it.id == id } ?: return@itemsIndexed
                     val action = if (editing) order.handle(id, false) else Modifier.combinedClickable(
                         onClick = { onBook(book) }, onLongClickLabel = "Book options", onLongClick = { onOptions(book) })
                     Box(Modifier.width(width).height(width * 1.38f)
-                        .animateItem()
+                        .animateItem(fadeInSpec = null, placementSpec = tween(220, easing = FastOutSlowInEasing), fadeOutSpec = null)
                         .graphicsLayer {
-                            alpha = if (lifted?.source === target && lifted.book.id == id) .22f else 1f
                             rotationZ = (motion?.value ?: 0f) * if (index % 2 == 0) 1f else -1f
                         }
                         .semantics { contentDescription = book.title; stateDescription = libraryBookStatus(book) }
