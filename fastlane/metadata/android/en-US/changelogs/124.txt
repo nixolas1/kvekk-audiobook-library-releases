@@ -1,0 +1,4 @@
+- Choose how far playback rewinds after a pause and how long it takes to reach that limit.
+- Set the sleep timer to stop after several chapters and see the estimated listening time.
+- Find purchase and library options in each source card.
+- Improved safety for downloads, companion books and playback controls.
