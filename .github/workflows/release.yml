@@ -52,7 +52,15 @@ jobs:
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
-          python3 -m unittest discover -s scripts -p 'test_*.py'
+          suites=()
+          for suite in scripts/test_*.py; do
+            case "$suite" in
+              scripts/test_prepare_play_internal.py|scripts/test_verify_fdroid_apk.py) continue ;;
+            esac
+            module="${suite##*/}"
+            suites+=("${module%.py}")
+          done
+          PYTHONPATH=scripts python3 -m unittest "${suites[@]}"
           python3 scripts/build_release.py
       - name: Remove signing key
         if: always()

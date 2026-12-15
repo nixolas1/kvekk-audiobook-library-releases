@@ -93,6 +93,14 @@ android {
         resources.excludes += setOf("META-INF/AL2.0", "META-INF/LGPL2.1", "META-INF/INDEX.LIST", "META-INF/DEPENDENCIES")
     }
 }
+androidComponents {
+    if (providers.gradleProperty("enablePlay").orNull != "true") {
+        beforeVariants(selector().withFlavor("distribution" to "play")) { it.enable = false }
+    }
+    if (providers.gradleProperty("enableFdroid").orNull != "true") {
+        beforeVariants(selector().withFlavor("distribution" to "fdroid")) { it.enable = false }
+    }
+}
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)

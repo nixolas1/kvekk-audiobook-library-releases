@@ -20,6 +20,8 @@ Builds:
     subdir: app
     gradle:
       - fdroid
+    gradleprops:
+      - enableFdroid=true
     rm:
       - app/libs/ffmpeg-audio-6.0.4.aar
     ndk: 27.0.12077973

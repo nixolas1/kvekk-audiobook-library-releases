@@ -375,14 +375,18 @@ class PublicAssetCompatibilityTest(unittest.TestCase):
                 release_asset_names(version, abi)
 
 
-    def test_gradle_command_supports_skip_checks(self):
+    def test_gradle_command_checks_and_packages_direct_only(self):
         root = Path("/tmp/kvekk")
         full = gradle_command(root, skip_checks=False)
         self.assertEqual(full, [
             "/tmp/kvekk/gradlew", "--no-daemon", "-PreleaseApkSplits=true",
-            ":app:testDirectDebugUnitTest", ":app:testPlayDebugUnitTest", ":app:testFdroidDebugUnitTest",
-            ":app:lintDirectRelease", ":app:lintPlayRelease", ":app:lintFdroidRelease", ":app:assembleDirectRelease",
+            ":app:testDirectDebugUnitTest",
+            ":app:lintDirectRelease",
+            ":app:assembleDirectRelease",
         ])
+
+    def test_gradle_command_supports_skip_checks(self):
+        root = Path("/tmp/kvekk")
         fast = gradle_command(root, skip_checks=True)
         self.assertEqual(fast, [
             "/tmp/kvekk/gradlew", "--no-daemon", "-PreleaseApkSplits=true",

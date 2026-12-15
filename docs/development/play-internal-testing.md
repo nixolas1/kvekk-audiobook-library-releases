@@ -1,5 +1,7 @@
 # Google Play internal-test handoff
 
+Google Play internal testing is on hold. A future manual bundle build requires `-PenablePlay=true`. The `scripts/prepare_play_internal.py` helper passes that flag automatically.
+
 Prepared from official Google guidance on 30 November 2026. This is a manual handoff, not evidence of a registered account, uploaded bundle, accepted policy or live test. [Public distribution](public-distribution.md) still owns the GitHub channel; [phone updates](phone-updates.md) owns signing and version safety.
 
 ## Account and app record
