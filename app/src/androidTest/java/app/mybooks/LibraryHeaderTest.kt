@@ -381,6 +381,82 @@ class LibraryHeaderTest {
         } finally { runBlocking { app.library.deleteList(list.id) } }
     }
 
+    @Test fun bookshelfFooterCreatesListWithoutChangingSelection() {
+        val prefs = app.getSharedPreferences("library_display", 0)
+        val oldMode = prefs.all["bookshelf"] as? Boolean
+        val originalLists = runBlocking { app.library.dao.allLists() }
+        val assets = InstrumentationRegistry.getInstrumentation().context.assets
+        val covers = List(3) { File(app.cacheDir, "footer-qa-$it.jpg") }
+        val name = "Weekend listens"
+        try {
+            val titles = listOf("Dungeon Crawler Carl", "Carl’s Doomsday Scenario", "The Dungeon Anarchist’s Cookbook")
+            covers.forEachIndexed { index, cover ->
+                assets.open("website-fixtures/cover-$index.jpg").use { input -> cover.outputStream().use(input::copyTo) }
+                save(Book(id = "footer-$index", title = titles[index], author = "Matt Dinniman",
+                    addedAt = 1000L - index, coverUrl = cover.toURI().toString()))
+            }
+            prefs.edit().putBoolean("bookshelf", true).commit()
+            app.preferences.update(app.preferences.state.value.copy(theme = ThemeMode.DARK))
+            launch()
+            val footer = compose.onNodeWithText("Create a list")
+            waitText("Create a list")
+            footer.assertIsDisplayed().assertHasClickAction()
+            DesignCapture.capture(compose, "bookshelf-create-list", hasText("Create a list"),
+                "Library in Bookshelf view with three saved books and the list prompt", ThemeMode.DARK, "library-header")
+            footer.performClick()
+            waitText("New list")
+            compose.onNodeWithText("Save").assertIsNotEnabled()
+            click("Cancel")
+            waitGone(hasText("New list"))
+            assertEquals(originalLists, runBlocking { app.library.dao.allLists() })
+            clickDescription("Library display")
+            click("Edit shelves")
+            waitText("Done")
+            footer.assertDoesNotExist()
+            click("Done")
+            waitText("Create a list")
+            footer.performClick()
+            waitText("New list")
+            compose.onNode(hasSetTextAction()).performTextInput(name)
+            DesignCapture.capture(compose, "bookshelf-name-list", hasText(name),
+                "Direct list creation from the Bookshelf footer", ThemeMode.DARK, "library-header")
+            click("Save")
+            waitText("List created. Long-press a book and choose Manage lists.")
+            compose.onNodeWithText("All lists").assertIsDisplayed()
+            val created = runBlocking { app.library.dao.allLists() }.minus(originalLists.toSet()).single()
+            assertEquals(name, created.name)
+            compose.onNodeWithText(name).assertDoesNotExist()
+            compose.onNodeWithContentDescription(titles.first()).performTouchInput { longClick() }
+            waitText("Manage lists")
+            click("Manage lists")
+            waitText(name)
+            click(name)
+            click("Done")
+            waitText("2 shelves · 3 books")
+            compose.onNodeWithText(name).assertIsDisplayed()
+            assertTrue(runBlocking { app.library.dao.allListMemberships() }.contains(LibraryListMembership(created.id, "footer-0")))
+            clickDescription("Search library")
+            until { exists(hasSetTextAction()) }
+            footer.assertDoesNotExist()
+            clickDescription("Close search")
+            waitText("Create a list")
+            footer.performScrollTo().assertIsDisplayed()
+            DesignCapture.capture(compose, "bookshelf-added-list", hasText("Create a list"),
+                "New list becomes a shelf after assigning the first book", ThemeMode.DARK, "library-header")
+            click("All lists")
+            waitText("New list")
+            click(name)
+            waitText("1 shelf · 1 book")
+            footer.assertDoesNotExist()
+        } finally {
+            runBlocking {
+                app.library.dao.allLists().filter { it.name == name && it !in originalLists }.forEach { app.library.deleteList(it.id) }
+            }
+            covers.forEach { it.delete() }
+            prefs.edit().apply { if (oldMode == null) remove("bookshelf") else putBoolean("bookshelf", oldMode) }.commit()
+        }
+    }
+
     @Test fun customListSearchAndSortSurviveDownloadsRoundTrip() {
         val (first, _, _) = seed()
         val list = runBlocking { app.library.createList("Weekend listening") }

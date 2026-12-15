@@ -67,7 +67,7 @@ import kotlinx.coroutines.flow.first
     descending: Boolean = sort.defaultDescending, onDirection: (Boolean) -> Unit = {}, searchActive: Boolean = query.isNotBlank(),
     selectedListId: String? = null, lists: List<LibraryList> = emptyList(), memberships: List<LibraryListMembership> = emptyList(),
     onManageBookLists: (Book) -> Unit = {}, cloudConnected: Boolean = false,
-    onConnectCloud: () -> Unit = {}) {
+    onConnectCloud: () -> Unit = {}, onCreateList: (String) -> Unit = {}) {
     val context = LocalContext.current
     val displayPrefs = remember(context) { context.getSharedPreferences("library_display", android.content.Context.MODE_PRIVATE) }
     var seriesView by rememberSaveable { mutableStateOf(displayPrefs.getBoolean("series", true)) }
@@ -81,6 +81,7 @@ import kotlinx.coroutines.flow.first
             books.filter { book -> if (id == "default") book.id !in memberIds else book.id in memberIds }
         }
     }
+    var creatingList by rememberSaveable { mutableStateOf(false) }
     var displayOpen by remember { mutableStateOf(false) }
     var selection by remember { mutableStateOf<LibrarySelection?>(null) }
     var sortOpen by remember { mutableStateOf(false) }
@@ -299,6 +300,20 @@ import kotlinx.coroutines.flow.first
                 BookshelfRow(byId.getValue(id), allById.getValue(id), rowOrder, arranging, onBook,
                     onOptions = { selection = LibrarySelection(it.title, listOf(it), false) })
             }
+            if (bookRows.isNotEmpty() && selectedListId == null && !arranging && !searchActive && query.isBlank()) {
+                item(key = "create-list", contentType = "create-list") {
+                    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { creatingList = true }
+                        .padding(horizontal = 24.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.primary)
+                        Column {
+                            Text("Create a list", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                            Text("Each list becomes a shelf when you add a book.",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
         } else if (seriesView && !continueOpen) {
             shelves.forEach { shelf ->
                 item(key = "heading/${shelf.key}", contentType = "shelf-heading") {
@@ -389,6 +404,10 @@ import kotlinx.coroutines.flow.first
         }
     }
     }
+    if (creatingList) LibraryListNameDialog(onDismiss = { creatingList = false }, onSave = { name ->
+        creatingList = false
+        onCreateList(name)
+    })
     if (sortOpen) LibrarySortSheet(sort, descending, onSort, onDirection, onDismiss = { sortOpen = false })
     selection?.let { selected ->
         LibraryActionsSheet(selected, bookActions, onManageBookLists, onBrowseSeries, onLibraryAction,
