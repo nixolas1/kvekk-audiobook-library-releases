@@ -24,7 +24,7 @@ Return (normally <=300 words):
 - Remaining blocker, or "none".
 ```
 
-Example: a bounded Gemini Carbon or Gemini Neon worker can audit the three specified workflow documents for contradictory release instructions and return up to five findings with section references. It must not infer that historical evidence is current policy or edit unrelated documents. The coordinator verifies each claim against source before adopting it.
+A bounded worker can audit three specified workflow documents for contradictory release instructions and return up to five findings with section references. It must not infer that historical evidence is current policy or edit unrelated documents. The coordinator verifies each claim against source before adopting it.
 
 For implementation, assign independent files after settling the shared interface. A worker owning a UI component must not also edit root navigation if the coordinator owns it. If two tasks need the same file, serialize them or let the coordinator integrate their proposed changes.
 
