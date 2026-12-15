@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
-from audio_quality_diagnostic import inspect
+from audio_quality_diagnostic import inspect, parse_streamhash
 
 
 def native_tools_work():
@@ -20,6 +20,40 @@ def native_tools_work():
 
 
 class AudioQualityDiagnosticTest(unittest.TestCase):
+    def test_streamhash_v1_normalizes_sha256(self):
+        self.assertEqual('a' * 64, parse_streamhash('0,a,SHA256=' + 'A' * 64 + '\n'))
+
+    def test_streamhash_v2_uses_packet_hash_instead_of_extradata(self):
+        payload = '6fcc1f6eef67fbfba6024bd6fee101340b1e2775c0ae60a90829f73a7da384c8'
+        output = f"""#format: stream checksums
+#version: 2
+#hash: SHA256
+#extradata 0,                               5, e1d9202ffd952e4a2732fa1093c81702a05a553570e848fb8e670c958c05c101
+#software: Lavf63.16.100
+#tb 0: 1/44100
+#media_type 0: audio
+#codec_id 0: aac
+#sample_rate 0: 44100
+#channel_layout_name 0: mono
+#stream#, size, hash
+0,        2241, {payload}
+"""
+        self.assertEqual(payload, parse_streamhash(output))
+
+    def test_invalid_streamhash_rejects_ambiguous_or_missing_payload_without_exposing_output(self):
+        header = '#format: stream checksums\n#version: 2\n#hash: SHA256\n'
+        digest = 'a' * 64
+        for output in (
+            'private title=' + digest,
+            '0,a,SHA256=invalid',
+            header + '#extradata 0, 5, ' + digest,
+            header + f'0, 10, {digest}\n1, 10, {digest}\n',
+            header + '0, 10, invalid',
+        ):
+            with self.subTest(output=output):
+                with self.assertRaisesRegex(ValueError, '^Audio payload hash unavailable$'):
+                    parse_streamhash(output)
+
     @unittest.skipUnless(native_tools_work(), 'Working ffmpeg/ffprobe required')
     def test_remux_preserves_payload_while_a_different_recording_does_not(self):
         with tempfile.TemporaryDirectory() as scratch:

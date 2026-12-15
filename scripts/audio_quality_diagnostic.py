@@ -8,6 +8,7 @@ Payload equality proves remux preservation, not perceptual playback equivalence.
 import argparse
 import json
 from pathlib import Path
+import re
 import subprocess
 
 
@@ -19,6 +20,18 @@ def run(tool, args):
         # Native diagnostics can contain filenames, metadata or signed URLs.
         raise ValueError(f'{tool} could not inspect playable local audio') from None
     return result.stdout
+
+
+def parse_streamhash(output):
+    lines = output.strip().splitlines()
+    if lines[:3] == ['#format: stream checksums', '#version: 2', '#hash: SHA256']:
+        rows = [line for line in lines if not line.startswith('#')]
+        match = re.fullmatch(r'0,\s*[0-9]+,\s*([0-9a-fA-F]{64})', rows[0]) if len(rows) == 1 else None
+    else:
+        match = re.fullmatch(r'0,a,SHA256=([0-9a-fA-F]{64})', output.strip())
+    if match is None:
+        raise ValueError('Audio payload hash unavailable')
+    return match.group(1).lower()
 
 
 def inspect(path):
@@ -33,11 +46,9 @@ def inspect(path):
     if not streams:
         raise ValueError('Input has no audio stream')
     # Stream-copy hashing compares compressed packet payload, ignoring MP4 metadata/timestamps.
-    digest = run('ffmpeg', ['-i', local, '-map', '0:a:0', '-c:a', 'copy',
-        '-f', 'streamhash', '-hash', 'sha256', '-']).strip().split('=')[-1]
-    if len(digest) != 64 or any(c not in '0123456789abcdefABCDEF' for c in digest):
-        raise ValueError('Audio payload hash unavailable')
-    return {**streams[0], 'compressed_audio_sha256': digest.lower()}
+    digest = parse_streamhash(run('ffmpeg', ['-i', local, '-map', '0:a:0', '-c:a', 'copy',
+        '-f', 'streamhash', '-hash', 'sha256', '-']))
+    return {**streams[0], 'compressed_audio_sha256': digest}
 
 
 def main():
