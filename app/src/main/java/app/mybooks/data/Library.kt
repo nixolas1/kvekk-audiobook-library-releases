@@ -107,6 +107,8 @@ interface LibraryDao {
     @Query("SELECT * FROM library_lists ORDER BY createdAt, id") suspend fun allLists(): List<LibraryList>
     @Query("SELECT * FROM library_list_memberships") fun observeListMemberships(): Flow<List<LibraryListMembership>>
     @Query("SELECT * FROM library_list_memberships") suspend fun allListMemberships(): List<LibraryListMembership>
+    @Query("SELECT DISTINCT listId FROM library_list_memberships WHERE bookId IN (:bookIds)")
+    suspend fun listIdsForBooks(bookIds: Set<String>): List<String>
     @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertList(list: LibraryList)
     @Query("UPDATE library_lists SET name = :name WHERE id = :id") suspend fun renameList(id: String, name: String): Int
     @Query("DELETE FROM library_lists WHERE id = :id") suspend fun deleteList(id: String)
@@ -461,9 +463,34 @@ class LibraryRepository(private val context: Context) {
 
     /** Replace the complete selection atomically; deleting a list never removes its books. */
     suspend fun setBookLists(bookId: String, listIds: Set<String>) = database.withTransaction {
-        check(dao.storedBook(bookId) != null) { "This book was removed." }
+        replaceBookLists(bookListMembers(bookId), listIds)
+    }
+
+    /** A drag changes only its source and destination. Read current memberships inside the write transaction. */
+    suspend fun moveBookBetweenLists(bookId: String, from: String, to: String) = database.withTransaction {
+        val members = bookListMembers(bookId)
+        val current = dao.listIdsForBooks(members).toSet()
+        check(if (from == "default") current.isEmpty() else from in current) {
+            "This book is no longer in the original list."
+        }
+        if (from == to) return@withTransaction
+        val remaining = current - from
+        if (to == "default") {
+            check(remaining.isEmpty()) { "Remove this book from its other lists before moving it to Default." }
+            replaceBookLists(members, emptySet())
+        } else {
+            replaceBookLists(members, remaining + to)
+        }
+    }
+
+    private suspend fun bookListMembers(bookId: String): Set<String> {
+        val books = dao.allBooks()
+        check(books.any { it.id == bookId }) { "This book was removed." }
+        return libraryIdentityMemberIds(books, setOf(bookId))
+    }
+
+    private suspend fun replaceBookLists(members: Set<String>, listIds: Set<String>) {
         check(dao.allLists().map { it.id }.toSet().containsAll(listIds)) { "A selected list was removed. Try again." }
-        val members = libraryIdentityMemberIds(dao.allBooks(), setOf(bookId))
         members.forEach { id ->
             if (listIds.isNotEmpty()) {
                 // Choosing a list is an explicit save, independent of a past-read rating.

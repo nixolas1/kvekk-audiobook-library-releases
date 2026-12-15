@@ -67,7 +67,8 @@ import kotlinx.coroutines.flow.first
     descending: Boolean = sort.defaultDescending, onDirection: (Boolean) -> Unit = {}, searchActive: Boolean = query.isNotBlank(),
     selectedListId: String? = null, lists: List<LibraryList> = emptyList(), memberships: List<LibraryListMembership> = emptyList(),
     onManageBookLists: (Book) -> Unit = {}, cloudConnected: Boolean = false,
-    onConnectCloud: () -> Unit = {}, onCreateList: (String) -> Unit = {}) {
+    onConnectCloud: () -> Unit = {}, onCreateList: (String) -> Unit = {},
+    onMoveBook: suspend (bookId: String, from: String, to: String) -> Unit = { _, _, _ -> }) {
     val context = LocalContext.current
     val displayPrefs = remember(context) { context.getSharedPreferences("library_display", android.content.Context.MODE_PRIVATE) }
     var seriesView by rememberSaveable { mutableStateOf(displayPrefs.getBoolean("series", true)) }
@@ -134,20 +135,30 @@ import kotlinx.coroutines.flow.first
     val shelfStates = remember { mutableMapOf<String, androidx.compose.foundation.lazy.LazyListState>() }
     val bookshelfState = androidx.compose.foundation.lazy.rememberLazyListState()
     val allRows = completedProjection?.second.orEmpty()
-    val bookRows = remember(allRows, shown, selectedListId) {
+    val bookRows = remember(allRows, shown, selectedListId, arranging) {
         if (allRows.isEmpty()) return@remember emptyList<BookListShelf>()
         val visible = shown.mapTo(mutableSetOf()) { it.id }
         allRows.mapNotNull { row ->
             if (selectedListId != null && row.id != selectedListId) return@mapNotNull null
             val members = row.books.filter { it.id in visible }
-            if (members.isEmpty()) null else row.copy(books = members)
+            if (members.isEmpty() && !(arranging && selectedListId == null)) null else row.copy(books = members)
         }
     }
     val rowOrder = rememberShelfOrder(bookshelfState, "rows", bookRows.map { it.id }, allRows.map { it.id }, arranging)
+    val scope = rememberCoroutineScope()
+    val move by rememberUpdatedState(onMoveBook)
+    val drag = remember(bookshelfState) {
+        BookshelfDrag(bookshelfState, context.getSharedPreferences("bookshelf_order", android.content.Context.MODE_PRIVATE), scope) {
+            id, from, to -> move(id, from, to)
+        }
+    }
+    drag.multiple = remember(memberships) {
+        memberships.groupingBy { it.bookId }.eachCount().filterValues { it > 1 }.keys
+    }
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
     if (projection == null && books.isNotEmpty()) {
         Text("Loading library…", Modifier.fillMaxWidth().padding(24.dp), color = Muted)
-    } else LazyColumn(modifier = Modifier.fillMaxSize(), state = if (continueOpen) continueListState else if (bookshelf) bookshelfState else listState, contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    } else LazyColumn(modifier = Modifier.fillMaxSize().then(if (arranging) drag.gestures() else Modifier), state = if (continueOpen) continueListState else if (bookshelf) bookshelfState else listState, contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (continueOpen) item(key = "continue-header") {
             Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { continueOpen = false }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to library") }
@@ -297,7 +308,7 @@ import kotlinx.coroutines.flow.first
             val byId = bookRows.associateBy { it.id }
             val allById = allRows.associateBy { it.id }
             items(rowOrder.ids, key = { it }, contentType = { "book-list-shelf" }) { id ->
-                BookshelfRow(byId.getValue(id), allById.getValue(id), rowOrder, arranging, onBook,
+                BookshelfRow(byId.getValue(id), allById.getValue(id), rowOrder, drag, arranging, onBook,
                     onOptions = { selection = LibrarySelection(it.title, listOf(it), false) })
             }
             if (bookRows.isNotEmpty() && selectedListId == null && !arranging && !searchActive && query.isBlank()) {
@@ -403,6 +414,7 @@ import kotlinx.coroutines.flow.first
             } }
         }
     }
+    BookshelfOverlay(drag)
     }
     if (creatingList) LibraryListNameDialog(onDismiss = { creatingList = false }, onSave = { name ->
         creatingList = false
