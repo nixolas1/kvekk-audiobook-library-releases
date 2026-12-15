@@ -772,7 +772,9 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                             onBrowseFollow = { discoveryTarget = discoveryFollows(listOf(it)).firstOrNull(); tab = 1 },
                             onBrowseSeries = { name, author -> librarySeriesTarget = DiscoveryTarget("series", name, author) }, onLibraryAction = ::libraryAction,
                             sourceNames = sources.associate { it.id to it.name }, refreshing = libraryRefreshing, onRefresh = ::refreshLibrary,
-                            cloudConnected = cloudState.connection?.connected == true, onConnectCloud = {
+                            cloudConnected = cloudState.connection?.connected == true, suggestionsEnabled = settings.librarySuggestions, playerOpen = playerOpen,
+                            // The save control reports the outcome itself, so repository failures must reach it uncaught.
+                            onSaveSuggestedList = { name, bookIds -> app.library.createSuggestedList(name, bookIds) }, onConnectCloud = {
                                 if (cloudState.connection?.connected == true && cloudState.connection?.libraryId != null) refreshLibrary()
                                 else { tab = 2; profilePage = "source:audiobookshelf" }
                             },
@@ -1276,6 +1278,10 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
         ToggleRow("Use cover colors in player", "Blend the book cover's colors into the player background.", settings.playerArtworkGradient) {
             onUpdate(settings.copy(playerArtworkGradient = it))
         }
+        ToggleRow("Library suggestions", "Tap the sparkle in Library to find your next listen or build a list.", settings.librarySuggestions) {
+            onUpdate(settings.copy(librarySuggestions = it))
+        }
+        if (settings.librarySuggestions) LibrarySuggestionsModelStatus()
         if (DistributionChannel.supportsInAppUpdates) ToggleRow("Show app updates", "Show new releases at the top of Profile.", settings.showUpdateNotice) {
             onUpdate(settings.copy(showUpdateNotice = it))
         }

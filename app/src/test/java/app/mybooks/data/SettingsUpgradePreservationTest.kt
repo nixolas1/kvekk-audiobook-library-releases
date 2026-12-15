@@ -117,6 +117,7 @@ class SettingsUpgradePreservationTest {
             "libbyDownloadMethod" to LibbyDownloadMethod.WEB.name,
             "libbySingleM4b" to true,
             "playerArtworkGradient" to false,
+            "librarySuggestions" to true,
             "legacy_unrecognized_key" to "keep-intact",
         ))
         // Also verifies fallback when context.applicationContext returns null.
@@ -153,6 +154,7 @@ class SettingsUpgradePreservationTest {
             libbySingleM4b = true,
             libbyDownloadMethod = LibbyDownloadMethod.WEB,
             playerArtworkGradient = false,
+            librarySuggestions = true,
         )
         assertEquals(expected, restored.state.value)
 
@@ -173,6 +175,7 @@ class SettingsUpgradePreservationTest {
             "nighttimeBlackTheme" to true,        // valid sibling Boolean
             "sleepFadeSeconds" to 120,            // valid sibling Int
             "libbyDownloadMethod" to LibbyDownloadMethod.WEB.name, // valid sibling String
+            "librarySuggestions" to "yes",     // String instead of Boolean
         ))
         val context = FakePrefsContext(mutableMapOf("preferences" to prefs))
         val loaded = Preferences(context).state.value
@@ -188,6 +191,7 @@ class SettingsUpgradePreservationTest {
         assertTrue(loaded.nighttimeBlackTheme)
         assertEquals(120, loaded.sleepFadeSeconds)
         assertEquals(LibbyDownloadMethod.WEB, loaded.libbyDownloadMethod)
+        assertFalse("Suggestions stay off until the listener opts in", loaded.librarySuggestions)
     }
 
     @Test fun seekPreferencePreservesSavedIntervalsAcrossUpgrade() {

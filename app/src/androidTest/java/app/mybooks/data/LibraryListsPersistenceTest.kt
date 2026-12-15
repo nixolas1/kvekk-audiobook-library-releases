@@ -135,4 +135,54 @@ class LibraryListsPersistenceTest {
             listOf(first.id, second.id, restoredList.id).forEach { app.library.deleteList(it) }
         }
     }
+
+    @Test fun suggestedListSavesAdditivelyInOneTransactionAndRejectsStaleOrEmptySelections(): Unit = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(context.packageName == "app.mybooks.redesignqa")
+        val app = context.applicationContext as AudiobookApp
+        val dao = app.library.dao
+        val key = UUID.randomUUID().toString()
+        val saved = Book(id = "saved-$key", title = "Dune", author = "Frank Herbert", sourceId = "audible", sourceBookId = "asin-$key")
+        val downloaded = saved.copy(id = "downloaded-$key", sourceId = "audiobookbay", sourceBookId = "release-$key", acquisitionUri = "magnet:fixture")
+        val other = Book(id = "other-$key", title = "Other", author = "Someone")
+        val owned = mutableListOf(saved, downloaded, other)
+        val existing = app.library.createList("Existing $key")
+        val created = mutableListOf<LibraryList>()
+        val repo = DiscoveryRepository(dao, { CatalogSearchBatch(emptyList(), emptyMap(), 0) }, { emptyList() }, canRemoveRatingRecord = { true })
+        try {
+            listOf(saved, downloaded, other).forEach { dao.save(it) }
+            app.library.setBookLists(other.id, setOf(existing.id))
+            try { app.library.createSuggestedList("Cozy picks $key", setOf(other.id, "missing-$key")); fail("Expected a removed-book failure") }
+            catch (_: IllegalStateException) { }
+            try { app.library.createSuggestedList("   ", setOf(other.id)); fail("Expected a name failure") } catch (_: IllegalArgumentException) { }
+            try { app.library.createSuggestedList("Empty picks $key", emptySet()); fail("Expected an empty-selection failure") } catch (_: IllegalArgumentException) { }
+            assertTrue(dao.allLists().none { it.name == "Cozy picks $key" || it.name == "Empty picks $key" })
+            assertEquals(listOf(LibraryListMembership(existing.id, other.id)), dao.allListMemberships().filter { it.bookId == other.id })
+
+            val list = app.library.createSuggestedList("  Cozy picks $key  ", setOf(saved.id, other.id))
+            created += list
+            assertEquals("Cozy picks $key", list.name)
+            val memberships = dao.allListMemberships()
+            assertEquals(setOf(saved.id, downloaded.id, other.id), memberships.filter { it.listId == list.id }.map { it.bookId }.toSet())
+            assertEquals(setOf(existing.id, list.id), memberships.filter { it.bookId == other.id }.map { it.listId }.toSet())
+            assertTrue(memberships.contains(LibraryListMembership(existing.id, other.id)))
+
+            val candidate = CatalogBook("list-fixture", "$key-undo", "Fixture $key undo", "Fixture author")
+            val undo = repo.rateFinished(candidate, "liked")
+            val rated = dao.allBooks().single { it.sourceId == candidate.sourceId && it.sourceBookId == candidate.id }
+            owned += rated
+            assertTrue(rated.isReadStatusOnly)
+            val ratedList = app.library.createSuggestedList("Rated picks $key", setOf(rated.id))
+            created += ratedList
+            assertFalse(dao.book(rated.id)!!.isReadStatusOnly)
+            repo.undoFinishedRating(undo)
+            assertNotNull(dao.book(rated.id))
+            assertFalse(dao.book(rated.id)!!.isReadStatusOnly)
+            assertTrue(dao.allListMemberships().contains(LibraryListMembership(ratedList.id, rated.id)))
+        } finally {
+            created.forEach { app.library.deleteList(it.id) }
+            owned.forEach { dao.removeBook(it) }
+            app.library.deleteList(existing.id)
+        }
+    }
 }

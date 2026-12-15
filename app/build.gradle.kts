@@ -74,6 +74,7 @@ android {
     testOptions { unitTests.isReturnDefaultValues = true }
     listOf("direct", "play").forEach { flavor ->
         sourceSets[flavor].kotlin.directories.add("src/cast/java")
+        sourceSets[flavor].kotlin.directories.add("src/genai/java")
     }
     listOf("direct", "fdroid").forEach { flavor ->
         sourceSets[flavor].kotlin.directories.add("src/companion/java")
@@ -86,6 +87,9 @@ android {
     listOf("testDirect", "testFdroid").forEach { testSet ->
         sourceSets[testSet].kotlin.directories.add("src/testCompanion/java")
         sourceSets[testSet].resources.directories.add("src/testCompanion/resources")
+    }
+    listOf("testDirect", "testPlay").forEach { testSet ->
+        sourceSets[testSet].kotlin.directories.add("src/testGenai/java")
     }
     sourceSets["androidTest"].assets.directories.add("$projectDir/schemas")
     packaging {
@@ -143,6 +147,10 @@ dependencies {
         add(cfg, "com.arthenica:smart-exception-java:0.2.1")
         add(cfg, "androidx.media3:media3-cast:$media3")
         add(cfg, "androidx.mediarouter:mediarouter:1.8.1")
+    }
+    // Gemini Nano through ML Kit GenAI Prompt needs Google's AICore; F-Droid ships the stub engine instead.
+    for (cfg in listOf("directImplementation", "playImplementation")) {
+        add(cfg, "com.google.mlkit:genai-prompt:1.0.0")
     }
     // F-Droid builds without checked-in binary blobs; Maven Central provides LGPL-3.0 FFmpegKit + smart-exception.
     add("fdroidImplementation", "dev.ffmpegkit-maintained:ffmpeg:6.0.4")

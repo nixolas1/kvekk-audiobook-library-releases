@@ -455,6 +455,28 @@ class LibraryRepository(private val context: Context) {
         return list
     }
 
+    /**
+     * One transaction saves the list and its first members, so a removed book or a failed insert leaves no empty
+     * list behind. Memberships elsewhere are untouched; choosing a list is an explicit save, exactly as in [setBookLists].
+     */
+    suspend fun createSuggestedList(name: String, bookIds: Set<String>): LibraryList {
+        val listName = normalizedLibraryListName(name)
+        require(bookIds.isNotEmpty()) { "Choose at least one book for this list." }
+        return database.withTransaction {
+            val books = dao.allBooks()
+            check(books.map { it.id }.toSet().containsAll(bookIds)) { "A selected book was removed. Try again." }
+            val members = libraryIdentityMemberIds(books, bookIds)
+            val list = LibraryList(name = listName)
+            dao.insertList(list)
+            members.forEach { id ->
+                dao.protectRatingRecord(id)
+                dao.book(id)?.takeIf { it.isReadStatusOnly }?.let { dao.save(it.asLibraryAddition()) }
+                dao.addListMembership(LibraryListMembership(list.id, id))
+            }
+            list
+        }
+    }
+
     suspend fun renameList(id: String, name: String) {
         check(dao.renameList(id, normalizedLibraryListName(name)) == 1) { "This list was removed." }
     }
