@@ -6,6 +6,16 @@ Custom lists organize existing library books. A book can belong to several lists
 
 List membership follows the app's narrowly matched legacy Audible-save/ABB-download pair, while unrelated recordings remain separate. Editing membership replaces the selected lists atomically. Assigning a book to one or more custom lists is an explicit library save: it promotes a read-status-only record while preserving completion and progress, and keeps the book if its past-read rating is later undone or removed. Passive migration and an empty list assignment leave read-status-only records unchanged.
 
+## Library suggestions on Android
+
+Suggestions are off by default. Turn on **Profile → Appearance & storage → Library suggestions**, then tap the sparkle beside the sort control in a populated Library. Turning it off hides the shortcut and keeps your saved lists.
+
+Suggestions use books already in your library and run on your device. **Next up** looks for books you haven’t started and respects known series order. **Similar** finds shared authors, narrators or series. **Short** finds unfinished books under two hours. **More → Resume** shows books in progress.
+
+Choose **List** to build a draft. Without Gemini Nano, try a keyword like “space” or leave the field blank for an automatic selection. Tap **Save list**, edit the name, uncheck any books you want to leave out, then tap **Save**. This creates a new list and keeps existing memberships.
+
+On supported devices, the setting shows whether Gemini Nano is ready and offers **Download model** if needed. Basic suggestions work without a download. When ready, Nano can rank picks and match list themes. **More** also offers **Mood** and **Summary**. Summaries use the selected book’s description and may contain errors.
+
 ## Portable backup
 
 Profile → Backup & restore exports a versioned JSON document containing books, listening positions, completion, custom lists and their memberships, bookmarks and notes, follows, discovery feedback, and listening/sound preferences. Audio files, sign-ins, acquisition credentials, source plugins, download jobs, Series picks rankings, the listening action log, series display choice, device equalizer profiles and their switch, and separate skip/automatic-rewind preferences are not included. Keep a separate copy of your audio. Backups contain reading history and notes: store them privately.
