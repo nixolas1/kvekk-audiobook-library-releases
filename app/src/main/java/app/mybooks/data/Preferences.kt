@@ -39,6 +39,8 @@ data class ListeningSettings(
     val libbySingleM4b: Boolean = false,
     val libbyDownloadMethod: app.mybooks.downloads.LibbyDownloadMethod = app.mybooks.downloads.LibbyDownloadMethod.NATIVE,
     val playerArtworkGradient: Boolean = true,
+    /** Off until the listener opts in; only then does the Library show the Suggestions action and touch the on-device model. */
+    val librarySuggestions: Boolean = false,
 )
 class Preferences(context: Context) {
     private val prefs = (context.applicationContext ?: context).getSharedPreferences("preferences", Context.MODE_PRIVATE)
@@ -90,7 +92,8 @@ class Preferences(context: Context) {
         autoSleepOnlyWhileCharging = safeBoolean("autoSleepOnlyWhileCharging", false),
         libbyDownloadMethod = app.mybooks.downloads.LibbyDownloadMethod.fromSaved(safeString("libbyDownloadMethod", null)),
         libbySingleM4b = safeBoolean("libbySingleM4b", false),
-        playerArtworkGradient = safeBoolean("playerArtworkGradient", true)))
+        playerArtworkGradient = safeBoolean("playerArtworkGradient", true),
+        librarySuggestions = safeBoolean("librarySuggestions", false)))
     private fun readTime(key: String, fallback: PlayerTime) =
         PlayerTime.entries.firstOrNull { it.name == safeString(key, null) } ?: fallback
     val state = mutable.asStateFlow()
@@ -120,6 +123,7 @@ class Preferences(context: Context) {
             .putString("libbyDownloadMethod", value.libbyDownloadMethod.name)
             .putBoolean("libbySingleM4b", value.libbySingleM4b)
             .putBoolean("playerArtworkGradient", value.playerArtworkGradient)
+            .putBoolean("librarySuggestions", value.librarySuggestions)
             .putFloat("playbackSpeed", value.playbackSpeed.coerceIn(.5f, 2f)).apply()
         mutable.value = value
         listeners.removeAll { it.get() == null }

@@ -68,7 +68,9 @@ import kotlinx.coroutines.flow.first
     selectedListId: String? = null, lists: List<LibraryList> = emptyList(), memberships: List<LibraryListMembership> = emptyList(),
     onManageBookLists: (Book) -> Unit = {}, cloudConnected: Boolean = false,
     onConnectCloud: () -> Unit = {}, onCreateList: (String) -> Unit = {},
-    onMoveBook: suspend (bookId: String, from: String, to: String) -> Unit = { _, _, _ -> }) {
+    onMoveBook: suspend (bookId: String, from: String, to: String) -> Unit = { _, _, _ -> },
+    suggestionsEnabled: Boolean = false, onSaveSuggestedList: (suspend (String, Set<String>) -> Unit)? = null,
+    playerOpen: Boolean = false) {
     val context = LocalContext.current
     val displayPrefs = remember(context) { context.getSharedPreferences("library_display", android.content.Context.MODE_PRIVATE) }
     var seriesView by rememberSaveable { mutableStateOf(displayPrefs.getBoolean("series", true)) }
@@ -104,6 +106,11 @@ import kotlinx.coroutines.flow.first
     }
     var continueOpen by rememberSaveable { mutableStateOf(false) }
     BackHandler(continueOpen) { continueOpen = false }
+    var assistantOpen by rememberSaveable { mutableStateOf(false) }
+    // Turning suggestions off in Profile must not reopen a sheet whose saved state says it was open.
+    LaunchedEffect(suggestionsEnabled, playerOpen, books.isEmpty()) {
+        if (!suggestionsEnabled || playerOpen || books.isEmpty()) assistantOpen = false
+    }
     // This destination does not change the listener's saved library settings.
     val projectionRequest = remember(listBooks, excludedSources, filter, sort, query, sourceNames, seriesView, descending, continueOpen, bookshelf) {
         LibraryProjectionRequest(listBooks, excludedSources, if (continueOpen) "All" else filter,
@@ -218,6 +225,12 @@ import kotlinx.coroutines.flow.first
                         Icon(Icons.Rounded.ExpandMore, null, Modifier.size(20.dp))
                     }
 
+                }
+                // Suggestions only make sense with a populated library and an opt-in; nothing runs until the listener asks.
+                if (suggestionsEnabled && !arranging && books.isNotEmpty()) IconButton(onClick = { assistantOpen = true }, modifier = Modifier.size(48.dp).semantics {
+                    contentDescription = "Suggestions"
+                }) {
+                    Icon(Icons.Rounded.AutoAwesome, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Box {
                     IconButton(onClick = { sourceOpen = true }, modifier = Modifier.size(48.dp).semantics {
@@ -431,6 +444,8 @@ import kotlinx.coroutines.flow.first
         LibraryActionsSheet(selected, bookActions, onManageBookLists, onBrowseSeries, onLibraryAction,
             onDismiss = { selection = null })
     }
+    if (suggestionsEnabled && assistantOpen && !playerOpen && books.isNotEmpty()) LibraryAssistantSheet(books, follows, onBook = onBook, onManageBookLists = onManageBookLists,
+        onDismiss = { assistantOpen = false }, onSaveSuggestedList = onSaveSuggestedList)
 
 }
 

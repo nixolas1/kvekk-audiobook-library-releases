@@ -36,7 +36,7 @@
     <string name="profile_playback">Playback</string>
     <string name="profile_playback_detail">Sleep timer and listening preferences</string>
     <string name="profile_appearance">Appearance &amp; storage</string>
-    <string name="profile_appearance_detail">Theme and audio folder</string>
+    <string name="profile_appearance_detail">Theme, library suggestions and audio folder</string>
     <string name="profile_backup_detail">Library, progress and preferences</string>
     <string name="profile_about_detail">Support, privacy and licenses</string>
 </resources>
