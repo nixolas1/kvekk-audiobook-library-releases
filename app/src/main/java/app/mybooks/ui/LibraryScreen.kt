@@ -152,6 +152,12 @@ import kotlinx.coroutines.flow.first
             id, from, to -> move(id, from, to)
         }
     }
+    // Wait for both Room and the saved order, independent of which lazy rows are composed.
+    drag.pending?.let { pending ->
+        if (!bookshelf || (!drag.saving && !pending.awaitingProjection(allRows, bookRows))) {
+            SideEffect { drag.clearPending() }
+        }
+    }
     drag.multiple = remember(memberships) {
         memberships.groupingBy { it.bookId }.eachCount().filterValues { it > 1 }.keys
     }

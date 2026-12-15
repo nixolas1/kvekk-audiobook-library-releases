@@ -45,7 +45,24 @@ internal class ShelfTarget(val row: BookListShelf, val all: BookListShelf, val o
 }
 
 internal data class LiftedBook(val book: Book, val source: ShelfTarget, val bounds: Rect, val down: Offset)
-internal data class ShelfDrop(val shelf: ShelfTarget, val gap: Int, val marker: Float)
+internal data class ShelfDrop(val shelf: ShelfTarget, val gap: Int)
+internal data class PendingDrop(val book: Book, val from: BookListShelf, val to: BookListShelf, val ids: List<String>) {
+    // A move into an overlapping list may leave the destination unchanged. Check the
+    // entire source shelf even if it has scrolled out of composition or disappeared.
+    fun awaitingProjection(allRows: List<BookListShelf>, visibleRows: List<BookListShelf>): Boolean =
+        allRows.any { row -> row.id == from.id && row.books.any { it.id == book.id } } &&
+            visibleRows.any { it == to }
+}
+
+// null is a real, cover-sized space. The lifted book is rendered only in the viewport overlay.
+// Retain a trailing slot on the source while hovering elsewhere so even a scrolled last page
+// stays anchored and the original scroll position can be restored on cancellation.
+internal fun previewShelfSlots(ids: List<String>, lifted: String, source: Boolean, gap: Int?): List<String?> =
+    when {
+        gap != null -> insertShelfBook(ids, lifted, gap).map { if (it == lifted) null else it }
+        source -> (ids - lifted) + listOf(null)
+        else -> ids
+    }
 
 /** The viewport owns the pointer, so recycling the original shelf cannot terminate the gesture. */
 internal class BookshelfDrag(
@@ -62,6 +79,8 @@ internal class BookshelfDrag(
     var pointer by mutableStateOf(Offset.Zero)
         private set
     var drop by mutableStateOf<ShelfDrop?>(null)
+        private set
+    var pending by mutableStateOf<PendingDrop?>(null)
         private set
     var saving by mutableStateOf(false)
         private set
@@ -92,16 +111,26 @@ internal class BookshelfDrag(
 
     private fun update(point: Offset) {
         pointer = point
-        drop = at(point)?.let { target ->
-            val layout = target.state.layoutInfo
-            val visible = layout.visibleItemsInfo
-            val x = point.x - layout.beforeContentPadding
-            val next = visible.firstOrNull { x <= it.offset + it.size / 2f + 1 }
-            val gap = next?.index ?: visible.lastOrNull()?.let { it.index + 1 } ?: 0
-            val marker = if (next != null) next.offset - layout.mainAxisItemSpacing / 2f
-                else visible.lastOrNull()?.let { it.offset + it.size + layout.mainAxisItemSpacing / 2f } ?: 0f
-            ShelfDrop(target, gap, marker + layout.beforeContentPadding)
+        val next = at(point)?.let { target ->
+            // Hit-test the unmodified slots. Animated covers and the extra target gap
+            // must never feed their transient positions back into the insertion index.
+            val state = target.state
+            val layout = state.layoutInfo
+            val width = layout.visibleItemsInfo.firstOrNull()?.size ?: return@let ShelfDrop(target, 0)
+            val step = width + layout.mainAxisItemSpacing
+            val x = point.x - layout.beforeContentPadding + state.firstVisibleItemScrollOffset
+            val count = target.order.ids.size
+            val origin = lifted
+            val gap = if (origin != null && target.row.id == origin.source.row.id) {
+                // Shift the neighbor once the lifted cover crosses halfway into its slot.
+                val index = state.firstVisibleItemIndex + kotlin.math.floor((x + layout.mainAxisItemSpacing / 2f) / step).toInt()
+                if (index > target.order.ids.indexOf(origin.book.id)) index + 1 else index
+            } else {
+                state.firstVisibleItemIndex + kotlin.math.ceil((x - width / 2f - 1f) / step).toInt()
+            }
+            ShelfDrop(target, gap.coerceIn(0, count))
         }
+        drop = next
     }
 
     fun gestures() = Modifier.onGloballyPositioned { viewport = it }.pointerInput(this) {
@@ -153,6 +182,8 @@ internal class BookshelfDrag(
         }
     }
 
+    fun clearPending() { pending = null }
+
     private fun finish(origin: LiftedBook, destination: ShelfDrop) {
         val source = origin.source
         val target = destination.shelf
@@ -166,6 +197,7 @@ internal class BookshelfDrag(
             scope.launch { messages.showSnackbar("This book is in other lists. Use Manage lists to move it to Default.") }
             return
         }
+        pending = PendingDrop(origin.book, source.row, target.row, visible)
         saving = true
         scope.launch {
             try {
@@ -178,8 +210,10 @@ internal class BookshelfDrag(
                     .putString(toKey, JSONArray(ordered).toString()).apply()
                 revision++
             } catch (ex: CancellationException) {
+                pending = null
                 throw ex
             } catch (_: Exception) {
+                pending = null
                 scope.launch { messages.showSnackbar("Couldn’t move book. Try again.") }
             } finally { saving = false }
         }

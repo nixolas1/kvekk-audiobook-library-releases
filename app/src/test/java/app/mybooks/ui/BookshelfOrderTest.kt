@@ -31,6 +31,36 @@ class BookshelfOrderTest {
         assertEquals(listOf("c", "a", "b"), insertShelfBook(listOf("a", "b", "c"), "c", 0))
     }
 
+    @Test fun pendingOverlapResolvesWhenOffscreenSourceChangesOrFilterReplacesTarget() {
+        val book = Book("a", "First")
+        val source = BookListShelf("one", "One", listOf(book))
+        val target = BookListShelf("two", "Two", listOf(book))
+        val move = PendingDrop(book, source, target, listOf(book.id))
+        val before = listOf(source, target)
+        assertEquals(true, move.awaitingProjection(before, before))
+        assertEquals(false, move.awaitingProjection(listOf(source.copy(books = emptyList()), target), listOf(target)))
+        assertEquals(false, move.awaitingProjection(listOf(target), listOf(target)))
+        assertEquals(false, move.awaitingProjection(before, listOf(target.copy(books = emptyList()))))
+    }
+
+    @Test fun previewMovesNeighborsAndPreservesScrolledSourceExtent() {
+        val ids = listOf("a", "b", "c")
+        assertEquals(listOf("b", null, "c"), previewShelfSlots(ids, "a", true, 2))
+        assertEquals(listOf("b", "c", null), previewShelfSlots(ids, "a", true, null))
+        assertEquals(listOf("a", "b", "c"), ids)
+    }
+
+    @Test fun destinationPreviewHasOneGapAndMatchesDropEvenWhenAlreadyOnShelf() {
+        for (ids in listOf(emptyList(), listOf("b", "c"), listOf("a", "b", "c"))) {
+            for (gap in 0..ids.size) {
+                val slots = previewShelfSlots(ids, "a", false, gap)
+                assertEquals(1, slots.count { it == null })
+                assertEquals(false, "a" in slots)
+                assertEquals(insertShelfBook(ids, "a", gap), slots.map { it ?: "a" })
+            }
+        }
+    }
+
     @Test fun firstFilteredReorderKeepsHiddenBookOrShelfInPlace() {
         assertEquals(listOf("c", "b", "a"),
             mergeShelfOrder(emptyList(), listOf("a", "b", "c"), listOf("c", "a")))
