@@ -167,7 +167,9 @@ struct CompanionReaderView: View {
                 .accessibilityIdentifier("companion-import")
         } label: {
             Label("Reader options", systemImage: "ellipsis").labelStyle(.iconOnly)
+                .foregroundStyle(palette.primary)
         }
+        .tint(palette.primary)
         .accessibilityIdentifier("companion-options")
     }
 

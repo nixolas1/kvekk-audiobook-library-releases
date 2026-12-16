@@ -82,6 +82,7 @@ struct RootView: View {
         .background { palette.background.ignoresSafeArea() }
         .tint(palette.primary)
         .preferredColorScheme(resolvedAppearance.scheme)
+        .environment(\.colorScheme, resolvedAppearance.scheme ?? colorScheme)
         .environment(\.listenerPalette, palette)
         .environment(\.listenerPreferences, preferences)
         .environment(\.playerOutputControls, outputControls)

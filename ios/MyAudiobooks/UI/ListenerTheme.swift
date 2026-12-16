@@ -89,44 +89,36 @@ enum ListenerAppearance: String, CaseIterable {
 struct ListenerAppearancePicker: View {
     @AppStorage(ListenerAppearance.key) private var appearance = ListenerAppearance.system
     @Environment(\.listenerPalette) private var palette
-
-    private var label: some View {
-        Text("Appearance").foregroundStyle(palette.onSurface)
-    }
-    private var selected: some View {
-        HStack(spacing: 6) {
-            Text(appearance.label)
-            Image(systemName: "chevron.up.chevron.down").font(.caption).accessibilityHidden(true)
-        }.foregroundStyle(palette.primary)
-    }
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var choosing = false
 
     var body: some View {
-        Menu {
-            Picker("Appearance", selection: $appearance) {
-                ForEach(ListenerAppearance.allCases, id: \.self) { choice in
-                    Text(choice.label).tag(choice)
-                }
-            }.pickerStyle(.inline)
-        } label: {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    label.fixedSize()
-                    Spacer(minLength: 0)
-                    selected.fixedSize()
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    label
-                    selected
-                }.fixedSize(horizontal: false, vertical: true)
+        Button { choosing = true } label: {
+            ListenerAdaptiveRow {
+                Text("Appearance").foregroundStyle(palette.onSurface)
+                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                HStack(spacing: 6) {
+                    Text(appearance.label)
+                    Image(systemName: "chevron.up.chevron.down").font(.caption).accessibilityHidden(true)
+                }.foregroundStyle(palette.primary)
             }
             .font(.body)
             .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
         .accessibilityLabel("Appearance")
         .accessibilityValue(appearance.label)
-        .tint(palette.primary)
+        .confirmationDialog("Appearance", isPresented: $choosing, titleVisibility: .visible) {
+            ForEach(ListenerAppearance.allCases, id: \.self) { choice in
+                Button(choice.label) { appearance = choice }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("\(appearance.label) selected")
+        }
     }
 }
 
@@ -212,12 +204,17 @@ struct ListenerIconButton: View {
     var body: some View { Button(action: action) { Image(systemName: symbol).font(.title3).frame(width: 48, height: 48).contentShape(Rectangle()) }.buttonStyle(.borderless).accessibilityLabel(label) }
 }
 struct ListenerPageStyle: ViewModifier {
+    let nativeControlColors: Bool
     @Environment(\.listenerPalette) private var palette
+    @ViewBuilder
     func body(content: Content) -> some View {
-        content.font(.body)
+        let page = content.font(.body)
             .scrollContentBackground(.hidden)
             .background { palette.background.ignoresSafeArea() }
-            .foregroundStyle(palette.onSurface, palette.onSurfaceVariant)
+        // A native Stepper uses the page's secondary foreground for its entire
+        // track. Keep semantic fills on forms that use these controls.
+        if nativeControlColors { page }
+        else { page.foregroundStyle(palette.onSurface, palette.onSurfaceVariant) }
     }
 }
 private struct ListenerProminentStyle: ViewModifier {
@@ -232,7 +229,9 @@ private struct ListenerProminentStyle: ViewModifier {
 }
 
 extension View {
-    func listenerPage() -> some View { modifier(ListenerPageStyle()) }
+    func listenerPage(nativeControlColors: Bool = false) -> some View {
+        modifier(ListenerPageStyle(nativeControlColors: nativeControlColors))
+    }
     func listenerProminent() -> some View { modifier(ListenerProminentStyle()) }
 }
 

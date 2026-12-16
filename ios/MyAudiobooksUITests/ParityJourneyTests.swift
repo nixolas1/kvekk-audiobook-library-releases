@@ -183,6 +183,24 @@ final class ParityJourneyTests: XCTestCase {
         minimize(app)
         assertValue("Downloads", of: collection)
         ready(app.staticTexts["Ready to play"])
+        tap(app.tabBars.buttons["Profile"])
+        let preferences = app.buttons["Downloads"]
+        reveal(preferences, in: app)
+        tap(preferences)
+        ready(app.navigationBars["Downloads"])
+        let concurrency = app.steppers["downloads-concurrency"]
+        reveal(concurrency, in: app)
+        assertValue("2", of: concurrency)
+        capture("downloads-concurrency-intermediate", app)
+        let decrease = concurrency.buttons["downloads-concurrency-Decrement"]
+        let increase = concurrency.buttons["downloads-concurrency-Increment"]
+        tap(decrease)
+        assertValue("1", of: concurrency)
+        tap(increase)
+        tap(increase)
+        assertValue("3", of: concurrency)
+        tap(decrease)
+        assertValue("2", of: concurrency)
     }
 
     @MainActor func testFreshNativeSourcesShowOptInAndAccountAdapters() {
@@ -402,13 +420,18 @@ final class ParityJourneyTests: XCTestCase {
         let increment = stepper.buttons["sleep-chapter-count-Increment"]
         let decrement = stepper.buttons["sleep-chapter-count-Decrement"]
         XCTAssertTrue(decrement.exists)
-        XCTAssertFalse(decrement.isEnabled)
-        XCTAssertTrue(increment.isEnabled)
+        assertValue("1 of 2 chapters", of: stepper)
+        // UIKit exposes both adjustable actions as enabled at the bounds.
+        // Check their actual effect and ensure neither boundary wraps.
+        decrement.tap()
+        XCTAssertEqual(start.label, "Stop at End of Chapter")
+        assertValue("1 of 2 chapters", of: stepper)
         capture("timer-first-chapter-light", app)
         tap(increment)
         XCTAssertTrue(start.wait(for: \.label, toEqual: "Stop After 2 Chapters", timeout: 5))
-        XCTAssertFalse(increment.isEnabled)
-        XCTAssertTrue(decrement.isEnabled)
+        increment.tap()
+        XCTAssertEqual(start.label, "Stop After 2 Chapters")
+        assertValue("2 of 2 chapters", of: stepper)
         ready(app.staticTexts["After Finale"])
         tap(start)
         ready(timer)
@@ -571,8 +594,10 @@ final class ParityJourneyTests: XCTestCase {
         XCTAssertLessThanOrEqual(cover.frame.maxY, position.frame.minY)
         XCTAssertLessThanOrEqual(position.frame.maxY, toggle.frame.minY)
         capture("player-expanded-light", app)
-        minimize(app)
         let expand = app.buttons["player-expand"]
+        cover.swipeDown()
+        ready(expand)
+        XCTAssertTrue(toggle.waitForNonExistence(timeout: 5))
         XCTAssertEqual(expand.label, "Open Now Playing, Listening fixture")
         capture("player-library-accessory-light", app)
         tap(expand)
@@ -604,6 +629,7 @@ final class ParityJourneyTests: XCTestCase {
         XCTAssertFalse(app.buttons["companion-next"].isEnabled)
         capture("companion-local-afterword-light", app)
         tap(app.buttons["companion-close"])
+        XCTAssertTrue(app.buttons["companion-close"].waitForNonExistence(timeout: 5))
         ready(toggle)
         XCTAssertEqual(toggle.label, "Play")
         XCTAssertEqual(try XCTUnwrap(elapsed(position)), paused)

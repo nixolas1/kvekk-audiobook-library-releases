@@ -21,11 +21,12 @@ extension EnvironmentValues {
 
 /// Native settings and file selection keep the same page and grouped row colors as the library.
 struct ListenerFlow<Content: View>: View {
+    var nativeControlColors = false
     @ViewBuilder let content: () -> Content
     @Environment(\.listenerPalette) private var palette
     var body: some View {
         Form { content().listRowBackground(palette.surface) }
-            .listenerPage()
+            .listenerPage(nativeControlColors: nativeControlColors)
     }
 }
 

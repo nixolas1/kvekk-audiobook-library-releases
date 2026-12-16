@@ -371,8 +371,6 @@ struct PlayerView: View {
                             }), in: 0...max(0, player.chapters.count - 1)) {
                                 Text("Intro chapters: \(numbering.introCount)").foregroundStyle(palette.onSurface)
                             }
-                            .tint(nil as Color?)
-                            .foregroundStyle(.primary, .secondary)
                         }
                     }.listRowBackground(palette.surface)
                     ForEach(Array(player.chapters.enumerated()), id: \.element.id) { index, chapter in
@@ -399,7 +397,7 @@ struct PlayerView: View {
                         }.listRowBackground(palette.surface).id(index).accessibilityValue(index == player.currentTrackIndex ? "Current File" : "")
                     }
                 }
-            }.listenerPage().onAppear { proxy.scrollTo(hasChapters ? player.currentChapterIndex ?? 0 : player.currentTrackIndex, anchor: .center) }
+            }.listenerPage(nativeControlColors: true).onAppear { proxy.scrollTo(hasChapters ? player.currentChapterIndex ?? 0 : player.currentTrackIndex, anchor: .center) }
         }.navigationTitle(hasChapters ? "Chapters" : "Files")
     }
     @ViewBuilder private func panelContent(_ route: PlayerPanelRoute) -> some View {

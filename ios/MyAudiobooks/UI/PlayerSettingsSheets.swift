@@ -7,10 +7,12 @@ private struct ListeningSettingsSheet<Content: View>: View {
     @Environment(\.listenerPalette) private var palette
     let title: String
     let onClose: () -> Void
+    var nativeControlColors = false
     @ViewBuilder let content: () -> Content
     var body: some View {
         NavigationStack {
-            ListenerFlow(content: content).navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+            ListenerFlow(nativeControlColors: nativeControlColors, content: content)
+                .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark", action: onClose).labelStyle(.iconOnly).foregroundStyle(palette.primary) } }
         }
         .tint(palette.primary)
@@ -83,7 +85,7 @@ struct SleepTimerPanel: View {
 
     var body: some View {
         let options = player.sleepChapterOptions
-        ListeningSettingsSheet(title: "Sleep Timer", onClose: onClose) {
+        ListeningSettingsSheet(title: "Sleep Timer", onClose: onClose, nativeControlColors: true) {
             if player.sleepTarget != nil {
                 Section("Current Timer") {
                     if let remaining = player.sleepRemainingSeconds {
@@ -169,9 +171,8 @@ struct SleepTimerPanel: View {
                     }
                 }
             }
-            .tint(nil as Color?)
-            .foregroundStyle(.primary, .secondary)
             .accessibilityIdentifier("sleep-chapter-count")
+            .accessibilityValue(options.count == 1 ? "1 of 1 chapter" : "\(count) of \(options.count) chapters")
             VStack(alignment: .leading, spacing: 4) {
                 Text("About \(clockLabel(selected.remaining)) left").font(.headline).monospacedDigit()
                 Text("After \(title)").font(.subheadline).foregroundStyle(palette.onSurfaceVariant).fixedSize(horizontal: false, vertical: true)

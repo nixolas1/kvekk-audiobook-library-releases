@@ -64,7 +64,7 @@ struct ProfileView: View {
                     .frame(height: 176).listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
-        }.listStyle(.plain)
+        }.listStyle(.insetGrouped)
             .scrollEdgeEffectStyle(.hard, for: .bottom)
     }
 }
@@ -124,8 +124,10 @@ struct AppearanceStorageView: View {
     @State private var service: FolderImportService
     @State private var choosing = false
     @State private var showFolder = false
+    @AppStorage(ListenerAppearance.key) private var appearance = ListenerAppearance.system
     @Environment(\.dismiss) private var dismiss
     @Environment(\.listenerPalette) private var palette
+    private var barScheme: ColorScheme? { appearance.resolved(nighttimeBlackActive: player.nighttimeBlackActive).scheme }
     init(store: LibraryStore, player: PlaybackService) { self.store = store; self.player = player; _service = State(initialValue: FolderImportService(library: store)) }
     var body: some View {
         ListenerFlow {
@@ -158,6 +160,9 @@ struct AppearanceStorageView: View {
             if service.isWorking { ProgressView("Reading folder…") }
             if let error = service.errorMessage { Text(error).foregroundStyle(.red) }
         }.navigationTitle("Storage and Display").navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.visible, for: .navigationBar, .tabBar)
+            .toolbarColorScheme(barScheme, for: .navigationBar, .tabBar)
+            .tint(palette.primary)
             .scrollEdgeEffectStyle(.hard, for: .vertical)
             .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { result in
                 if case .success(let url) = result { Task { await service.choose(url); if service.errorMessage == nil { showFolder = true } } }
@@ -190,7 +195,7 @@ struct DownloadPreferencesView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var error: String?
     var body: some View {
-        ListenerFlow {
+        ListenerFlow(nativeControlColors: true) {
             Section {
                 Picker("Download network", selection: Binding(get: { downloads.networkPolicy.mode }, set: { mode in
                     do { try downloads.networkPolicy.setMode(mode) } catch { self.error = error.localizedDescription }
@@ -217,9 +222,9 @@ struct DownloadPreferencesView: View {
                     Text("Torrent Downloads: \(torrents.maximumConcurrentDownloads)")
                         .foregroundStyle(palette.onSurface)
                 }
-                .foregroundStyle(.primary, .secondary)
                 .accessibilityLabel("Simultaneous Torrent Downloads")
                 .accessibilityValue("\(torrents.maximumConcurrentDownloads)")
+                .accessibilityIdentifier("downloads-concurrency")
             } header: { Text("Simultaneous Downloads") } footer: {
                 Text("Applies to direct torrent downloads. File downloads use a separate queue. Lowering this limit lets current transfers finish.")
             }
