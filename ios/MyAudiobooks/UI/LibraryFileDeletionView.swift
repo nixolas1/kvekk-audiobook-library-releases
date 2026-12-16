@@ -2,8 +2,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct LibraryFileDeletionView: View {
+    @Environment(\.listenerPalette) private var palette
     let bookIDs: Set<String>
     @Bindable var library: LibraryStore
+    @Environment(SourceCatalog.self) private var catalog
     @Environment(PlaybackService.self) private var player
     @Environment(DownloadStore.self) private var downloads
     @Environment(NativeTorrentStore.self) private var torrents
@@ -20,9 +22,9 @@ struct LibraryFileDeletionView: View {
     init(bookID: String, library: LibraryStore) { self.bookIDs = [bookID]; self.library = library }
     init(bookIDs: Set<String>, library: LibraryStore) { self.bookIDs = bookIDs; self.library = library }
     var body: some View {
-        List {
+        ListenerList {
             Section {
-                Text("Choose individual files to delete. Deleting an app copy keeps the book, duration, bookmarks and listening position. Original files require a separate Files selection.").foregroundStyle(.secondary)
+                Text("Choose individual files to delete. Deleting an app copy keeps the book, duration, bookmarks and listening position. Original files require a separate Files selection.").foregroundStyle(palette.onSurfaceVariant)
                 Button("Choose an Original File…") { choosing = true }.disabled(busy)
             }
             Section("Review Files") {
@@ -31,23 +33,24 @@ struct LibraryFileDeletionView: View {
                         VStack(alignment: .leading) {
                             Text(file.url.lastPathComponent)
                             Text(file.blocked ?? (file.managed ? "App copy" : "Selected original — app copy stays"))
-                                .font(.subheadline).foregroundStyle(.secondary)
+                                .font(.subheadline).foregroundStyle(palette.onSurfaceVariant)
                         }
                     }.disabled(busy || file.blocked != nil)
                 }
-                if files.isEmpty { Text("No deletable audio files were found.").foregroundStyle(.secondary) }
-                Button("Delete Selected Files", role: .destructive) { confirm = true }.disabled(busy || selected.isEmpty)
+                if files.isEmpty { Text("No deletable audio files were found.").foregroundStyle(palette.onSurfaceVariant) }
+                Button("Delete Selected Files", role: .destructive) { confirm = true }
+                    .foregroundStyle(.red).disabled(busy || selected.isEmpty)
             }
             if busy { Section { ProgressView("Deleting selected files…"); Button("Cancel Remaining") { operation?.cancel() } } }
-            if !outcomes.isEmpty { Section("Results") { ForEach(outcomes) { result in VStack(alignment: .leading) { Text(result.name); Text(result.message).font(.subheadline).foregroundStyle(.secondary) } }; Button("Review Remaining Files") { review() } } }
-            if let failureMessage { Section { Text(failureMessage).foregroundStyle(.secondary) } }
+            if !outcomes.isEmpty { Section("Results") { ForEach(outcomes) { result in VStack(alignment: .leading) { Text(result.name); Text(result.message).font(.subheadline).foregroundStyle(palette.onSurfaceVariant) } }; Button("Review Remaining Files") { review() } } }
+            if let failureMessage { Section { Text(failureMessage).foregroundStyle(palette.onSurfaceVariant) } }
         }.navigationTitle("Delete Audio Files").navigationBarTitleDisplayMode(.inline)
             .onAppear { if files.isEmpty { review() } }
             .onDisappear { operation?.cancel(); release() }
-            .confirmationDialog("Permanently Delete Selected Files?", isPresented: $confirm, titleVisibility: .visible) {
-                Button("Delete \(selected.count) Files", role: .destructive) { remove() }
+            .alert("Permanently Delete Selected Files?", isPresented: $confirm) {
+                Button(selected.count == 1 ? "Delete 1 File" : "Delete \(selected.count) Files", role: .destructive) { remove() }
                 Button("Cancel", role: .cancel) {}
-            } message: { Text("Only the reviewed files will be removed. This cannot be undone.") }
+            } message: { Text(AudioFileDeletion.confirmation(files.filter { selected.contains($0.id) })) }
             .fileImporter(isPresented: $choosing, allowedContentTypes: [.audio], allowsMultipleSelection: false) { result in
                 do {
                     guard let url = try result.get().first else { return }
@@ -67,7 +70,11 @@ struct LibraryFileDeletionView: View {
     private func release() { for url in grants { url.stopAccessingSecurityScopedResource() }; grants = [] }
     private func remove() {
         if let current = player.currentBookID, bookIDs.contains(current) { player.checkpointProgress(); player.stop() }
-        for id in bookIDs { downloads.cancelForBook(id); torrents.cancelForBook(id) }
+        for id in bookIDs {
+            downloads.cancelForBook(id)
+            torrents.cancelForBook(id)
+            (catalog.provider("soulseek") as? SoulseekProvider)?.cancelForBook(id)
+        }
         for draft in cloud.drafts where bookIDs.contains(draft.bookID) { cloud.cancel(id: draft.id) }
         let chosen = files.filter { selected.contains($0.id) }; busy = true; outcomes = []
         operation = Task { @MainActor in

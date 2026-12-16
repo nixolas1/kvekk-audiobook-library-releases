@@ -1,6 +1,6 @@
-# Native iPhone app in progress
+# Kvekk for iPhone
 
-Native SwiftUI/SwiftData/AVAudioEngine app for iOS 26+, with a narrow Kotlin Multiplatform `SharedCore` framework. The personal-use app is being developed toward Android parity; the current checkpoint does not complete that goal. See [parity backlog](../docs/development/ios-parity-backlog.md) and [iOS plan](../docs/future-plans/ios-app.md). Do not add `.md` files to `ios/` root; keep persistent iOS docs under `docs/`.
+The iOS 26+ app uses SwiftUI, SwiftData, AVAudioEngine and a Kotlin Multiplatform `SharedCore` framework. See the [current parity and verification limits](../docs/development/ios-parity-backlog.md#current-ios-status) and the [iPhone plan](../docs/future-plans/ios-app.md). Keep additional iOS documentation under `docs/`.
 
 ## Build and test
 
@@ -29,38 +29,66 @@ Simulator app: `ios/DerivedData/Build/Products/Debug-iphonesimulator/MyAudiobook
 KMP/Android regression checks:
 
 ```sh
-./gradlew :shared-core:jvmTest :shared-core:iosSimulatorArm64Test :app:compileDebugKotlin :app:testDebugUnitTest
+./gradlew :shared-core:jvmTest :shared-core:iosSimulatorArm64Test :app:compileDirectDebugKotlin :app:testDirectDebugUnitTest
 ./gradlew :shared-core:linkDebugFrameworkIosArm64 :shared-core:linkDebugFrameworkIosSimulatorArm64
 ```
 
-## Implemented boundary
+## Library and listening
 
-Local Files import copies audio into app-managed storage and preserves originals. **Library + → Import or rescan folder** (also in Settings) previews bounded scans, remembers selected folder access and skips unchanged imports. Changed chapter sets require explicit relink; lost access never deletes saved books. SwiftData V2 stores recording metadata, progress, follows, bookmarks and listening history, with a tested V1 migration. Portable Android v1 JSON backups transfer metadata, supported settings and listening records; audio must be relinked explicitly. Restored JSON never grants deletion access to external files.
+Use **Library → Library Options → Import or rescan folder** to review a folder in Files. **Profile → Import Audio Files** adds individual files. Kvekk copies audio into its own storage and leaves originals in place. Rescans skip unchanged books and ask before relinking changed chapters. Losing folder access leaves saved records intact. Downloaded audio also lives in the app’s storage. The chosen import folder is not a shared download directory.
 
-Bundled declarative JSON providers offer real catalog search, recording comparison and file resolution: LibriVox/Internet Archive supplies ordered original MP3 files, Open Library supplies metadata, and Audiobook Guild/Deichman Libby offer explicit external store/borrow actions. Queries can select a source; errors are visible and stale searches cancel. Every book-detail origin automatically compares enabled providers. Provider facts and numeric ratings remain per recording; exact external recording actions stay separate from acquisition. Sources settings control enabled providers. Shared catalog normalization, ranking, series parsing and work identity reuse Android rules through KMP.
+Library includes Continue, custom lists, series, saved recordings and previously read books. **Profile → Storage and Display → Library suggestions** enables optional local picks, reading order and keyword lists. Review and rename a draft before saving. Turning suggestions off keeps those lists. Mood matching and summaries require a ready Apple Intelligence model with a supported language.
 
-The native player supports compatible local audio, actual embedded chapters and file fallback chapters, whole-book seeking/skipping, speed, pitch, five EQ bands with headroom, left/right balance, output-specific EQ preferences, bookmarks/notes and returnable listening history. A paused cold restore does not start playback. Explicit resume can rewind according to elapsed pause. Sleep deadline/fade, temporary sleep pace and bounded motion/automatic/nighttime rules are implemented; real sensor, locked-phone and physical output behavior remain unverified.
+Now Playing uses embedded chapters when available and falls back to file chapters. It supports speed, pitch, EQ, balance, bookmarks, history returns, adaptive rewind and sleep by duration or chapter. **Companion book** in the player menu can open an EPUB from Files. Searching Library Genesis sends book information only after confirmation. Use material you have permission to download. **Profile** shows measured listening, session history and calendar views. An old entry without an hour cannot supply an exact time of day. **Profile → Customize frog** previews avatar options and shows which listening and library milestones unlock them. **Play the frog game** is next to the pond.
 
-Durable public downloads, marketplace installation/updates and protected preparation have bounded verification recorded in the checkpoint evidence. Declarative HTML sources, native public Audible and offline Series picks now have bounded verification in the latest batch. Broader provider/discovery coverage and remaining Android parity stay open. File resolution does not imply a completed download. Codec support depends on native decoding. The accessory uses an availability fallback on iOS 26.0; rendered checks use iOS 26.5.
+**Remember Sound per Output** saves five-band EQ, pitch and balance separately on this device for each recognized output. Loudness uses one level across supported local outputs, including wired and Bluetooth headphones. AirPlay and unknown routes bypass Loudness without clearing that level.
 
-Simulator progress is not proof of physical audible output, background/locked-phone reliability, Bluetooth routing or provider authorization. Audible playback while downloading remains a separate proposal, not a shipped capability.
+Shortcuts can **Continue Listening** or **Play a Downloaded Book** by title or author after authentication. These actions use local audio. They ask for a more specific title when several books match.
 
-## Public shelves and TorBox
+## Find books and manage sources
 
-Goodreads: Settings→Sources→Goodreads→Import public shelves. Enter a public profile URL or user ID, choose a shelf, load its preview, select books and import. Existing works/audio/progress are kept; this imports metadata rather than audio. Incomplete results remain labeled.
+Browse **Discover** or use the **Search** tab. Search includes saved aliases and connected Audiobookshelf records. An exact series match offers browsing, following and series order. In details, **Interested** saves a preference. **Finish and rate…** also records completion and offers Undo. Book details compare enabled sources while keeping each recording’s own price, narrator, format and access. Choose a catalog in the source menu, then submit the query or tap **Search Sources**. Switching ordinary catalogs repeats the last submitted query only while its text is unchanged. Drafts, browse topics and peer searches require another submission. **Profile → Manage Sources** and **Search → Source → Manage Sources** open the same settings. With no sources enabled, Search shows **Manage Sources** directly.
 
-TorBox: Settings→TorBox→Connect with your API key→TorBox transfers→Add download. Enter a book title and magnet, check the saved cloud transfer, select audio files and download. View downloads shows local transfer/validation; cloud completion alone is not playable local audio. Existing Book details can add a TorBox transfer without changing provider identity. The API key stays in Keychain; remote files are not deleted. Real TorBox cloud behavior remains unverified without credentials. Direct native peer downloads use the separate Torrent downloads flow below.
+Reorder within audiobook and metadata sections, reset the order or add a reviewed source package. Reordering preserves disabled sources. Turning a source off keeps the account, saved records and audio.
 
-## Direct torrent downloads
+| Source | What to expect |
+|---|---|
+| LibriVox and Internet Archive | Public recordings can offer ordered original audio files. Metadata sources such as Open Library can help identify a book. |
+| Goodreads | Choose **Goodreads → Import public shelves** in Manage Sources. Enter a public profile URL or user ID, preview the shelf and select metadata to import. Existing audio and progress stay in place. |
+| Audible | Choose a storefront in **Profile → Accounts → Audible**. Sign-in, library and acquisition use that storefront. Supported licenses can supply MP3, AAXC or an eligible alternate AAX download. Widevine and unsupported licenses cannot play in Kvekk. |
+| Kobo, Libro.fm and Downpour | Open each source’s **Manage** page. Check the account or official library for the selected edition. Supported owned files use Downloads. When Downpour cannot confirm an eligible full download, use its official page and import compatible files. Purchases open with the provider. |
+| Libby | **Manage Libby libraries** chooses catalogs. **Libby accounts and loans** manages paired accounts, cards and loans. Check the library and card before borrowing or placing a hold. New transfers default to Native and original parts. Web preparation and a single chaptered M4B are independent choices that stay with each transfer on retry. |
+| Audiobookshelf | Connect to an HTTPS server to browse, stream or download compatible audio. Review progress conflicts and optional uploads in its account screen. |
+| Soulseek | Accept the source terms and use an explicit peer search. All Sources and automatic comparisons skip it. The service sends the password without encryption, so use a unique password. Select only files you have permission to download. |
 
-Settings→Torrent downloads→Add torrent accepts a title and magnet. Loading the file list requests metadata first; audio starts only after explicit selection. Existing Book details→Download with torrent retains that book's identity. Selected pieces are checked before native audio decoding and attachment. Pause/relaunch preserves resume data; Resume rechecks saved pieces. iOS background continuation is requested explicitly and its actual admission status is shown. Denied transfers pause on background; admitted work can expire and checkpoint safely. Cancellation keeps existing library audio. Completed payload/resume staging is removed after durable attachment, with a retry on next launch if cleanup fails.
+Hoopla is hidden on iOS until Kvekk has an authorized playback path. Existing library records are preserved.
 
-The Torrent network picker applies only to direct peer transfers. Unmetered only waits for a known connected, non-expensive path and respects Low Data Mode; improving conditions require explicit Resume. The choice transfers through supported backup settings. Storage is checked before selecting/resuming payload and before the library copy; unknown or insufficient capacity blocks the operation and preserves selection/paused data. A same-volume check conservatively reserves two selected-file copies plus 128 MiB.
+## Transfers and storage
 
-Native `.opus` files are supported with full decode validation and compressed originals retained. Generic `.ogg`/`.oga` remain excluded: the original iOS 26.5 probe decoded Opus but rejected Vorbis. No decoder fallback or transcoding is implemented. The controlled Opus peer journey passed real storage checks and native playback; broader codec/container and physical-device compatibility remain unverified.
+**Profile → Downloads** controls the network policy for file, Audible, TorBox and torrent downloads. Unmetered only waits for a known, unconstrained, non-expensive connection. The separate simultaneous-download limit applies to direct torrents. A completed search or cloud transfer still needs local transfer, validation and attachment before playback.
 
-The original local QA fixture is started with `python3 scripts/ios_torrent_fixture.py --root /tmp/myaudiobooks-ios-torrent-fixture`. It writes a magnet, original WAV hashes and separate metadata/payload counters. Only a DEBUG app launched with both an isolated `-qa-library <UUID>` and `-torrent-fixture` enables this loopback fixture; normal production networking retains its restrictions. No external torrent or recording is used by this fixture.
+- **Kobo** uses one download queue. Open **Manage Sources → Kobo → Manage Kobo** and choose **Save a Copy to Files** beside an eligible downloaded book, or use the action on its recording. It requires the matching connected account, an owned edition and the complete unprotected local recording. Files receives a new folder of numbered audio tracks. Credentials, download records and custom artwork stay private. Saving a copy leaves the original in place. Use Import Audio Files separately to add an exported recording.
+- **TorBox** is under **Profile → Accounts → TorBox**. Connect with an API key, then choose **TorBox transfers → Add Transfer**. Select audio from the prepared transfer. The key stays in Keychain. Disconnecting leaves remote files in place.
+- **Direct torrents** start in **Profile → Downloads → Torrent downloads → Add Torrent** or from a saved book. Request metadata, then select files before downloading. Resume rechecks saved pieces. Storage checks reserve space for staging and attachment. iOS decides whether work can continue in the background. Denial or expiration can pause a transfer.
+- **AudiobookBay** requires one-time source terms and explicit enablement. Choose it in Search and open a recording to review torrent files. The first source torrent offers **Download on This Phone** or **Connect TorBox**. Existing transfers retain their choice. For optional sign-in, use **Manage Sources → AudiobookBay → Source account** and **Verify sign-in**. To reinstall a removed package, choose **Add sources → Official · Included Source Catalog** and review the installation. Installing a package does not grant consent.
+- **Ogg audio** can be selected as `.opus`, `.ogg` or `.oga`. Kvekk uses native decoding when possible. If native decoding fails and the file contains Ogg Vorbis, it can prepare and validate a local M4B copy. That conversion needs extra storage. An extension alone does not establish compatibility.
 
-AudioBookBay is included as a native source. In **Settings → Sources → AudiobookBay**, enable it if your saved source choices leave it off. In **Search**, select **AudiobookBay**, search a title, open a recording and choose **Choose torrent files**. The app resolves that recording, loads torrent metadata, and waits for your explicit audio-file selection before downloading. Saved missing-audio ABB records also offer **Download from AudiobookBay**. If removed, reinstall through **Source marketplace → Included source catalog → AudiobookBay → Preview installation**.
+In packaged SideStore builds, **Profile → Storage and Display → Show app updates** opts into version checks when opening Profile. **Check for updates** works independently. Both need a published version list. Kvekk leaves installation to you in SideStore.
 
-Optional sign-in is under **Settings → Accounts → AudiobookBay** or the source’s **Source account** link. The website opens in an ephemeral browser; complete it yourself and tap **Verify sign-in**. Only an independent, positive protected-page check permits source-scoped cookies to be saved in Keychain. Public search works anonymously; real account sign-in has not been exercised.
+## Backup and recovery
+
+**Profile → Backup and Restore** saves or restores a point-in-time Android-compatible JSON document with supported settings, lists, bookmarks and playback positions. Audio, account credentials, Files permissions and detailed playback history stay outside this document. Relink audio after restoring. Optional weekly backup updates one selected document and asks before replacing an existing file. iOS may delay background work, and a file provider may need to reconnect. A successful local write does not confirm cloud upload or create version history.
+
+If the SwiftData library cannot open, the recovery screen can save a private database copy with its existing sidecars to a destination you select. It may contain personal reading history. Keep it private. It cannot be imported as portable JSON and does not replace the library.
+
+## Verification limits
+
+The [parity ledger](../docs/development/ios-parity-backlog.md#current-ios-status) records the tested snapshots. Simulator checks cannot establish live provider authorization, loan or server changes, protected playback on a real account, physical audio output, hardware routes, locked-phone behavior or background scheduling. CarPlay also requires Apple’s audio entitlement and matching provisioning. Audible playback during download remains outside this implementation.
+
+For the isolated AudiobookBay and unified-book UI journeys, start the original-tone fixture from the repository root.
+
+```sh
+python3 scripts/ios_torrent_fixture.py --root /tmp/myaudiobooks-ios-torrent-fixture --tracker-port 46191 --duration-seconds 12 --block-delay-ms 10
+```
+
+Leave tracker port 46190 closed to exercise fallback. Set `MYAUDIOBOOKS_LOCAL_TORRENT_FIXTURE=1` in the UI **test runner** only while this fixture is available. Otherwise those journeys skip. Each launches a Debug app with a fresh `-qa-library <UUID>`, `-source-fixtures`, `-torrent-fixture` and `-extended-tone-fixture`. The fixture generates two original WAV tones and records metadata and payload counters. No public torrent or recording is needed.

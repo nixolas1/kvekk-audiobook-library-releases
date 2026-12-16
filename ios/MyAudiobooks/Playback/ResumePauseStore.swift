@@ -10,7 +10,8 @@ struct SavedPlaybackPause: Codable, Equatable {
         guard self.bookID == bookID, self.track == track, position.isFinite,
               abs(position - positionSeconds) <= 0.25, at.timeIntervalSince1970.isFinite else { return 0 }
         return PlaybackTimeline.rewindSeconds(pauseSeconds: max(0, now.timeIntervalSince(at)),
-            enabled: preferences.resumeRewindEnabled, maximum: preferences.resumeRewindMaxSeconds)
+            enabled: preferences.resumeRewindEnabled, maximum: preferences.resumeRewindMaxSeconds,
+            maxPauseMinutes: preferences.resumeRewindMaxPauseMinutes)
     }
 }
 

@@ -103,6 +103,8 @@ data class Bookmark(@PrimaryKey val id: String = UUID.randomUUID().toString(), v
 
 @Dao
 interface LibraryDao {
+    @Query("SELECT EXISTS(SELECT 1 FROM library_lists)") suspend fun hasCustomList(): Boolean
+    @Query("SELECT EXISTS(SELECT 1 FROM bookmarks)") suspend fun hasBookmark(): Boolean
     @Query("SELECT * FROM library_lists ORDER BY createdAt, id") fun observeLists(): Flow<List<LibraryList>>
     @Query("SELECT * FROM library_lists ORDER BY createdAt, id") suspend fun allLists(): List<LibraryList>
     @Query("SELECT * FROM library_list_memberships") fun observeListMemberships(): Flow<List<LibraryListMembership>>
@@ -452,6 +454,7 @@ class LibraryRepository(private val context: Context) {
     suspend fun createList(name: String): LibraryList {
         val list = LibraryList(name = normalizedLibraryListName(name))
         dao.insertList(list)
+        FrogRewards(context).earn(FrogReward.FIRST_LIST)
         return list
     }
 
@@ -474,7 +477,7 @@ class LibraryRepository(private val context: Context) {
                 dao.addListMembership(LibraryListMembership(list.id, id))
             }
             list
-        }
+        }.also { FrogRewards(context).earn(FrogReward.FIRST_LIST) }
     }
 
     suspend fun renameList(id: String, name: String) {

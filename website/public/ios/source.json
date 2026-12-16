@@ -1,0 +1,31 @@
+{
+  "apps": [
+    {
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSLocalNetworkUsageDescription": "Kvekk uses your local network to discover Cast devices and stream the downloaded book you choose to them."
+        }
+      },
+      "bundleIdentifier": "app.mybooks.ios",
+      "developerName": "Nixo",
+      "iconURL": "https://kvekk.no/ios/kvekk.png",
+      "localizedDescription": "Find, download and listen to audiobooks on your iPhone.",
+      "name": "Kvekk",
+      "versions": [
+        {
+          "date": "2026-12-16T21:10:34Z",
+          "downloadURL": "https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/ios-v0.7.0/Kvekk-iOS-0.7.0-27.ipa",
+          "localizedDescription": "Kvekk 0.7.0 (27) for iPhone\n\nImport audiobooks from Files, browse your library, listen by chapter and customize your frog.\n\nRequires iOS 26 or later. Open the IPA in SideStore to sign and install it. Back up your library first. Keep the same Apple Account and app ID when updating.\n\nTested on iPhone simulators. Physical devices and live service accounts are still unverified. CarPlay requires separate Apple approval.\n\nThe source ZIP includes the app code, FFmpeg source, third-party notices and instructions for rebuilding and relinking.\n\nAndroid users should use the Android release. This release contains no APK.\n\nKvekk source and relinking instructions\nhttps://github.com/nixolas1/kvekk-audiobook-library-releases/tree/a8f7a525979dd57fa57b91a05adc9d25fef03406\n\nUnmodified FFmpeg source\nhttps://github.com/FFmpeg/FFmpeg/archive/946fcce07b6dcd0331c8cc609192aeff5e1924f8.tar.gz",
+          "minOSVersion": "26.0",
+          "sha256": "54f927076b3224507c6fe386172e1efeef963f3bfb327fe6d549d23258c576eb",
+          "size": 22035079,
+          "version": "0.7.0"
+        }
+      ]
+    }
+  ],
+  "identifier": "no.kvekk.sidestore",
+  "name": "Kvekk",
+  "sourceURL": "https://kvekk.no/ios/source.json"
+}

@@ -4,14 +4,16 @@ import XCTest
 final class FiveFeatureJourneyTests: XCTestCase {
     @MainActor private func launch(_ flags: [String], namespace: String = UUID().uuidString) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-qa-library", namespace, "-source-fixtures"] + flags + ["-AppleInterfaceStyle", "Light"]
+        app.launchArguments = ["-qa-library", namespace, "-source-fixtures"] + flags + ["-appearance", "light"]
         app.launch()
         if app.buttons["Skip setup"].waitForExistence(timeout: 8) { app.buttons["Skip setup"].tap() }
         XCTAssertTrue(app.tabBars.buttons["Library"].waitForExistence(timeout: 10))
         return app
     }
     @MainActor private func capture(_ name: String, _ app: XCUIApplication) {
-        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = name; a.lifetime = .keepAlways; add(a)
+        let screenshot = XCUIScreen.main.screenshot()
+        let a = XCTAttachment(screenshot: screenshot); a.name = name; a.lifetime = .keepAlways; add(a)
+        saveLiveCapture(screenshot, name: name)
     }
     @MainActor func testSoundControls() {
         let app = launch(["-seed-chapter-fixture"])
@@ -38,7 +40,7 @@ final class FiveFeatureJourneyTests: XCTestCase {
         if !loudness.isHittable { app.swipeUp() }
         XCTAssertTrue(loudness.waitForExistence(timeout: 5)); loudness.tap()
         app.buttons["Level 3"].tap()
-        XCTAssertTrue(app.staticTexts["Active on the built-in speaker."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Loudness is active on this output."].waitForExistence(timeout: 5))
         capture("fixture-sound-speaker-level3", app)
         app.swipeDown()
         app.buttons["Reset Sound Settings"].tap()
@@ -123,10 +125,10 @@ final class FiveFeatureJourneyTests: XCTestCase {
         }
         openDetails(); XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Estimated Audible download:'")).firstMatch.waitForExistence(timeout: 5)); capture("synthetic-audible-known-estimate", app)
         app.terminate()
-        app.launchArguments = ["-qa-library", namespace, "-source-fixtures", "-audible-estimate-preview", "unknown", "-AppleInterfaceStyle", "Light"]
+        app.launchArguments = ["-qa-library", namespace, "-source-fixtures", "-audible-estimate-preview", "unknown", "-appearance", "light"]
         app.launch(); openDetails(); XCTAssertTrue(app.staticTexts["Download size unavailable"].waitForExistence(timeout: 5)); capture("synthetic-audible-unknown-estimate", app)
         app.terminate()
-        app.launchArguments = ["-qa-library", namespace, "-source-fixtures", "-audible-estimate-preview", "retry", "-AppleInterfaceStyle", "Light"]
+        app.launchArguments = ["-qa-library", namespace, "-source-fixtures", "-audible-estimate-preview", "retry", "-appearance", "light"]
         app.launch(); openDetails(); XCTAssertTrue(app.staticTexts["Download size unavailable"].waitForExistence(timeout: 5)); capture("synthetic-audible-unavailable-estimate", app)
         app.buttons["Retry Audible size estimate"].tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Estimated Audible download:'")).firstMatch.waitForExistence(timeout: 8))

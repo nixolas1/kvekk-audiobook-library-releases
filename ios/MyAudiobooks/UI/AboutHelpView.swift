@@ -1,4 +1,15 @@
 import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
+
+enum KvekkSupportLinks {
+    static let project = URL(string: "https://github.com/nixolas1/kvekk-audiobook-library-releases")!
+    static let issues = project.appending(path: "issues")
+    static let sourceRequests = URL(string: issues.absoluteString + "?q=is%3Aissue+label%3Asource-request")!
+    static let sources = project.appending(path: "tree/main/marketplace")
+    static let notices = project.appending(path: "blob/main/OPEN_SOURCE_NOTICES.txt")
+    static let lootTable = URL(string: "https://github.com/Feanaroo/loot-table")!
+}
 
 struct SupportDiagnostics: Equatable {
     let appVersion: String
@@ -6,10 +17,24 @@ struct SupportDiagnostics: Equatable {
     let systemVersion: String
     let environment: String
     let architecture: String
-    static func preview(bundle: Bundle = .main, systemVersion: String) -> Self {
+    let timestamp: String
+    let sources: [String]
+
+    // Never use community-supplied names, identifiers, URLs, error text or
+    // account data in a report. Only known catalog names and counts can leave.
+    private static let labels = [
+        "audible": "Audible", "audiobookbay": "AudiobookBay", "soulseek": "Soulseek",
+        "no.deichman.libby": "Libby", "downpour": "Downpour",
+        "kobo": "Kobo", "librofm": "Libro.fm", "org.librivox.official": "LibriVox (official)",
+        "org.archive.librivox": "LibriVox (Internet Archive)", "goodreads": "Goodreads",
+        "org.openlibrary.metadata": "Open Library", "audiobookdb": "AudiobookDB"
+    ]
+
+    static func preview(bundle: Bundle = .main, systemVersion: String, at date: Date = Date(),
+                        installed: Set<String> = [], enabled: Set<String> = [], failures: Int = 0) -> Self {
         func clean(_ value: String?) -> String {
-            guard let value, !value.isEmpty, value.count <= 40,
-                  value.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || [45, 46].contains($0) }) else { return "Unknown" }
+            guard let value, value.count <= 40,
+                  value.range(of: #"^[0-9]{1,10}(?:\.[0-9]{1,10}){0,4}\z"#, options: .regularExpression) != nil else { return "Unknown" }
             return value
         }
         #if targetEnvironment(simulator)
@@ -24,10 +49,23 @@ struct SupportDiagnostics: Equatable {
         #else
         let architecture = "Unknown architecture"
         #endif
+        var sources = installed.compactMap { id in
+            labels[id].map { $0 + (enabled.contains(id) ? " · enabled" : " · disabled") }
+        }.sorted()
+        let other = installed.subtracting(labels.keys).filter { !NativeSourceProviders.isHidden($0) }
+        if !other.isEmpty {
+            sources.append("Other sources · \(other.intersection(enabled).count) of \(other.count) enabled")
+        }
+        if failures > 0 { sources.append("Sources that couldn’t load · \(failures)") }
         return Self(appVersion: clean(bundle.infoDictionary?["CFBundleShortVersionString"] as? String),
-                    build: clean(bundle.infoDictionary?["CFBundleVersion"] as? String), systemVersion: clean(systemVersion), environment: environment, architecture: architecture)
+                    build: clean(bundle.infoDictionary?["CFBundleVersion"] as? String), systemVersion: clean(systemVersion),
+                    environment: environment, architecture: architecture, timestamp: date.ISO8601Format(), sources: sources)
     }
-    var text: String { "Kvekk \(appVersion) (\(build))\niOS \(systemVersion)\n\(environment) · \(architecture)" }
+
+    var text: String {
+        (["Kvekk \(appVersion) (\(build))", "iOS \(systemVersion)", "\(environment) · \(architecture)",
+          "Generated \(timestamp)"] + sources).joined(separator: "\n")
+    }
 }
 
 struct BundledNotice: Identifiable {
@@ -35,7 +73,7 @@ struct BundledNotice: Identifiable {
     let filename: String
     var id: String { filename }
     static let all = [
-        Self(name: "Kvekk · PolyForm Noncommercial", filename: "MyAudiobooks-LICENSE"),
+        Self(name: "Kvekk · GNU GPL 3.0", filename: "MyAudiobooks-LICENSE"),
         Self(name: "Kotlin runtime · Apache 2.0", filename: "Kotlin-Apache-2.0"),
         Self(name: "SwiftSoup · MIT", filename: "SwiftSoup-LICENSE"),
         Self(name: "Google Cast SDK dependencies", filename: "GoogleCast-LICENSES"),
@@ -58,47 +96,117 @@ struct BundledNotice: Identifiable {
 
 struct AboutHelpView: View {
     var replaySetup: () -> Void = {}
+    @Environment(SourceCatalog.self) private var catalog: SourceCatalog?
+    @Environment(\.openURL) private var openURL
+    @State private var capturedAt = Date()
+    @State private var copied = false
+    @State private var unavailableLink: URL?
+
+    private var report: SupportDiagnostics {
+        SupportDiagnostics.preview(systemVersion: UIDevice.current.systemVersion, at: capturedAt,
+            installed: Set(catalog?.packages.map(\.id) ?? []), enabled: catalog?.enabledIDs ?? [],
+            failures: catalog?.loadErrors.count ?? 0)
+    }
+
     var body: some View {
-        Form {
+        let diagnostics = report
+        ListenerFlow {
             Section("Kvekk Audiobook Library") {
-                Text("A personal audiobook library, with local listening data and optional source accounts.")
-                Text("Books, listening progress and settings stay on this phone unless you export a backup. Audio and sign-ins are not in portable backups.").foregroundStyle(.secondary)
+                LabeledContent("Version", value: "\(diagnostics.appVersion) (\(diagnostics.build))")
+                Text("Keep your library and listening progress on this iPhone. You can use Kvekk without creating an account.")
+                Button("Replay welcome setup", systemImage: "sparkles.rectangle.stack", action: replaySetup)
             }
-            Section { Button("Replay welcome setup", systemImage: "sparkles.rectangle.stack", action: replaySetup) }
-            Section("Listening and downloads") {
-                Text("Search enabled sources, open a book and compare its recordings. Download audio, choose torrent files, or open the exact store or borrowing page offered by the source.")
-                Text("Imported audio is copied into this app. Deleting downloaded audio keeps your saved book and progress. Removing a book from the library keeps its audio files.")
-                Text("Back up your library from Profile → Backup and restore. Backups contain metadata and supported settings; copy or relink audio separately. Account secrets are never included.")
-                Text("Libby borrowing and holds open in Libby. Public shelf imports add metadata. Neither action downloads a full audiobook into this app.")
+            Section("Help and support") {
+                supportLink("Open GitHub Issues", KvekkSupportLinks.issues)
+                supportLink("Source catalog and add-ons", KvekkSupportLinks.sources)
+                supportLink("Request a source", KvekkSupportLinks.sourceRequests)
+                supportLink("Kvekk project", KvekkSupportLinks.project)
+                Text("Include the source, what you tried and when the problem happened. GitHub issues are public. Leave out passwords, sign-in codes, card numbers, private links, backups and recovery copies.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
-            Section("Privacy") {
-                Text("Search queries and selected recordings are sent to the sources you enable. Direct torrents communicate with peers and trackers. Public catalog metadata does not prove ownership or permission to download. Source websites and account providers apply their own privacy policies.")
-                Text("Account credentials and verified sessions stay in this iPhone’s Keychain and are excluded from library backups. Download links can contain private tokens; do not share them in support reports.")
-            }
-            Section("Support") {
-                Link("Project and Issues", destination: URL(string: "https://github.com/nixolas1/myaudiobooks/issues")!)
-                Link("Source Add-ons", destination: URL(string: "https://github.com/nixolas1/myaudiobooks-sources")!)
-                Link("Contributing", destination: URL(string: "https://github.com/nixolas1/myaudiobooks/blob/main/CONTRIBUTING.md")!)
-                Text("Repository access may be required. This app is not affiliated with Audible or the other providers.").font(.caption).foregroundStyle(.secondary)
-                Text("When reporting a problem, include the app version, source name and visible error. Keep account credentials and private download links out of reports.").font(.footnote).foregroundStyle(.secondary)
-            }
-            Section("Platform limits") {
-                Text("iOS controls background execution. Motion snooze may stop after playback pauses; return to the app to snooze. Audio format and provider compatibility vary. Protected audio must finish downloading and preparing before playback.")
-            }
+            listenerHelp
+            privacy
             Section("Diagnostics preview") {
-                Text("Only app/build version, iOS version and runtime architecture are shown. No book, account, identifier, path or log data is collected here. Nothing is sent automatically.").font(.caption).foregroundStyle(.secondary)
-                Text(SupportDiagnostics.preview(systemVersion: UIDevice.current.systemVersion).text)
-                    .font(.body.monospaced()).textSelection(.enabled)
-            }
-            Section("Offline licenses") {
-                ForEach(BundledNotice.all) { notice in
-                    NavigationLink(notice.name) {
-                        ScrollView { Text(notice.text() ?? "The bundled notice could not be read.").font(.caption.monospaced()).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding() }
-                            .navigationTitle(notice.name).navigationBarTitleDisplayMode(.inline)
-                    }
+                Text("This local snapshot shows the time in UTC, app and device software, CPU architecture and catalog settings. It excludes accounts, books, logs and custom source names. No network test runs and nothing is sent automatically.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                Text(diagnostics.text).font(.body.monospaced()).textSelection(.enabled)
+                Button(copied ? "Copied on this iPhone" : "Copy diagnostics", systemImage: "doc.on.doc") {
+                    UIPasteboard.general.setItems([[UTType.plainText.identifier: diagnostics.text]],
+                        options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(600)])
+                    copied = true
                 }
-                Link("Loot Table catalog upstream", destination: URL(string: "https://github.com/Feanaroo/loot-table")!)
+                ShareLink(item: diagnostics.text) { Label("Share diagnostics", systemImage: "square.and.arrow.up") }
             }
-        }.navigationTitle("About and help").navigationBarTitleDisplayMode(.inline)
+            licenses
+        }
+        .navigationTitle("About and help").navigationBarTitleDisplayMode(.inline)
+        .onChange(of: diagnostics.sources) { _, _ in capturedAt = Date(); copied = false }
+        .alert("Couldn’t open this link", isPresented: Binding(get: { unavailableLink != nil }, set: { if !$0 { unavailableLink = nil } })) {
+            Button("Copy link") {
+                if let url = unavailableLink { UIPasteboard.general.string = url.absoluteString }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text(unavailableLink?.absoluteString ?? "") }
+    }
+
+    private func supportLink(_ title: String, _ destination: URL) -> some View {
+        Button(title, systemImage: "arrow.up.right.square") {
+            openURL(destination) { opened in if !opened { unavailableLink = destination } }
+        }.accessibilityAddTraits(.isLink)
+    }
+
+    private var listenerHelp: some View {
+        Section("Listening and downloads") {
+            DisclosureGroup("Find the right recording") {
+                Text("In Profile, choose Manage Sources to enable or reorder catalogs. Open a book to compare narrators, lengths and download options. A search result or sample alone doesn’t establish access to a full recording.")
+                Text("Connect Audible, Downpour, Kobo or Libro.fm to check purchases. Manage library cards and loans in Libby. Some recordings require the provider’s website or app.")
+                Text("Use Goodreads to import public shelves. Goodreads, Open Library and AudiobookDB supply book information, not audio.")
+            }
+            DisclosureGroup("Listen offline") {
+                Text("Open Downloads to check progress, retry a failed transfer or resume after iOS paused work. Let audio finish preparing before listening offline. Library loans can expire.")
+                Text("Import Audio Files copies audio into Kvekk. Keep the original files. Removing downloaded audio keeps your saved book and progress.")
+            }
+            DisclosureGroup("Understand listening dates") {
+                Text("Activity counts confirmed listening. Marking a book finished by hand changes its reading status. It doesn’t add listening time or a playback completion.")
+                Text("New sessions use the local date and hour where you listened. Older sessions without a saved time zone use your current one and may appear at an approximate time.")
+            }
+            DisclosureGroup("Move to another phone") {
+                Text("In Profile, open Backup and Restore to export a portable backup or set up a weekly one in Files. Keep your audio separately. After restoring, reconnect audio and sign in again.")
+                Text("A private recovery ZIP is for troubleshooting a library that can’t open. Backup and Restore accepts portable JSON backups.")
+            }
+        }
+    }
+
+    private var privacy: some View {
+        Section("Privacy") {
+            DisclosureGroup("Catalogs and accounts") {
+                Text("Browsing, searching and comparing recordings can send titles, authors and search terms to enabled catalogs. Images load from their hosts. Community sources and provider websites have their own privacy practices.")
+                Text("Connecting a service sends it account and library requests. Audiobookshelf can sync progress with your server. Casting shares the selected media with the device you choose.")
+                Text("Portable backups leave out sign-ins and audio. Protect your backups and remove unwanted copies in Files. Deleting Kvekk can remove app data and imported audio.")
+            }
+            DisclosureGroup("Downloads and peer connections") {
+                Text("Downloads contact the file host. Direct torrents also contact trackers and peers. TorBox uses your cloud account. Peers can see your network address when you connect directly.")
+                Text("AudiobookBay and Soulseek require your agreement before enabling them. Kvekk searches Soulseek only when you ask. Only access books you have permission to use.")
+            }
+        }
+    }
+
+    private var licenses: some View {
+        Section("Offline licenses") {
+            Text("Original Kvekk code is licensed under GNU GPL 3.0. Kvekk trademarks, names and brand artwork are reserved. Third-party materials keep their own licenses.")
+            Text("Kvekk is independent of the catalog and account providers. These licenses grant no rights to audiobooks or provider services.")
+            Text("Series picks uses work from Loot Table by Feanaro under the MIT License. Its community catalog can include incorrect estimates and doesn’t establish regional availability.")
+            supportLink("Loot Table on GitHub", KvekkSupportLinks.lootTable)
+            supportLink("Published open-source notices", KvekkSupportLinks.notices)
+            ForEach(BundledNotice.all) { notice in
+                NavigationLink(notice.name) {
+                    ScrollView {
+                        Text(notice.text() ?? "The bundled notice could not be read.")
+                            .font(.caption.monospaced()).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding()
+                    }.listenerPage().navigationTitle(notice.name).navigationBarTitleDisplayMode(.inline)
+                }
+            }
+        }
     }
 }

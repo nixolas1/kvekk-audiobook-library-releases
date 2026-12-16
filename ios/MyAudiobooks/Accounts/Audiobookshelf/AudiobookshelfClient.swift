@@ -2,6 +2,7 @@ import Foundation
 
 protocol AudiobookshelfTransport: Sendable {
     func send(_ request: URLRequest, policy: AudiobookshelfURLPolicy, maximumBytes: Int) async throws -> (Data, Int)
+    func audioDigest(_ request: URLRequest, policy: AudiobookshelfURLPolicy, expectedBytes: Int64) async throws -> Data
 }
 final class AudiobookshelfRedirectGuard: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     let policy: AudiobookshelfURLPolicy
@@ -42,6 +43,12 @@ actor AudiobookshelfClient {
     }
     func raw(_ url: URL, limit: Int = 4 * 1024 * 1024) async throws -> Data {
         let request = try authenticatedRequest(url); return try await authorized(request, limit: limit)
+    }
+    func audioDigest(reference: String, expectedBytes: Int64) async throws -> Data {
+        guard expectedBytes > 0 else { throw AudiobookshelfError.invalidResponse }
+        var request = try authenticatedRequest(policy.resolve(reference))
+        request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        return try await transport.audioDigest(request, policy: policy, expectedBytes: expectedBytes)
     }
     private func authorized(_ request: URLRequest, limit: Int = 4 * 1024 * 1024) async throws -> Data {
         let before = credentials
@@ -92,39 +99,59 @@ actor AudiobookshelfClient {
         url.queryItems = query.isEmpty ? [URLQueryItem(name: "page", value: String(page)), URLQueryItem(name: "limit", value: "50"), URLQueryItem(name: "minified", value: "0")] : [URLQueryItem(name: "q", value: query), URLQueryItem(name: "limit", value: "100")]
         guard query.isEmpty || page == 0 else { throw AudiobookshelfError.invalidResponse }
         let root = try Self.object(await raw(url.url!))
-        let rows: [[String: Any]] = query.isEmpty ? root["results"] as? [[String: Any]] ?? [] : (root["book"] as? [[String: Any]] ?? []).compactMap { $0["libraryItem"] as? [String: Any] }
-        guard rows.count <= 200 else { throw AudiobookshelfError.invalidResponse }
-        let books = try rows.map(Self.parseItem); return AudiobookshelfPage(books: books, total: root["total"] as? Int ?? books.count, page: page, limit: query.isEmpty ? 50 : 100)
+        // An unreadable search response must never look like permission to overwrite a book.
+        guard let entries = root[query.isEmpty ? "results" : "book"] as? [[String: Any]], entries.count <= 200 else {
+            throw AudiobookshelfError.invalidResponse
+        }
+        let books = try entries.map { entry -> AudiobookshelfItem in
+            guard let row = query.isEmpty ? entry : entry["libraryItem"] as? [String: Any] else { throw AudiobookshelfError.invalidResponse }
+            let item = try Self.parseItem(row)
+            guard item.libraryID == library else { throw AudiobookshelfError.staleAccount }
+            return item
+        }
+        let total = root["total"] as? Int ?? (query.isEmpty ? -1 : books.count)
+        guard total >= books.count, total <= 500_000 else { throw AudiobookshelfError.invalidResponse }
+        return AudiobookshelfPage(books: books, total: total, page: page, limit: query.isEmpty ? 50 : 100)
     }
     func item(_ id: String) async throws -> AudiobookshelfItem {
         var url = URLComponents(url: try policy.url("api", "items", id), resolvingAgainstBaseURL: false)!; url.queryItems = [URLQueryItem(name: "expanded", value: "1")]
-        return try Self.parseItem(Self.object(await raw(url.url!)))
+        let item = try Self.parseItem(Self.object(await raw(url.url!)))
+        guard item.id == id else { throw AudiobookshelfError.staleAccount }
+        return item
     }
     private static let maximumSeconds: Double = 7 * 86_400
     private static func validTime(_ value: Double) -> Bool {
         value.isFinite && (0...maximumSeconds).contains(value)
     }
     static func parseItem(_ root: [String: Any]) throws -> AudiobookshelfItem {
-        guard let id = root["id"] as? String, let library = root["libraryId"] as? String, let media = root["media"] as? [String: Any],
+        guard let id = root["id"] as? String, !id.isEmpty, let library = root["libraryId"] as? String, !library.isEmpty, let media = root["media"] as? [String: Any],
               let metadata = media["metadata"] as? [String: Any], let title = metadata["title"] as? String else { throw AudiobookshelfError.invalidResponse }
         let rows = media["tracks"] as? [[String: Any]] ?? []; guard rows.count <= 10000 else { throw AudiobookshelfError.invalidResponse }
         let total = media["duration"] as? Double ?? 0
         guard validTime(total) else { throw AudiobookshelfError.invalidResponse }
         var trackSeconds = 0.0
         let tracks = try rows.enumerated().map { index, row -> AudiobookshelfTrack in
-            guard let reference = row["contentUrl"] as? String, let duration = row["duration"] as? Double, validTime(duration), duration > 0,
+            let inode = row["ino"] as? String ?? (row["ino"] as? NSNumber)?.stringValue
+            var reference = row["contentUrl"] as? String ?? ""
+            if reference.isEmpty, let inode, !inode.isEmpty,
+               [id, inode].allSatisfy({ $0.range(of: #"^[a-zA-Z0-9_-]+$"#, options: .regularExpression) != nil }) {
+                reference = "api/items/\(id)/file/\(inode)"
+            }
+            guard !reference.isEmpty, let duration = row["duration"] as? Double, validTime(duration), duration > 0,
                   let offset = row["startOffset"] as? Double, validTime(offset),
                   validTime(offset + duration), validTime(trackSeconds + duration) else { throw AudiobookshelfError.invalidResponse }
             trackSeconds += duration
             guard var locator = URLComponents(string: reference), locator.user == nil, locator.password == nil else { throw AudiobookshelfError.unsafeURL }
             locator.query = nil; locator.fragment = nil
             guard let stable = locator.string else { throw AudiobookshelfError.invalidResponse }
-            return AudiobookshelfTrack(index: row["index"] as? Int ?? index + 1, title: row["title"] as? String ?? "Track \(index + 1)", reference: stable, duration: duration, offset: offset, inode: row["ino"] as? String, mimeType: row["mimeType"] as? String)
-        }
+            let filename = (row["metadata"] as? [String: Any])?["filename"] as? String
+            return AudiobookshelfTrack(index: row["index"] as? Int ?? index + 1, title: row["title"] as? String ?? filename ?? "Track \(index + 1)", reference: stable, duration: duration, offset: offset, inode: inode, mimeType: row["mimeType"] as? String)
+        }.sorted { $0.index < $1.index }
+        guard Set(tracks.map(\.index)).count == tracks.count else { throw AudiobookshelfError.invalidResponse }
         let authors = (metadata["authors"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }.joined(separator: ", ")
         return AudiobookshelfItem(id: id, libraryID: library, title: title, author: metadata["authorName"] as? String ?? authors,
             narrator: metadata["narratorName"] as? String ?? "", summary: metadata["description"] as? String ?? "", series: metadata["seriesName"] as? String,
-            duration: total, bytes: (media["size"] as? NSNumber)?.int64Value ?? 0, tracks: tracks)
+            duration: total, bytes: (media["size"] as? NSNumber)?.int64Value ?? 0, tracks: tracks, folderID: root["folderId"] as? String)
     }
     static func object(_ data: Data) throws -> [String: Any] { guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw AudiobookshelfError.invalidResponse }; return root }
     static func parseCredentials(_ row: [String: Any]) throws -> AudiobookshelfCredentials {

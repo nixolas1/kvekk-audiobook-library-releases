@@ -37,6 +37,33 @@ final class BackupAudioReconnectTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: plan[1].url.path))
         XCTAssertEqual(book.positionSeconds,12); XCTAssertEqual(book.trackIndex,1); XCTAssertEqual(book.tracks[0].duration,30); XCTAssertEqual(book.tracks[0].filename,"")
         XCTAssertFalse(library.hasAudio(book)); XCTAssertEqual(book.title,"Original")
+        XCTAssertFalse(book.canReceiveNewAudio)
+    }
+    func testLastVerifiedDeletionDetachesTheDirectoryWithoutClaimingSiblingFiles() throws {
+        let (library, book, _) = try setup()
+        let prior = library.audioRoot.appending(path: book.id)
+        let folder = library.audioRoot.appending(path: UUID().uuidString)
+        try FileManager.default.moveItem(at: prior, to: folder)
+        book.audioDirectory = folder.lastPathComponent
+        try library.context.save()
+        try FileManager.default.createDirectory(at: prior, withIntermediateDirectories: true)
+        let unrelated = prior.appending(path: "unrelated.wav")
+        let unreviewed = folder.appending(path: "unreviewed.wav")
+        for url in [unrelated, unreviewed] { try Data("untouched".utf8).write(to: url) }
+        let plan = AudioFileDeletion.preview(bookID: book.id, library: library)
+        XCTAssertEqual(plan.count, 2)
+        XCTAssertTrue(AudioFileDeletion.execute(plan[0], bookID: book.id, library: library).removed)
+        XCTAssertFalse(book.canReceiveNewAudio)
+        XCTAssertEqual(book.audioDirectory, folder.lastPathComponent)
+        XCTAssertTrue(AudioFileDeletion.execute(plan[1], bookID: book.id, library: library).removed)
+        XCTAssertTrue(book.canReceiveNewAudio)
+        XCTAssertNil(book.audioDirectory)
+        XCTAssertEqual(book.tracks.map(\.originalFilename), ["one.wav", "two.wav"])
+        XCTAssertEqual(book.trackIndex, 1)
+        XCTAssertEqual(book.positionSeconds, 12)
+        try library.remove(book, deleteAudio: true)
+        XCTAssertNil(try library.readState().ownedAudioDirectories[book.id])
+        for url in [unrelated, unreviewed] { XCTAssertEqual(try Data(contentsOf: url), Data("untouched".utf8)) }
     }
     func testChangedSharedHardlinkedAndSymlinkFilesStayUntouched() throws {
         let (library, book, root) = try setup(); let initial = AudioFileDeletion.preview(bookID: book.id, library: library)
@@ -57,6 +84,11 @@ final class BackupAudioReconnectTests: XCTestCase {
         let external=root.appending(path:"picked.wav");try Data([1,2,3,4]).write(to:external)
         do { _ = try await AudioFileDeletion.original(external,matching:plan,granted:false);XCTFail("No authority") } catch {}
         let original=try await AudioFileDeletion.original(external,matching:plan,granted:true)
+        let copy = try XCTUnwrap(plan.first { $0.url.lastPathComponent == "one.wav" })
+        XCTAssertTrue(AudioFileDeletion.confirmation([copy]).contains("app copy of “one.wav”"))
+        XCTAssertTrue(AudioFileDeletion.confirmation([original]).contains("original “picked.wav”"))
+        XCTAssertTrue(AudioFileDeletion.confirmation([copy, original]).contains("1 app copy and 1 original"))
+        XCTAssertTrue(AudioFileDeletion.confirmation(plan).contains("2 app copies"))
         XCTAssertFalse(AudioFileDeletion.execute(original,bookID:book.id,library:library).removed)
         XCTAssertTrue(AudioFileDeletion.execute(original,bookID:book.id,library:library,originals:[external]).removed)
         XCTAssertTrue(library.hasAudio(book));XCTAssertFalse(FileManager.default.fileExists(atPath:external.path))

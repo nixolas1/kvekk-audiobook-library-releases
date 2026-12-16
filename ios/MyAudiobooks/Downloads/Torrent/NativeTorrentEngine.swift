@@ -11,10 +11,16 @@ struct NativeTorrentDiscoveryStatus: Sendable, Equatable {
     let listenFailure: NativeTorrentListenFailure
     let dhtFailures: Int
     var userFacingSummary: String {
-        var text = "\(peers) peers · \(dhtNodes) discovery nodes · \(trackerReplies) tracker replies · \(trackerFailures) tracker failures"
-        if listenFailures > 0 { text += " · \(listenFailures) connection setup failures" }
-        if dhtFailures > 0 { text += " · \(dhtFailures) discovery errors" }
-        return text
+        func count(_ value: Int, _ singular: String, _ plural: String) -> String {
+            "\(value) \(value == 1 ? singular : plural)"
+        }
+        var items = [
+            count(peers, "peer", "peers"), count(dhtNodes, "discovery node", "discovery nodes"),
+            count(trackerReplies, "tracker reply", "tracker replies"), count(trackerFailures, "tracker failure", "tracker failures")
+        ]
+        if listenFailures > 0 { items.append(count(listenFailures, "connection setup failure", "connection setup failures")) }
+        if dhtFailures > 0 { items.append(count(dhtFailures, "discovery error", "discovery errors")) }
+        return items.joined(separator: " · ")
     }
 }
 protocol NativeTorrentDiscoveryReporting: Sendable {

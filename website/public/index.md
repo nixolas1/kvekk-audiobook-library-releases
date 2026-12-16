@@ -4,13 +4,17 @@ Canonical page: [https://kvekk.no/](https://kvekk.no/)
 
 # Your audiobook library
 
-Find, download and listen on Android.
+Find, download and listen on Android and iPhone.
 
 ## The first chapter of a small app
 
 Open Beta · Suggestions and feedback welcome :)
 
-[Download APK](https://kvekk.no/api/download) [Add to Obtainium](obtainium://add/https://github.com/nixolas1/kvekk-audiobook-library-releases) [Release notes](https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/latest) [Send feedback](https://github.com/nixolas1/kvekk-audiobook-library-releases/issues/new/choose) [Source code](https://github.com/nixolas1/kvekk-audiobook-library-releases) Interested in iOS?
+Android 8.0 or later [Download APK](https://kvekk.no/api/download) [Add to Obtainium](obtainium://add/https://github.com/nixolas1/kvekk-audiobook-library-releases)
+
+[Install on iPhone with SideStore](https://kvekk.no/ios/)
+
+[Android release notes](https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/latest) [Send feedback](https://github.com/nixolas1/kvekk-audiobook-library-releases/issues/new/choose) [Source code](https://github.com/nixolas1/kvekk-audiobook-library-releases)  iOS interest
 
 ## In the app
 
@@ -236,7 +240,7 @@ A few practical answers about the Android beta.
 
 ### Which devices can I use?
 
-The public beta is for Android 8.0 or later. Download the APK above, or add Kvekk to Obtainium for updates. The iPhone app is not released; you can register interest through the iOS link above.
+The public beta is for Android 8.0 or later. Download the APK above, or add Kvekk to Obtainium for updates. For iOS 26 or later, see the iPhone guide for SideStore setup and download availability.
 
 ### Is Kvekk free? Are audiobooks included?
 

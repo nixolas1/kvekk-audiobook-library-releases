@@ -6,7 +6,7 @@ struct LibraryThingConnectionView: View {
     @State private var error: String?
     @State private var disconnect = false
     var body: some View {
-        Form {
+        ListenerFlow {
             Section("Recommendations") {
                 Text("Optional recommendations use ISBNs for two books you liked. Titles, local identifiers and browsing events are not sent to LibraryThing. Open Library identifies the ISBNs and returned editions.")
                 if service.configured {

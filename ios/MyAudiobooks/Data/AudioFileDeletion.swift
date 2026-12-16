@@ -16,6 +16,27 @@ struct AudioDeletionItem: Identifiable, Sendable {
 }
 struct AudioDeletionOutcome: Identifiable { let id: UUID; let name: String; let removed: Bool; let message: String }
 @MainActor enum AudioFileDeletion {
+    static func confirmation(_ items: [AudioDeletionItem]) -> String {
+        let copies = items.filter(\.managed).count
+        let originals = items.count - copies
+        let scope: String
+        if items.count == 1, let file = items.first {
+            let name = file.url.lastPathComponent
+            scope = file.managed
+                ? "Only the app copy of “\(name)” will be deleted. The original will stay."
+                : "The original “\(name)” selected in Files will be deleted. The app copy will stay."
+        } else if originals == 0 {
+            scope = "Only the \(copies) app copies will be deleted. The originals will stay."
+        } else if copies == 0 {
+            scope = "The \(originals) originals selected in Files will be deleted. App copies will stay."
+        } else {
+            let local = copies == 1 ? "1 app copy" : "\(copies) app copies"
+            let external = originals == 1 ? "1 original" : "\(originals) originals"
+            scope = "This will delete \(local) and \(external) selected in Files."
+        }
+        return scope + " Your listening position will stay. This can’t be undone."
+    }
+
     nonisolated static func stamp(_ url: URL) throws -> AudioDeletionStamp {
         guard url.isFileURL, url.standardizedFileURL.path == url.resolvingSymlinksInPath().standardizedFileURL.path else { throw LibraryError.unsafePath }
         var value = stat()
@@ -75,12 +96,29 @@ struct AudioDeletionOutcome: Identifiable { let id: UUID; let name: String; let 
             }
             guard FileManager.default.isDeletableFile(atPath: item.url.path) else { return result(false, "Write access is unavailable. Choose the file again in Files.") }
             guard unlink(item.url.path) == 0 else { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) }
-            guard !FileManager.default.fileExists(atPath: item.url.path) else { return result(false, "Deletion could not be verified. Review again.") }
+            var after = stat()
+            guard lstat(item.url.path, &after) != 0, errno == ENOENT else { return result(false, "Deletion could not be verified. Review again.") }
             if item.managed {
-                for book in library.books where item.references[book.id] != nil {
-                    book.tracks = book.tracks.map { track in var track = track; if item.references[book.id]!.contains(track.filename) { track.filename = "" }; return track }
+                do {
+                    for book in library.books {
+                        guard let removed = item.references[book.id] else { continue }
+                        let tracks = try book.decodedAudioReferences().map { track in
+                            var copy = track
+                            if removed.contains(track.filename) { copy.filename = "" }
+                            return copy
+                        }
+                        book.tracks = tracks
+                        // Keep prior ownership entries. Detaching must never claim an ID-named
+                        // folder or authorize deletion of other files in the reviewed directory.
+                        if !tracks.isEmpty && tracks.allSatisfy({ $0.filename.isEmpty }) { book.audioDirectory = nil }
+                    }
+                    var state = try library.readState()
+                    for id in item.references.keys { state.acquisitionSources[id] = nil }
+                    try library.writeState(state, save: false)
+                    try library.context.save()
+                    library.didPersistState()
+                    try library.reload()
                 }
-                do { try library.context.save(); library.didPersistState(); try library.reload() }
                 catch { library.context.rollback(); return result(true, "File deleted, but library update failed. Audio is missing; review again before retrying.") }
             }
             return result(true, item.managed ? "App copy deleted. Metadata and progress kept." : "Original deleted. App copy kept.")

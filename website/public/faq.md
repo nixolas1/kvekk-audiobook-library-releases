@@ -8,7 +8,7 @@ A few practical answers about the Android beta.
 
 ### Which devices can I use?
 
-The public beta is for Android 8.0 or later. Download the APK above, or add Kvekk to Obtainium for updates. The iPhone app is not released; you can register interest through the iOS link above.
+The public beta is for Android 8.0 or later. Download the APK above, or add Kvekk to Obtainium for updates. For iOS 26 or later, see the iPhone guide for SideStore setup and download availability.
 
 ### Is Kvekk free? Are audiobooks included?
 

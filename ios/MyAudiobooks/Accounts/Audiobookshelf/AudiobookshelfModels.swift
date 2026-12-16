@@ -53,6 +53,7 @@ struct AudiobookshelfItem: Sendable, Equatable, Identifiable {
     let duration: Double
     let bytes: Int64
     let tracks: [AudiobookshelfTrack]
+    var folderID: String? = nil
     var mediaRevision: String {
         let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
         let data = (try? encoder.encode(tracks)) ?? Data()
@@ -76,6 +77,26 @@ struct AudiobookshelfMapping: Codable, Sendable, Identifiable {
     var revision: String
     var tracks: [AudiobookshelfTrack]
     var baseline: AudiobookshelfRemoteProgress?
+    var addedAt: Date?
+    var unavailable: Bool?
+}
+
+/// A library selection is part of the permission boundary. Switching away and back must
+/// also invalidate work that was already in flight.
+struct AudiobookshelfScope: Equatable, Sendable {
+    let generation: UUID
+    let removalGeneration: UUID
+    let connectionID: UUID
+    let userID: String
+    let libraryID: String
+
+    func owns(_ mapping: AudiobookshelfMapping) -> Bool {
+        mapping.connectionID == connectionID && mapping.userID == userID && mapping.libraryID == libraryID
+    }
+
+    func owns(_ receipt: AudiobookshelfUploadReceipt) -> Bool {
+        receipt.connectionID == connectionID && receipt.userID == userID && receipt.libraryID == libraryID
+    }
 }
 enum AudiobookshelfError: Error, LocalizedError {
     case unsafeURL, invalidResponse, notConnected, staleAccount, permission, missingItem, busy, conflict, uncertainWrite, http(Int)

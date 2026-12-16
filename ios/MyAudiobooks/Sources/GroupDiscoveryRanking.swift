@@ -16,11 +16,13 @@ extension DiscoveryRanking {
         let authors = Set(followedAuthors.flatMap(LibraryProjection.authors))
         let series = Set(followedSeries.map { LibraryProjection.normalize(SearchRanking.shared.seriesName(series: $0)) })
         let liked = feedback.filter { $0.1 == "liked" }.map(\.0)
-        let disliked = feedback.filter { $0.1 == "disliked" }.map(\.0)
+        let disliked = feedback.filter { ["disliked", "not-for-me"].contains($0.1) }.map(\.0)
+        let ownership = DiscoveryOwnership(seeds)
+        let blocked = excluded.union(feedback.filter { $0.1 != "liked" }.map { $0.0.workKey })
         let profiles = seeds + liked
         let words = profiles.map { tokens($0.summary + " " + $0.tags.joined(separator: " ")) }.reduce(into: Set<String>()) { $0.formUnion($1) }
         var unique: [String: GroupDiscoveryRecommendation] = [:]
-        for group in groups where !excluded.contains(group.book.workKey) {
+        for group in groups where !group.offers.contains(where: { blocked.contains($0.workKey) || ownership.excludesRecommendation($0) }) {
             let book = group.book
             let names = Set(LibraryProjection.authors(book.author))
             let seriesName = LibraryProjection.normalize(SearchRanking.shared.seriesName(series: book.series))

@@ -1,0 +1,75 @@
+---
+import '../styles/site.css';
+const title = 'Privacy policy — Kvekk Audiobook Library for Google Play';
+const description = 'How the Google Play version of Kvekk handles your library, connected services, audio files and optional sharing.';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#f6ebdd" />
+    <title>{title}</title>
+    <link rel="canonical" href="https://kvekk.no/play-privacy/" />
+    <link rel="alternate" type="text/markdown" href="/play-privacy.md" />
+    <link rel="icon" href="/kvekk.svg" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <main id="main" class="play-policy">
+      <h1>Kvekk privacy policy</h1>
+      <p class="scope">Kvekk Audiobook Library · Google Play version<br />Effective 9 December 2026</p>
+      <p>Kvekk is developed by Nixo, an independent developer based in Oslo, Norway. This policy covers the Android app distributed through Google Play. You do not need a Kvekk account to import and listen to your own audio. <a href="#contact">Contact Nixo about privacy</a>.</p>
+
+      <h2>Your library on this phone</h2>
+      <p>Kvekk stores your library records, listening progress and history, bookmarks, notes, ratings, lists and preferences on your device. Imported audio is read from the files or folders you choose through Android's file picker. Downloads are saved in your selected folder or in app-private storage, depending on the connected service.</p>
+      <p>Credentials that Kvekk stores for optional connections, such as provider access tokens and API keys, are encrypted locally with a key held in Android Keystore. Sign-in pages can also store cookies in the browser or Android WebView; those cookies are managed by that browser or WebView. Kvekk does not operate an account server or receive a central copy of your library.</p>
+
+      <h2>Catalogs, searches and downloads</h2>
+      <p>Browsing, searching, comparing recordings and loading artwork contact the catalog or service involved. Requests can include search words, a book title, an author or a provider's book identifier. Downloads contact the audio file host. These services receive ordinary connection information, including your network address, and apply their own privacy policies.</p>
+      <p>Catalog browsing can work without an account. You can choose which bundled catalogs take part in discovery in Profile → Sources. Switching a catalog off does not remove your saved books or local audio.</p>
+      <p>When you open a title in another app or your browser, that service handles what happens there. For example, a Libby loan can be opened in Libby or its website. Kvekk does not receive your browser's sign-in details from that handoff.</p>
+
+      <h2>Optional account connections</h2>
+      <p>If you connect an audiobook or library service, Kvekk sends the authentication, account and library requests needed for the features you use. The service may return information about your purchases, loans, holds or shelves. Kvekk stores the relevant library records and session credentials on your device.</p>
+      <p>Audible sign-in uses Amazon's sign-in page; Kvekk stores the resulting session credentials rather than your Amazon password. Other services use their own supported sign-in or connection flow. Signing out removes Kvekk's local session for that connection; it does not delete your account or records held by the provider.</p>
+
+      <h2>Your Audiobookshelf server</h2>
+      <p>Audiobookshelf is optional. Connecting sends your server address and authentication requests to the server you specify. Browsing, streaming, downloading and progress synchronization exchange the corresponding book information and listening position with that server.</p>
+      <p>If you choose an upload feature, the selected audio files and associated book metadata are sent to your server. The server operator controls access, retention and deletion there. Disconnecting Kvekk does not delete books already uploaded to that server.</p>
+
+      <h2>Cast, Bluetooth and Android Auto</h2>
+      <p>If you choose a Cast device, Kvekk uses Google Cast services to discover and control the receiver. Book information, playback commands and playable media references are sent to the receiver. For supported local files, Kvekk temporarily serves the selected book's audio and artwork to that receiver on your local network while casting.</p>
+      <p>Android media controls, Bluetooth devices and Android Auto can show the playing book's title, artwork and progress and send playback commands. Google, the receiver and your vehicle or device manufacturer handle their services under their own privacy practices. See <a href="https://policies.google.com/privacy">Google's privacy policy</a> for Google services.</p>
+
+      <h2>Diagnostics you choose to share</h2>
+      <p>Kvekk does not run advertising, usage analytics or automatic crash-report uploads. About &amp; Help lets you preview diagnostics before you copy or share them. The report can include the app and Android versions, device model, supported processor types, source connection states and a limited error summary.</p>
+      <p>The recipient receives only what you choose to send. Review your message and attachments before sharing, and keep passwords, library-card details and account tokens out of support requests.</p>
+
+      <h2>Backups, retention and deletion</h2>
+      <p>Local records remain until you remove them, clear the app's storage or uninstall the app. Removing a library entry and deleting its audio are separate actions. Audio and backup files in external folders can remain after uninstalling; delete those files separately when you no longer want them.</p>
+      <p>Android automatic app backup is disabled. Backups you export or schedule to a folder contain library records, progress and selected preferences, but do not include audio or sign-in secrets. Exported backups are not encrypted by Kvekk, so store them somewhere you trust.</p>
+      <p>For data held by a connected provider or your Audiobookshelf server, use that service's account and deletion controls or contact its operator. There is no separate Kvekk account to delete.</p>
+
+      <h2>This policy page</h2>
+      <p>This page does not load advertising, analytics or tracking cookies. The hosting provider processes ordinary request information to deliver it. Following a link to another website brings that site's own privacy practices into effect.</p>
+      <p>We update this policy when the app's data practices change. The effective date above identifies this version.</p>
+
+      <h2 id="contact">Privacy contact</h2>
+      <p>For questions or a privacy request, <a href="https://nixo.no/contact">contact Nixo</a> through the developer's contact page. Choose “Show email” there to reveal the address. Mention Kvekk Audiobook Library and the Google Play version so your request reaches the right project.</p>
+    </main>
+  </body>
+</html>
+
+<style>
+  .play-policy { max-width: 760px; margin: 0 auto; padding: 64px 28px 88px; }
+  h1 { font-size: clamp(2rem, 6vw, 3rem); line-height: 1.15; margin: 0 0 16px; }
+  h2 { font-size: 1.4rem; line-height: 1.35; margin: 36px 0 12px; scroll-margin-top: 24px; }
+  p { margin: 0 0 16px; }
+  .scope { color: var(--muted); font-size: .9rem; margin-bottom: 28px; }
+  @media (max-width: 650px) { .play-policy { padding-top: 36px; } }
+  @media (prefers-color-scheme: dark) {
+    :global(html) { --paper: #241c17; --ink: #f2e4d2; --muted: #c6b29c; --accent: #efb076; --line: #554438; color-scheme: dark; }
+  }
+</style>

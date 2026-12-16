@@ -43,6 +43,25 @@ private struct BrowseAudioFixtureTransport: SourceTransport {
         XCTAssertEqual(files.map(\.title), ["Chapter 1", "Chapter 2"])
         XCTAssertEqual(catalog.searchedQuery, "", "Scoped lookup must preserve the parent search")
     }
+    func testMatchingPrecedesDeduplicationAndAudibleEditionsRemainMarketplaceScoped() throws {
+        let audible = try AudibleCatalog.package()
+        let seed = book("goodreads", "metadata")
+        var us = book(audible.id, "B012345678"), uk = us
+        us.sourceMarketplace = "us"
+        uk.sourceMarketplace = "uk"
+        var wrongAuthor = book(audible.id, us.bookID, author: "Not Jane Austen")
+        wrongAuthor.sourceMarketplace = "us"
+        let projection = try BookOfferProjection.make(.init(seed: seed, seeds: [wrongAuthor],
+            results: [uk, us, uk, us], sources: [BookOfferSource(audible)], errors: [:], loading: false,
+            completedSourceIDs: [audible.id], ownedAudibleIDs: [us.bookID], marketplace: "us"))
+        XCTAssertEqual(projection.offers, [us, uk], "Reject mismatched hits before claiming the recording identity")
+        XCTAssertEqual(projection.statuses.first?.matches, 2)
+        let marketScoped = try BookOfferProjection.make(.init(seed: us, seeds: [], results: [uk, us],
+            sources: [BookOfferSource(audible)], errors: [:], loading: false,
+            completedSourceIDs: [audible.id], ownedAudibleIDs: [us.bookID], marketplace: "uk"))
+        XCTAssertEqual(marketScoped.offers, [us])
+    }
+
     func testStableOwnedFreePublicOrderingAndTruthfulPartialStatuses() throws {
         let free = try package(), metadata = try package("metadata.source", metadata: true)
         let audible = try AudibleCatalog.package()

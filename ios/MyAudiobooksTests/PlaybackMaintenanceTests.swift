@@ -45,6 +45,11 @@ final class PlaybackMaintenanceTests: XCTestCase {
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
         return PlaybackService(defaults: defaults, monotonicClock: monotonicClock, wallClock: wallClock)
     }
+    private func awaitPlayback(_ player: PlaybackService) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(4))
+        while !player.isPlaying && ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(player.isPlaying, player.errorMessage ?? "Playback did not start")
+    }
     private func audio() throws -> URL {
         let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".wav")
         addTeardownBlock { try? FileManager.default.removeItem(at: url) }
@@ -73,6 +78,7 @@ final class PlaybackMaintenanceTests: XCTestCase {
         try player.load(bookID: "maintenance", title: "Maintenance", urls: [audio()])
         player.setSceneActive(false)
         player.play()
+        try await awaitPlayback(player)
         XCTAssertGreaterThan(player.maintenanceDelay ?? 0, 4.8)
         try await Task.sleep(for: .milliseconds(250))
         XCTAssertEqual(player.positionSeconds, 0, accuracy: 0.05)
@@ -94,6 +100,7 @@ final class PlaybackMaintenanceTests: XCTestCase {
         try player.load(bookID: "snooze", title: "Snooze", urls: [audio()])
         player.setSleep(minutes: 1)
         player.snoozeSleep()
+        try await awaitPlayback(player)
         XCTAssertTrue(player.isPlaying)
         XCTAssertTrue(player.isSnoozeConfirmationPlaying)
         XCTAssertEqual(player.outputGain, 0.25, accuracy: 0.001)
@@ -101,6 +108,7 @@ final class PlaybackMaintenanceTests: XCTestCase {
         XCTAssertFalse(player.isSnoozeConfirmationPlaying)
         XCTAssertEqual(player.outputGain, 1, accuracy: 0.001)
         player.snoozeSleep()
+        try await awaitPlayback(player)
         player.pause()
         XCTAssertFalse(player.isSnoozeConfirmationPlaying)
         XCTAssertEqual(player.outputGain, 1, accuracy: 0.001)
@@ -108,10 +116,11 @@ final class PlaybackMaintenanceTests: XCTestCase {
         settings.sleepSnoozeSound = false
         player.applyPreferences(settings)
         player.snoozeSleep()
+        try await awaitPlayback(player)
         XCTAssertFalse(player.isSnoozeConfirmationPlaying)
         XCTAssertEqual(player.outputGain, 1, accuracy: 0.001)
     }
-    func testSleepDeadlineAndFadeRemainMonotonicWhileBackgrounded() throws {
+    func testSleepDeadlineAndFadeRemainMonotonicWhileBackgrounded() async throws {
         var now = 100.0
         let player = try player(monotonicClock: { now })
         defer { player.stop() }
@@ -119,6 +128,7 @@ final class PlaybackMaintenanceTests: XCTestCase {
         player.setSceneActive(false)
         player.setSleep(minutes: 1)
         player.play()
+        try await awaitPlayback(player)
         now = 145
         player.processSleep(at: now)
         XCTAssertEqual(player.sleepRemainingSeconds, 15)
@@ -167,6 +177,7 @@ final class PlaybackMaintenanceTests: XCTestCase {
         try player.load(bookID: "clock", title: "Clock", urls: [audio()])
         player.setSceneActive(false)
         player.play()
+        try await awaitPlayback(player)
         XCTAssertNil(player.sleepRemainingSeconds)
         wall = try XCTUnwrap(calendar.date(byAdding: .hour, value: 2, to: wall))
         NotificationCenter.default.post(name: UIApplication.significantTimeChangeNotification, object: nil)

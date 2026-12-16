@@ -138,44 +138,54 @@ enum HTMLSourceRuntime {
         let document = try document(data, package: package, detail: true, pageURL: pageURL), detail = package.raw["detail"]
         let title = sourceText(try HTMLSourceRules.values(detail["title"], in: document).first ?? "", limit: 300)
         guard !title.isEmpty else { throw SourceError.invalid("The source detail page has no title.") }
-        var magnetName: String?, magnetHash: String?, trackers: [String] = []
-        if let selector = detail["magnet"].text {
-            for element in try document.select(selector).array().prefix(200) {
-                let raw = try element.attr("href").trimmingCharacters(in: .whitespacesAndNewlines)
-                guard let parsed = parsedMagnet(raw) else { continue }
-                magnetName = URLComponents(string: raw)?.queryItems?.first(where: { $0.name == "dn" })?.value; magnetHash = parsed.hash; trackers = parsed.trackers; break
-            }
-        }
-        var tableHash: String?
-        let table = detail["table"]
-        if let rows = table["rows"].text, let label = table["label"].text, let value = table["value"].text {
-            for row in try document.select(rows).array().prefix(200) {
-                let key = try row.select(label).text().trimmingCharacters(in: .whitespacesAndNewlines).lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ": "))
-                let text = try row.select(value).text().trimmingCharacters(in: .whitespacesAndNewlines)
-                if tableHash == nil, detail["infoHashLabels"].strings.map({ $0.lowercased() }).contains(key), text.range(of: "^[A-Fa-f0-9]{40}$", options: .regularExpression) != nil { tableHash = text.lowercased() }
-                if detail["trackerLabels"].strings.map({ $0.lowercased() }).contains(key) { trackers.append(text) }
-            }
-        }
-        if let tableHash, let magnetHash, tableHash.lowercased() != magnetHash.lowercased() {
-            return .unavailable("The source supplied conflicting torrent identities.")
-        }
-        guard let hash = tableHash ?? magnetHash else { return .unavailable("No verified torrent was found. Signing in to this source may reveal it.") }
         let schemes = Set(detail["trackerSchemes"].strings.isEmpty ? ["http", "https", "udp"] : detail["trackerSchemes"].strings)
-        var selected: [String] = [], seen = Set<String>()
-        for raw in trackers {
-            if selected.count >= (Int(detail["maxTrackers"].text ?? "12") ?? 12) { break }
-            guard raw.count <= 200, !raw.unicodeScalars.contains(where: { CharacterSet.whitespacesAndNewlines.union(.controlCharacters).contains($0) }), let url = URL(string: raw), let scheme = url.scheme?.lowercased(), schemes.contains(scheme),
-                  let host = url.host, url.user == nil, url.password == nil, url.fragment == nil,
-                  seen.insert(raw).inserted else { continue }
+        let limit = Int(detail["maxTrackers"].text ?? "12") ?? 12
+        var selected: [String] = []
+        func keepTracker(_ raw: String) {
+            guard selected.count < limit, raw.count <= 200, !selected.contains(raw),
+                  !raw.unicodeScalars.contains(where: { CharacterSet.whitespacesAndNewlines.union(.controlCharacters).contains($0) }),
+                  let url = URL(string: raw), let scheme = url.scheme?.lowercased(), schemes.contains(scheme),
+                  let host = url.host, url.user == nil, url.password == nil, url.fragment == nil else { return }
             #if DEBUG
             let fixture = allowLocalTorrentFixture && scheme == "http" && host == "127.0.0.1" && (url.port ?? 80) > 0 && (url.port ?? 80) <= 65535
             #else
             let fixture = false
             #endif
-            guard SourceURLPolicy.validateHost(host) || fixture else { continue }
-            selected.append(raw)
-            if selected.count >= (Int(detail["maxTrackers"].text ?? "12") ?? 12) { break }
+            if SourceURLPolicy.validateHost(host) || fixture { selected.append(raw) }
         }
+        var magnetName: String?, magnetHash: String?
+        if let selector = detail["magnet"].text {
+            for element in try document.select(selector).array().prefix(200) {
+                let raw = try element.attr("href").trimmingCharacters(in: .whitespacesAndNewlines)
+                guard let parsed = parsedMagnet(raw) else { continue }
+                magnetName = URLComponents(string: raw)?.queryItems?.first(where: { $0.name == "dn" })?.value
+                magnetHash = parsed.hash
+                parsed.trackers.forEach(keepTracker)
+                break
+            }
+        }
+        let table = detail["table"]
+        let hashLabels = Set(detail["infoHashLabels"].strings.map { $0.lowercased() })
+        let trackerLabels = Set(detail["trackerLabels"].strings.map { $0.lowercased() })
+        var hash = magnetHash
+        if let rows = table["rows"].text, let label = table["label"].text, let value = table["value"].text {
+            // The document is already byte- and node-bounded. A long file list may
+            // precede the hash, even after the last tracker we intend to keep.
+            for row in try document.select(rows).array() {
+                try Task.checkCancellation()
+                let key = try row.select(label).text().trimmingCharacters(in: .whitespacesAndNewlines).lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ": "))
+                guard hashLabels.contains(key) || (selected.count < limit && trackerLabels.contains(key)) else { continue }
+                let text = try row.select(value).text().trimmingCharacters(in: .whitespacesAndNewlines)
+                if hashLabels.contains(key) {
+                    guard text.range(of: "^[A-Fa-f0-9]{40}$", options: .regularExpression) != nil else { continue }
+                    if let hash, hash != text.lowercased() {
+                        return .unavailable("The source supplied conflicting torrent identities.")
+                    }
+                    hash = text.lowercased()
+                } else { keepTracker(text) }
+            }
+        }
+        guard let hash else { return .unavailable("No verified torrent was found. Signing in to this source may reveal it.") }
         var components = URLComponents(); components.scheme = "magnet"
         components.queryItems = [URLQueryItem(name: "xt", value: "urn:btih:" + hash), URLQueryItem(name: "dn", value: sourceText(magnetName ?? title, limit: 120))] + selected.map { URLQueryItem(name: "tr", value: $0) }
         components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")

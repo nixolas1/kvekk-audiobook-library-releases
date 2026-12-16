@@ -123,7 +123,10 @@ private final class StreamTestTransport: DownloadTransferring, @unchecked Sendab
         let queue = DownloadStore(library: library, defaults: defaults, rootURL: root.appending(path: "Downloads"), transport: StreamTestTransport(), observeSuspension: false,
                                   networkPolicy: DownloadNetworkPolicy(read: { false }, write: { _ in }, watcher: StreamTestWatcher()))
         var mutated = false
-        let task = Task { try await manual.enqueueStream(url: manifestURL.absoluteString, title: "No stale book", author: "", format: .hls, library: library, downloads: queue) { _ in mutated = true } }
+        let task = Task {
+            try await manual.enqueueStream(url: manifestURL.absoluteString, title: "No stale book", author: "",
+                format: .hls, library: library, downloads: queue, prepareTarget: { _ in mutated = true })
+        }
         try await waitForRequest { await fetcher.requested }
         task.cancel()
         do { _ = try await task.value; XCTFail("Expected cancellation") } catch is CancellationError {} catch { XCTFail("Unexpected error") }

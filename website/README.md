@@ -4,6 +4,8 @@ Astro frontend with two dependency-free Vercel Functions. Optional iOS interest 
 
 Production is [kvekk.no](https://kvekk.no), served by the existing `kvekk-site` project. Canonical project/team IDs and the public Android channel live in [saved deployment defaults](../scripts/deploy-defaults.json). [Public distribution](../docs/development/public-distribution.md#saved-deployment-pipeline) owns the complete authorized Android → anonymous verification → website flow.
 
+The [iPhone guide](src/pages/ios.astro) and home page use the verified SideStore feed when present. Without it, the guide explains local IPA installation and the interest form offers an optional launch email. Once the IPA is available, the form keeps anonymous interest and removal of previously registered addresses. [SideStore packaging and verification](../docs/development/ios-sidestore.md) owns the opt-in feed shared by the guide and the iPhone app.
+
 ## Local development and preparation
 
 ```sh

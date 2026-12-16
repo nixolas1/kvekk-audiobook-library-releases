@@ -27,6 +27,26 @@ final class BackupTests: XCTestCase {
     private func rootJSON(_ data: Data) throws -> [String: JSONValue] { try XCTUnwrap(JSONDecoder().decode(JSONValue.self, from: data).object) }
     private func encode(_ root: [String: JSONValue]) throws -> Data { try JSONEncoder().encode(JSONValue.object(root)) }
 
+    func testLegacyAndroidFixtureWithoutNamedListsOrTrackChaptersStillRestores() throws {
+        let bundle = Bundle(for: BackupTests.self)
+        let fixture = try XCTUnwrap(bundle.url(forResource: "android-backup-v1-legacy", withExtension: "json")
+            ?? bundle.url(forResource: "android-backup-v1-legacy", withExtension: "json", subdirectory: "Fixtures"))
+        let data = try Data(contentsOf: fixture)
+        let legacy = try rootJSON(data)
+        XCTAssertNil(legacy["lists"])
+        XCTAssertNil(legacy["listMemberships"])
+        XCTAssertNil(legacy["books"]?.array?.first?.object?["tracks"]?.array?.first?.object?["chapters"])
+        let root = try temporaryDirectory(); defer { try? FileManager.default.removeItem(at: root) }
+        let store = try LibraryStore(container: container(), audioRoot: root)
+        XCTAssertEqual(try store.restoreBackup(data, restoreSettings: true), RestoreResult(added: 1, kept: 0))
+        let book = try XCTUnwrap(store.books.first)
+        XCTAssertTrue(store.libraryLists.isEmpty)
+        XCTAssertTrue(book.canReceiveNewAudio)
+        XCTAssertEqual(book.trackIndex, 1)
+        XCTAssertEqual(book.positionSeconds, 47)
+        XCTAssertEqual(store.bookmarks(for: book.id).first?.note, "Keep this note")
+    }
+
     func testUnmeteredPortableBoolPreservesUnknownSettingsAndHonorsRestoreSettingsFalse() throws {
         let root = try temporaryDirectory(); defer { try? FileManager.default.removeItem(at: root) }
         let store = try LibraryStore(container: container(), audioRoot: root)
@@ -54,11 +74,15 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(book.releaseDate, "2026-09-01"); XCTAssertEqual(book.durationSeconds, 300)
         XCTAssertEqual(book.recordingSizeBytes, 3_072)
         XCTAssertEqual(book.trackIndex, 1); XCTAssertEqual(book.positionSeconds, 47)
+        XCTAssertTrue(book.canReceiveNewAudio)
         XCTAssertFalse(store.hasAudio(book)); XCTAssertTrue(store.urls(for: book).isEmpty)
         XCTAssertEqual(store.bookmarks(for: book.id).first?.note, "Keep this note")
         XCTAssertEqual(store.follows.count, 2)
         let exported = try store.exportBackup()
         let json = try rootJSON(exported)
+        XCTAssertEqual(json["lists"], .array([]))
+        XCTAssertEqual(json["listMemberships"], .array([]))
+        XCTAssertEqual(json["books"]?.array?.first?.object?["tracks"]?.array?.first?.object?["chapters"], .array([]))
         XCTAssertEqual(json["settings"]?.object?["playbackSpeed"]?.double, 1.25)
         XCTAssertEqual(json["sound"]?.object?["balance"]?.double, -0.25)
         let output = URL(fileURLWithPath: ProcessInfo.processInfo.environment["MYAUDIOBOOKS_SWIFT_BACKUP_FIXTURE"]

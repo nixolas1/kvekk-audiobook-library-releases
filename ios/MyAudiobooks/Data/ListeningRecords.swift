@@ -13,6 +13,13 @@ struct PlaybackHistoryEvent: Codable, Identifiable, Equatable, Sendable {
     var location: PlaybackLocation
     var before: PlaybackLocation? = nil
     var remainingSeconds: Double? = nil
+    // Existing journal entries have no captured zone and keep their local-display fallback.
+    var recordedOffset: Int? = TimeZone.current.secondsFromGMT()
+
+    func recordingZone(fallback: TimeZone) -> TimeZone {
+        guard let recordedOffset, (-64_800...64_800).contains(recordedOffset) else { return fallback }
+        return TimeZone(secondsFromGMT: recordedOffset) ?? fallback
+    }
 }
 struct LibraryBookmark: Codable, Identifiable, Equatable, Sendable {
     var id: String = UUID().uuidString
@@ -44,7 +51,7 @@ extension LibraryBook {
     var releaseDate: String? { get { text("releaseDate") } set { setText("releaseDate", newValue) } }
     var recordingDurationSeconds: Double {
         get { Double(portableFields.integer("durationMs")) / 1000 }
-        set { var f = portableFields; f["durationMs"] = .integer(Int64(max(0, min(newValue.isFinite ? newValue : 0, 1e12)) * 1000)); portableFields = f }
+        set { var f = portableFields; f["durationMs"] = .integer(Int64((max(0, min(newValue.isFinite ? newValue : 0, 1e12)) * 1000).rounded())); portableFields = f }
     }
     var recordingSizeBytes: Int64 {
         get { portableFields.integer("sizeBytes") }

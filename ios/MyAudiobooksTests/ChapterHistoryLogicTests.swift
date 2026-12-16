@@ -64,14 +64,15 @@ final class ChapterHistoryLogicTests: XCTestCase {
         let profile = PlaybackPreferences()
         XCTAssertTrue(profile.resumeRewindEnabled)
         XCTAssertEqual(profile.resumeRewindMaxSeconds, 30)
-        let goldens: [(Double, Double)] = [(0, 0), (9.999, 0), (10, 0), (198, 0), (199, 1),
-                                          (3600, 6), (14400, 15), (43200, 24), (86400, 30), (172800, 30)]
+        XCTAssertEqual(profile.resumeRewindMaxPauseMinutes, 60)
+        let goldens: [(Double, Double)] = [(0, 0), (9.999, 0), (10, 1), (198, 8), (199, 8),
+                                          (300, 10), (900, 18), (1800, 24), (3600, 30), (86400, 30)]
         for (pause, expected) in goldens {
             XCTAssertEqual(PlaybackTimeline.rewindSeconds(pauseSeconds: pause, enabled: true, maximum: 30), expected)
         }
         let saved = SavedPlaybackPause(bookID: "book", track: 1, positionSeconds: 100, at: Date(timeIntervalSince1970: 100000))
         XCTAssertEqual(saved.rewindAmount(bookID: "book", track: 1, position: 100.2,
-                                          now: Date(timeIntervalSince1970: 103600), preferences: profile), 6)
+                                          now: Date(timeIntervalSince1970: 103600), preferences: profile), 30)
         XCTAssertEqual(saved.rewindAmount(bookID: "book", track: 1, position: 101,
                                           now: Date(timeIntervalSince1970: 103600), preferences: profile), 0)
         XCTAssertEqual(saved.rewindAmount(bookID: "book", track: 1, position: 100,

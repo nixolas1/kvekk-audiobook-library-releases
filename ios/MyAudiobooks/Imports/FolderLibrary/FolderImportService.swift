@@ -14,13 +14,19 @@ import CryptoKit
     private let library: LibraryStore
     private let registry: FolderLibraryRegistry
     private let scanner = FolderScanner()
+    private let verifyCopies: @Sendable ([URL]) async throws -> [String]
     private var available = true
     private var scannedRoot: URL?
+    private var scannedGeneration: UUID?
     private var content = FolderContentCache()
     private var contentHashes: [String: String] = [:]
     private var contentURL: URL { library.audioRoot.deletingLastPathComponent().appendingPathComponent("FolderLibrary/content-index.json") }
-    init(library: LibraryStore, registryURL: URL? = nil) {
+    init(library: LibraryStore, registryURL: URL? = nil,
+         verifyCopies: @escaping @Sendable ([URL]) async throws -> [String] = { files in
+             try files.map { try FolderContentFingerprint.fingerprint([$0]) }
+         }) {
         self.library = library
+        self.verifyCopies = verifyCopies
         registry = FolderLibraryRegistry(url: registryURL ?? library.audioRoot.deletingLastPathComponent().appendingPathComponent("FolderLibrary/registry.json"))
         do { folders = try registry.load() }
         catch { available = false; errorMessage = FolderLibraryError.invalidRegistry.localizedDescription }
@@ -53,10 +59,12 @@ import CryptoKit
             var next = folders
             if let matchingID {
                 guard let index = next.firstIndex(where: { $0.id == matchingID }) else { throw FolderLibraryError.invalidRegistry }
-                next[index].bookmark = bookmark; next[index].name = url.lastPathComponent
+                var chosen = next.remove(at: index)
+                chosen.bookmark = bookmark; chosen.name = url.lastPathComponent
+                next.insert(chosen, at: 0)
             } else {
                 matchingID = UUID().uuidString
-                next.append(SavedAudioFolder(id: matchingID!, name: url.lastPathComponent, bookmark: bookmark))
+                next.insert(SavedAudioFolder(id: matchingID!, name: url.lastPathComponent, bookmark: bookmark), at: 0)
             }
             try registry.save(next); folders = next
             if let matchingID { await scan(id: matchingID) }
@@ -64,14 +72,17 @@ import CryptoKit
     }
     func scan(id: String) async {
         guard !isWorking, available, let folder = folders.first(where: { $0.id == id }) else { return }
+        let generation = library.removalGeneration
         isWorking = true; defer { isWorking = false }
-        activeFolderID = id; scannedRoot = nil; candidates = []; selected = []; errorMessage = nil; warnings = []
+        activeFolderID = id; scannedRoot = nil; scannedGeneration = nil
+        candidates = []; selected = []; errorMessage = nil; warnings = []
         do {
             let root = try resolveAndRenew(folder)
             let access = root.startAccessingSecurityScopedResource(); defer { if access { root.stopAccessingSecurityScopedResource() } }
             let canonical = root.standardizedFileURL.resolvingSymlinksInPath()
             let result = try await scanner.scan(root: root, excluding: library.audioRoot)
             try Task.checkCancellation()
+            guard generation == library.removalGeneration else { throw CancellationError() }
             guard let folderIndex = folders.firstIndex(where: { $0.id == id }) else { throw FolderLibraryError.invalidRegistry }
             var recovered = folders
             var repaired = false
@@ -109,6 +120,7 @@ import CryptoKit
             }
             let checked = try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
             try Task.checkCancellation()
+            guard generation == library.removalGeneration else { throw CancellationError() }
             content = checked.0; contentHashes = checked.1
             content.receipts = content.receipts.filter { entry in library.books.contains { $0.id == entry.value } }
             try content.save(file)
@@ -128,6 +140,7 @@ import CryptoKit
                 return FolderImportCandidate(group: group, state: library.hasAudio(book) ? .unchanged : .missingCopy, bookID: book.id)
             }
             scannedRoot = canonical
+            scannedGeneration = generation
             selected = Set(candidates.filter { $0.state == .new }.map(\.id))
             warnings = result.warnings
             message = "Found \(candidates.count) audiobook folders; \(result.skipped) items skipped. Existing books are kept."
@@ -136,16 +149,22 @@ import CryptoKit
     }
     func importSelected() async {
         guard !isWorking, available, let id = activeFolderID, let folder = folders.first(where: { $0.id == id }) else { return }
+        let generation = library.removalGeneration
+        func checkCurrent() throws {
+            try Task.checkCancellation()
+            guard generation == library.removalGeneration, scannedGeneration == generation else { throw CancellationError() }
+        }
         isWorking = true; defer { isWorking = false }
         var report = FolderImportReport(); errorMessage = nil
         var rootValidated = false
         do {
+            try checkCurrent()
             let root = try resolveAndRenew(folder)
             let access = root.startAccessingSecurityScopedResource(); defer { if access { root.stopAccessingSecurityScopedResource() } }
             let canonical = try currentScanRoot(root)
             rootValidated = true
             for candidate in candidates where selected.contains(candidate.id) && [.new, .removed].contains(candidate.state) {
-                try Task.checkCancellation()
+                try checkCurrent()
                 do {
                     let urls = try verifiedURLs(candidate.group, root: root)
                     guard let folderIndex = folders.firstIndex(where: { $0.id == id }) else { throw FolderLibraryError.invalidRegistry }
@@ -155,25 +174,34 @@ import CryptoKit
                     if let previous, library.books.contains(where: { $0.id == previous.bookID }) { report.unchanged += 1; continue }
                     var next = folders
                     next[folderIndex].groups[candidate.id] = SavedFolderGroup(bookID: bookID, files: candidate.group.files)
+                    try checkCurrent()
                     try registry.save(next); folders = next
                     try await library.importFolderAudio(urls, title: candidate.group.title, importBookID: bookID, expectedRoot: canonical)
+                    try checkCurrent()
                     if let saved = library.books.first(where: { $0.id == bookID }) {
                         let directory = library.audioRoot.appendingPathComponent(saved.audioDirectory ?? saved.id)
                         let expected = candidate.group.files.map { contentHashes[$0.relativePath] }
                         let originals = urls.enumerated().map { index, url in directory.appendingPathComponent(String(format: "%04d", index) + "." + url.pathExtension.lowercased()) }
-                        let checker = Task.detached { try originals.map { try FolderContentFingerprint.fingerprint([$0]) } }
+                        let verify = verifyCopies
+                        let checker = Task.detached { try await verify(originals) }
                         let actual = try await withTaskCancellationHandler { try await checker.value } onCancel: { checker.cancel() }
+                        try checkCurrent()
                         for (index, hash) in actual.enumerated() where expected.indices.contains(index) && expected[index] == hash { content.receipts[hash] = bookID }
                         try content.save(contentURL)
                     }
                     next = folders; next[folderIndex].groups[candidate.id]?.committed = true
+                    try checkCurrent()
                     try registry.save(next); folders = next; report.added += 1
                 } catch is CancellationError { throw CancellationError() }
-                catch { report.failed += 1; warnings.append("\(candidate.group.title): \(error.localizedDescription)") }
+                catch { try checkCurrent(); report.failed += 1; warnings.append("\(candidate.group.title): \(error.localizedDescription)") }
             }
             selected = []; message = report.text
         } catch is CancellationError { message = report.text + " Import cancelled." }
         catch { errorMessage = error.localizedDescription; message = report.text }
+        guard generation == library.removalGeneration, scannedGeneration == generation else {
+            selected = []; candidates = []; scannedRoot = nil; scannedGeneration = nil
+            return
+        }
         guard rootValidated else { return }
         let importWarnings = warnings, importError = errorMessage, importMessage = message
         isWorking = false

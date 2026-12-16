@@ -2,6 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct BackupAudioReconnectView: View {
+    @Environment(\.listenerPalette) private var palette
     @Bindable var library: LibraryStore
     @State private var choosing = false
     @State private var root: URL?
@@ -12,9 +13,9 @@ struct BackupAudioReconnectView: View {
     @State private var busy = false
     @State private var message: String?
     var body: some View {
-        List {
+        ListenerList {
             Section {
-                Text("Choose the folder containing your original audio. Only complete, unambiguous filename, size and duration matches are offered; files are copied into the app.").foregroundStyle(.secondary)
+                Text("Choose the folder containing your original audio. Only complete, unambiguous filename, size and duration matches are offered; files are copied into the app.").foregroundStyle(palette.onSurfaceVariant)
                 Button("Choose Audio Folder", systemImage: "folder") { choosing = true }.disabled(busy)
             }
             if busy { Section { ProgressView("Checking audio…"); Button("Cancel") { operation?.cancel() } } }
@@ -22,7 +23,7 @@ struct BackupAudioReconnectView: View {
                 Section("Review Matches") {
                     ForEach(candidates) { candidate in
                         Toggle(isOn: Binding(get: { selected.contains(candidate.id) }, set: { if $0 { selected.insert(candidate.id) } else { selected.remove(candidate.id) } })) {
-                            VStack(alignment: .leading) { Text(candidate.title); Text("\(candidate.files.count) audio files").font(.subheadline).foregroundStyle(.secondary) }
+                            VStack(alignment: .leading) { Text(candidate.title); Text("\(candidate.files.count) audio files").font(.subheadline).foregroundStyle(palette.onSurfaceVariant) }
                         }.disabled(busy)
                     }
                     Button("Reconnect Selected Audio") { reconnect() }.disabled(busy || selected.isEmpty)

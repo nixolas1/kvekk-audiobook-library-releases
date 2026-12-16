@@ -102,6 +102,56 @@ private actor SourceMetadataTorrentEngine: NativeTorrentEngineProtocol {
         let calls = await engine.metadataCalls
         XCTAssertEqual(calls, 1, "Deleted destination must fail before a second metadata request")
     }
+    func testSameHashRequiresExactSourceRecordingAndDestinationAndSkipsCancelledTransfers() async throws {
+        let (library, root, defaults, suite) = try setup()
+        defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
+        let source = book(), hash = String(repeating: "a", count: 40)
+        let engine = SourceMetadataTorrentEngine(hash: hash)
+        let torrents = NativeTorrentStore(library: library, defaults: defaults, rootURL: root.appending(path: "Torrents"),
+            observeSuspension: false, engineFactory: { engine })
+        let acquisition = TorrentAcquisition(magnet: URL(string: "magnet:?xt=urn:btih:" + hash)!, infoHash: hash, trackers: [])
+        let id = try await SourceTorrentAcquisitionAdapter.start(acquisition: acquisition, book: source, store: library, torrents: torrents)
+        try await wait { torrents.jobs.first?.state == .choosing }
+        let saved = try XCTUnwrap(library.books.first)
+        let duplicate = try await SourceTorrentAcquisitionAdapter.start(acquisition: acquisition, book: source, store: library, torrents: torrents, targetBookID: saved.id)
+        XCTAssertEqual(duplicate, id)
+        let other = try library.saveCatalogBook(sourceID: "goodreads", sourceBookID: "another-record", title: source.title, author: source.author,
+            summary: "", coverURL: nil, series: nil, narrator: nil, releaseDate: nil, durationSeconds: 0, sizeBytes: 0)
+        do {
+            _ = try await SourceTorrentAcquisitionAdapter.start(acquisition: acquisition, book: source, store: library, torrents: torrents, targetBookID: other.id)
+            XCTFail("Even a matching work cannot silently redirect to a different target")
+        } catch NativeTorrentError.conflictingDestination {}
+        let alternate = SourceBook(sourceID: source.sourceID, bookID: "/abss/different-recording/", title: source.title,
+            author: source.author, summary: "", coverURL: nil, series: nil, narrator: "Different narrator", releaseDate: nil,
+            durationSeconds: 80, sizeBytes: 20, price: nil, availability: nil, tags: [])
+        do {
+            _ = try await SourceTorrentAcquisitionAdapter.start(acquisition: acquisition, book: alternate, store: library, torrents: torrents)
+            XCTFail("A different source edition cannot take over the existing hash")
+        } catch NativeTorrentError.conflictingDestination {}
+        XCTAssertEqual(library.books.count, 2)
+        XCTAssertEqual(torrents.jobs.count, 1)
+        XCTAssertEqual(torrents.jobs.first?.state, .choosing)
+        XCTAssertEqual(torrents.jobs.first?.bookID, saved.id)
+        torrents.cancel(id: id)
+        XCTAssertNil(torrents.existingJob(infoHash: hash))
+        let fresh = try await SourceTorrentAcquisitionAdapter.start(acquisition: acquisition, book: source, store: library, torrents: torrents)
+        try await wait { torrents.jobs.first?.state == .choosing }
+        XCTAssertNotEqual(fresh, id)
+        XCTAssertEqual(torrents.jobs.first?.bookID, saved.id)
+        await torrents.resume(id: id)
+        XCTAssertEqual(torrents.jobs.first(where: { $0.id == id })?.state, .cancelled)
+        XCTAssertEqual(torrents.existingJob(infoHash: hash)?.id, fresh)
+        saved.sourceBookID = "changed-edition"
+        try library.context.save()
+        XCTAssertNil(torrents.existingJob(infoHash: hash))
+        do {
+            _ = try await SourceTorrentAcquisitionAdapter.start(acquisition: acquisition, book: source, store: library, torrents: torrents, targetBookID: saved.id)
+            XCTFail("A matching persistent identifier alone cannot authorize a changed edition")
+        } catch NativeTorrentError.conflictingDestination {}
+        XCTAssertEqual(torrents.jobs.first?.state, .choosing)
+        let calls = await engine.metadataCalls
+        XCTAssertEqual(calls, 2)
+    }
     func testDeletedTargetAfterImmediateHandoffCannotAttachLateMetadata() async throws {
         let (library, root, defaults, suite) = try setup()
         defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }

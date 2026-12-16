@@ -17,10 +17,12 @@ final class ExploreDialRankingTests: XCTestCase {
     func testStepOutUsesExactBridgeFormulaAndFarNeedsStrongEvidence() throws {
         let seed = book("Liked", author: "Known", summary: "Funny comedy storytelling", tags: ["Fantasy"])
         let candidate = book("Different", author: "New", summary: "Comic humour and funny adventures", tags: ["Romance"], rating: 4.5, count: 10000)
-        let result = ExploreDialRanking.rank(candidates: [candidate], saved: [], follows: [], taste: [DiscoveryTaste(book: seed, verdict: "liked")], interested: [], distance: .stepOut)
+        let step = book("Same genre", author: "Other", summary: "Comic humour and funny adventures", tags: ["Fantasy"], rating: 4.5, count: 10000)
+        let result = ExploreDialRanking.rank(candidates: [step, candidate], saved: [], follows: [], taste: [DiscoveryTaste(book: seed, verdict: "liked")], interested: [], distance: .stepOut)
+        XCTAssertEqual(result.map(\.book.title), ["Same genre"])
         XCTAssertEqual(result.first?.reason, "Shares wit with Liked")
-        let quality = ExploreDialRanking.quality(candidate)!.score
-        let personal = DiscoveryRanking.rank(candidates: [candidate], seeds: [seed], owned: [], follows: [], taste: [DiscoveryTaste(book: seed, verdict: "liked")]).first?.score ?? 0
+        let quality = ExploreDialRanking.quality(step)!.score
+        let personal = DiscoveryRanking.rank(candidates: [step, candidate], seeds: [seed], owned: [], follows: [], taste: [DiscoveryTaste(book: seed, verdict: "liked")]).first?.score ?? 0
         XCTAssertEqual(try XCTUnwrap(result.first?.score), 3 + quality + personal * 0.15, accuracy: 0.000001)
         let far = ExploreDialRanking.rank(candidates: [candidate, book("Weak", author: "Third", summary: "Funny comedy", rating: 5, count: 1)], saved: [], follows: [], taste: [DiscoveryTaste(book: seed, verdict: "liked")], interested: [], distance: .far)
         XCTAssertEqual(far.map { $0.book.title }, ["Different"])
@@ -40,6 +42,22 @@ final class ExploreDialRankingTests: XCTestCase {
         XCTAssertEqual(session.visible(ranked: [pick(a), pick(b)], excluded: [], limit: 2).map { $0.book.title }, ["A", "B"])
         XCTAssertEqual(session.visible(ranked: [pick(c), pick(b), pick(a)], excluded: [a.workKey], limit: 2).map { $0.book.title }, ["B", "C"])
         XCTAssertEqual(session.visible(ranked: [pick(c)], excluded: [], limit: 3).map { $0.book.title }, ["A", "B", "C"])
+    }
+    func testFullRerankRevokesMovedWorksAndRefreshesRecordingWithoutReorderingVisiblePicks() {
+        var session = ExploreDialSession()
+        let picks = ["A", "B", "C", "D"].map { title -> ExploreDialPick in
+            let value = book(title)
+            return ExploreDialPick(book: value, key: value.workKey, score: 1, reason: "Initial")
+        }
+        XCTAssertEqual(session.visible(ranked: picks, excluded: [], limit: 2, reconcile: true).map(\.book.title), ["A", "B"])
+        let revised = ExploreDialPick(book: picks[1].book, key: picks[1].key, score: 2, reason: "Updated")
+        let reranked = session.visible(ranked: [picks[3], picks[2], revised], excluded: [], limit: 2,
+                                       hidden: [picks[3].key], reconcile: true)
+        XCTAssertEqual(reranked.map(\.book.title), ["B", "C"])
+        XCTAssertEqual(reranked.first?.reason, "Updated")
+        let revealed = session.visible(ranked: [picks[3], picks[2], revised], excluded: [], limit: 3, reconcile: true)
+        XCTAssertEqual(revealed.map(\.book.title), ["B", "C", "D"])
+        XCTAssertEqual(session.visible(ranked: picks, excluded: [], limit: 3, reconcile: true).map(\.book.title), ["A", "B", "C"])
     }
     func testDiversityWithinSixPreservesAllCandidates() {
         let books = (0..<8).map { book("\($0)", author: $0 < 4 ? "Repeated" : "Author \($0)") }

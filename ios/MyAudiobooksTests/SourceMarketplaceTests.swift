@@ -38,7 +38,7 @@ private actor CountingSourceTransport: SourceTransport {
         XCTAssertFalse(reopened.enabledIDs.contains("audible"), "Explicit disable must survive later launches")
         XCTAssertTrue(reopened.packages.contains { $0.id == "audible" })
     }
-    func testEveryReservedNativeIdentityIsRejectedAndStoredOverridesCannotLoad() throws {
+    func testEveryReservedNativeIdentityIsRejectedAndStoredOverridesCannotLoad() async throws {
         let defaults = defaults()
         var stored: [String: Data] = [:]
         for id in SourcePackage.reservedNativeIDs {
@@ -48,13 +48,25 @@ private actor CountingSourceTransport: SourceTransport {
             stored[id] = bytes
         }
         defaults.set(stored, forKey: "sources.installed.v1")
+        defaults.set(["audible", "hoopla"], forKey: "sources.enabled.v1")
         let registry = SourceRegistry(defaults: defaults)
-        for package in registry.packages where SourcePackage.reservedNativeIDs.contains(package.id) {
-            XCTAssertTrue(package.isNativeDeclaration)
-            XCTAssertFalse(package.hosts.contains("books.example.com"))
+        let retained = stored.filter { NativeSourceProviders.isHidden($0.key) }
+        XCTAssertEqual(Set(retained.keys), ["hoopla"])
+        for current in [registry, SourceRegistry(defaults: defaults)] {
+            await current.ready()
+            for package in current.packages where SourcePackage.reservedNativeIDs.contains(package.id) {
+                XCTAssertTrue(package.isNativeDeclaration)
+                XCTAssertFalse(package.hosts.contains("books.example.com"))
+            }
+            let remaining = defaults.dictionary(forKey: "sources.installed.v1") as? [String: Data]
+            XCTAssertEqual(remaining, retained, "Only the untouched dormant declarations may remain.")
+            let session = SourceCatalog(defaults: defaults, registry: current)
+            XCTAssertTrue(current.initialSourceIDs.isDisjoint(with: NativeSourceProviders.hiddenIDs))
+            XCTAssertEqual(session.enabledIDs, ["audible"])
+            XCTAssertNil(session.package("hoopla"))
+            XCTAssertFalse(session.packages.contains { $0.id == "hoopla" })
+            XCTAssertTrue(session.loadErrors.isEmpty)
         }
-        let remaining = defaults.dictionary(forKey: "sources.installed.v1") ?? [:]
-        XCTAssertTrue(SourcePackage.reservedNativeIDs.isDisjoint(with: remaining.keys))
         let catalog = SourceCatalog(defaults: defaults, registry: registry)
         XCTAssertTrue(catalog.isBuiltIn("audible"))
         XCTAssertTrue(catalog.isBuiltIn("audiobookdb"))

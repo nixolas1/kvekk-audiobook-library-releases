@@ -1,6 +1,11 @@
 import SwiftUI
 
 struct FrogGameView: View {
+    private let portrait: FrogPortrait?
+
+    init(avatar: FrogAvatar = .original) {
+        portrait = avatar == .original ? nil : FrogPortrait(avatar)
+    }
     @State private var game=FrogGameState()
     @State private var visible=false
     @Environment(\.dismiss) private var dismiss
@@ -23,7 +28,15 @@ struct FrogGameView: View {
                     .accessibilityAction(named:"High jump") { game.accessibleHop(high:true) }
                     .overlay(alignment:.top) {
                         if game.status != .running {
-                            VStack(spacing:16) { Text(hint).font(.headline); Text("Tap to hop. Hold for a higher jump. Stay low beneath flying obstacles and catch flies for points.").font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center); Button(game.status == .paused ? "Resume" : game.status == .ended ? "Try again" : "Start") { game.accessibleHop(high:false) }.buttonStyle(.borderedProminent) }.padding(24).frame(maxWidth:440).background(palette.surface,in:RoundedRectangle(cornerRadius:16)).padding(24)
+                            VStack(spacing: 16) {
+                                Text(hint).font(.headline).foregroundStyle(palette.onSurface)
+                                Text("Tap to hop. Hold for a higher jump. Stay low beneath flying obstacles and catch flies for points.")
+                                    .font(.subheadline).foregroundStyle(palette.onSurfaceVariant).multilineTextAlignment(.center)
+                                Button(game.status == .paused ? "Resume" : game.status == .ended ? "Try again" : "Start") {
+                                    game.accessibleHop(high: false)
+                                }.listenerProminent()
+                            }.padding(24).frame(maxWidth: 440)
+                                .background(palette.surface, in: RoundedRectangle(cornerRadius: 16)).padding(24)
                         }
                     }
             }
@@ -74,8 +87,20 @@ struct FrogGameView: View {
             for direction in [-1.0,1] { context.fill(Path(ellipseIn:CGRect(x:point.x+direction*4-3,y:point.y-8-buzz,width:7,height:6)),with:.color(Color(hex:0xFFF8EF))) }
         }
         let frog=CGPoint(x:width*0.195,y:ground-game.height*unit)
+        let portraitWidth = min(width * 0.11, unit * 0.155)
         if game.score>=100 { context.draw(context.resolve(Image("KvekkMark")),in:CGRect(x:width*0.15,y:frog.y-unit*0.12,width:width*0.09,height:unit*0.12)) }
+        else if let portrait { portrait.draw(in: &context, feet: frog, width: portraitWidth) }
         else { var body = context; body.translateBy(x: frog.x, y: frog.y); body.scaleBy(x: 0.6, y: 1); WoodlandDrawing.frog(&body, at: .zero, width: width * 0.15, color: Color(hex: 0x7D966B)) }
-        if let capture=game.capture { var tongue=Path(); tongue.move(to:CGPoint(x:frog.x+width*0.035,y:frog.y-unit*0.06)); let amount=reduceMotion ? 1 : sin((1-capture.remaining/0.2) * .pi); tongue.addLine(to:CGPoint(x:frog.x+(capture.x*width-frog.x)*amount,y:frog.y+(ground-capture.height*unit-frog.y)*amount)); context.stroke(tongue,with:.color(Color(hex:0xB86B46)),style:StrokeStyle(lineWidth:3,lineCap:.round)) }
+        if let capture = game.capture {
+            var tongue = Path()
+            let mouth = portrait != nil && game.score < 100
+                ? CGPoint(x: frog.x, y: frog.y - portraitWidth * 0.28)
+                : CGPoint(x: frog.x + width * 0.035, y: frog.y - unit * 0.06)
+            tongue.move(to: mouth)
+            let amount = reduceMotion ? 1 : sin((1 - capture.remaining / 0.2) * .pi)
+            tongue.addLine(to: CGPoint(x: frog.x + (capture.x * width - frog.x) * amount,
+                                      y: frog.y + (ground - capture.height * unit - frog.y) * amount))
+            context.stroke(tongue, with: .color(Color(hex: 0xB86B46)), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+        }
     }
 }

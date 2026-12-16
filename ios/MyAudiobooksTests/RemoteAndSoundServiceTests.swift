@@ -52,20 +52,25 @@ import XCTest
         XCTAssertEqual(player.bookPositionSeconds!, 6, accuracy: 0.001)
         player.handleRemoteSeek(forward: false, began: false)
         player.play()
-        try await Task.sleep(for: .milliseconds(100))
+        let deadline = ContinuousClock.now + .seconds(5)
+        while (!player.isPlaying || player.currentLocation.positionSeconds <= 6), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertTrue(player.isPlaying, player.errorMessage ?? "The audio session never activated.")
         let before = player.currentLocation.positionSeconds
+        XCTAssertGreaterThan(before, 6)
         player.handleRemoteSkip(forward: false)
         XCTAssertTrue(player.isPlaying)
         XCTAssertEqual(player.currentLocation.positionSeconds, before - 3, accuracy: 0.08)
     }
-    func testSavedLoudnessOnlySelectsDSPOnSpeakerAndRoutesNeverEraseChoice() throws {
+    func testSavedLoudnessSelectsLocalDSPAcrossOutputsAndRoutesNeverEraseChoice() throws {
         var ports: [AVAudioSession.Port] = [.headphones]
         let player = try player(ports: { ports }); defer { player.stop() }
         player.setLoudness(5)
         XCTAssertEqual(player.preferences.loudnessLevel, 5)
-        XCTAssertEqual(player.effectiveLoudnessLevel, 0)
-        XCTAssertTrue(player.usesNativePlayback)
-        XCTAssertFalse(player.hasDSPGraph)
+        XCTAssertEqual(player.effectiveLoudnessLevel, 5)
+        XCTAssertFalse(player.usesNativePlayback)
+        XCTAssertTrue(player.hasDSPGraph)
         ports = [.builtInSpeaker]
         player.applyPreferences(player.preferences)
         XCTAssertEqual(player.effectiveLoudnessLevel, 5)
@@ -77,5 +82,53 @@ import XCTest
         XCTAssertEqual(player.preferences.loudnessLevel, 5)
         XCTAssertTrue(player.usesNativePlayback)
         XCTAssertFalse(player.hasDSPGraph)
+    }
+
+    func testLegacyEQInheritsPortableSoundUntilEditedThenRestoresTheWholeRoute() throws {
+        let suite = "OutputSoundFixture." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(Data(#"{"speaker":{"enabled":true,"gains":[2,0,0,0,0]}}"#.utf8), forKey: OutputEqualizerStore.key)
+        var route: (String, String)? = ("speaker", "Phone")
+        let player = PlaybackService(defaults: defaults, outputRoute: { route })
+        defer { player.stop() }
+        var portable = player.preferences
+        portable.rememberOutputEQ = true
+        portable.pitchSemitones = 1
+        portable.balance = -0.25
+        player.applyPreferences(portable)
+        XCTAssertEqual(player.eqGains.first, 2)
+        XCTAssertEqual(player.pitchSemitones, 1)
+        XCTAssertEqual(player.balance, -0.25)
+        player.setPitch(3)
+        player.setBalance(0.5)
+        player.setEQ(gains: [4, 0, 0, 0, 0])
+        player.setLoudness(4)
+        route = ("cable", "Headphones")
+        player.applyPreferences(player.preferences)
+        XCTAssertEqual(player.pitchSemitones, 1)
+        XCTAssertEqual(player.balance, -0.25)
+        XCTAssertEqual(player.preferences.loudnessLevel, 4)
+        player.setPitch(-2)
+        player.setBalance(-0.75)
+        route = nil
+        player.applyPreferences(player.preferences)
+        player.setBalance(1)
+        player.setPitch(6)
+        XCTAssertEqual(player.preferences.balance, -0.25)
+        XCTAssertEqual(player.preferences.pitchSemitones, 1)
+        XCTAssertEqual(player.balance, -0.25)
+        XCTAssertEqual(player.pitchSemitones, 1)
+        route = ("speaker", "Phone")
+        let restored = PlaybackService(defaults: defaults, outputRoute: { route })
+        defer { restored.stop() }
+        XCTAssertEqual(restored.eqGains.first, 4)
+        XCTAssertEqual(restored.pitchSemitones, 3)
+        XCTAssertEqual(restored.balance, 0.5)
+        route = ("cable", "Headphones")
+        restored.applyPreferences(restored.preferences)
+        XCTAssertEqual(restored.pitchSemitones, -2)
+        XCTAssertEqual(restored.balance, -0.75)
+        XCTAssertEqual(restored.preferences.loudnessLevel, 4)
     }
 }

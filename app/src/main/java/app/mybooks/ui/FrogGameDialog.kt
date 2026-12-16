@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -34,6 +35,10 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 @Composable internal fun FrogGameDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val portrait = remember(context) {
+        FrogAvatarStore(context).read().takeUnless { it == FrogAvatar.original }?.let { FrogPortrait(it) }
+    }
     val game = remember { FrogGameState() }
     var revision by remember { mutableIntStateOf(0) }
     fun update(action: () -> Unit) { action(); revision++ }
@@ -93,7 +98,7 @@ import kotlin.math.sin
                     })
                 }) {
                     revision // Observe frame ticks inside drawing as well as composition.
-                    drawWoodland(game, woodland, frog, motion, artwork)
+                    drawWoodland(game, woodland, frog, motion, artwork, portrait)
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (game.score == 1) stringResource(R.string.frog_game_point) else stringResource(R.string.frog_game_score, game.score), style = MaterialTheme.typography.titleMedium,
@@ -119,7 +124,8 @@ import kotlin.math.sin
 
 private data class WoodlandColors(val far: Color, val leaves: Color, val soil: Color, val wood: Color, val mushroom: Color)
 
-private fun DrawScope.drawWoodland(game: FrogGameState, colors: WoodlandColors, frog: StoryFrogPalette, motion: Boolean, artwork: FrogGameArtwork) {
+private fun DrawScope.drawWoodland(game: FrogGameState, colors: WoodlandColors, frog: StoryFrogPalette, motion: Boolean,
+    artwork: FrogGameArtwork, portrait: FrogPortrait?) {
     val ground = size.height * .81f
     val drift = if (motion) game.distance * size.width else 0f
     // Clustered foliage varies in height and frames a clear central jump corridor.
@@ -199,12 +205,17 @@ private fun DrawScope.drawWoodland(game: FrogGameState, colors: WoodlandColors, 
     val stretch = if (!motion) 1f else if (airborne) 1.05f else 1f - .045f * abs(sin(game.distance * 30f))
     withTransform({ scale(1f / stretch, stretch, Offset(origin.x + width / 2, origin.y + width)) }) {
         if (game.score >= 100) drawGamePainter(artwork.logo, origin, Size(width, width), colors.wood)
+        else if (portrait != null) portrait.draw(this, origin + Offset(width / 2, width), width)
         else drawStoryFrog(origin, width, frog, if (airborne) StoryFrogPose.Hopping else StoryFrogPose.Sitting,
             jumpProgress = (game.height / .35f).coerceIn(0f, 1f), headphones = true)
     }
     game.capture?.let { capture ->
         // Muzzle coordinates belong to each authored asset, then follow its existing squash/stretch.
-        val mouthLocal = if (game.score >= 100) Offset(.86f, .32f) else Offset(.91f, .44f)
+        val mouthLocal = when {
+            game.score >= 100 -> Offset(.86f, .32f)
+            portrait != null -> Offset(.5f, .72f)
+            else -> Offset(.91f, .44f)
+        }
         val pivot = origin + Offset(width / 2f, width)
         val unscaledMouth = origin + Offset(width * mouthLocal.x, width * mouthLocal.y)
         val mouth = pivot + Offset((unscaledMouth.x - pivot.x) / stretch, (unscaledMouth.y - pivot.y) * stretch)

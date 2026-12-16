@@ -14,7 +14,9 @@ struct FixtureTorBoxAPI: TorBoxServing {
     }
     func download(remoteID: Int64, fileID: Int64, secret: TorBoxSecret) async throws -> TorBoxDownloadLink {
         guard remoteID == 4242, Self.files.contains(where: { $0.id == fileID }) else { throw TorBoxError.malformedResponse }
-        return TorBoxDownloadLink(url: URL(string: "https://downloads.example.org/fixture-\(fileID).mp3")!, secret: secret)
+        // Exercise queue admission without handing a synthetic credential or
+        // a fabricated download host to the real background URLSession.
+        throw TorBoxError.queued
     }
 }
 #endif

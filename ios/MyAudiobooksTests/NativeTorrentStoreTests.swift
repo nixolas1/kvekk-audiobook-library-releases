@@ -107,6 +107,16 @@ private actor FixtureTorrentStorageChecker: NativeTorrentStorageChecking {
     func cancel(identifier: String) {}
 }
 @MainActor final class NativeTorrentStoreTests: XCTestCase {
+    func testDiscoverySummaryCountsEachDiagnosticIndependently() {
+        let status = NativeTorrentDiscoveryStatus(peers: 1, dhtNodes: 2, trackerReplies: 1, trackerFailures: 1,
+                                                  listenFailures: 1, listenFailure: .other, dhtFailures: 3)
+        XCTAssertEqual(status.userFacingSummary,
+                       "1 peer · 2 discovery nodes · 1 tracker reply · 1 tracker failure · 1 connection setup failure · 3 discovery errors")
+        let empty = NativeTorrentDiscoveryStatus(peers: 0, dhtNodes: 1, trackerReplies: 0, trackerFailures: 0,
+                                                 listenFailures: 0, listenFailure: .none, dhtFailures: 0)
+        XCTAssertEqual(empty.userFacingSummary, "0 peers · 1 discovery node · 0 tracker replies · 0 tracker failures")
+    }
+
     private struct Setup {
         let library: LibraryStore, book: LibraryBook
         let root: URL, defaults: UserDefaults, audio: Data, metadata: NativeTorrentMetadata
@@ -234,18 +244,89 @@ private actor FixtureTorrentStorageChecker: NativeTorrentStorageChecking {
         XCTAssertEqual(second.maximumConcurrentDownloads, 3)
         second.setMaximumConcurrentDownloads(-1); XCTAssertEqual(second.maximumConcurrentDownloads, 1)
     }
-    func testRepeatedCanonicalMagnetReusesOriginalTargetWithoutSecondMetadataRequest() async throws {
+    func testRepeatedCanonicalMagnetReusesOnlyOriginalTargetWithoutCreatingAnotherBook() async throws {
         let f = try setup(); defer { f.cleanup() }
         let engine = FixtureNativeTorrentEngine(metadata: f.metadata, audio: f.audio)
         let store = NativeTorrentStore(library: f.library, defaults: f.defaults, rootURL: f.root.appending(path: "Jobs"), observeSuspension: false, engineFactory: { engine })
         let first = try await store.start(bookID: f.book.id, title: f.book.title, magnet: f.magnet)
         let other = try f.library.saveCatalogBook(sourceID: "other", sourceBookID: "different", title: "Different book", author: "Other", summary: "", coverURL: nil, series: nil, narrator: nil, releaseDate: nil, durationSeconds: 0, sizeBytes: 0)
-        let second = try await store.start(bookID: other.id, title: other.title, magnet: f.magnet, awaitMetadata: false)
+        let second = try await store.startManual(book: f.book, title: f.book.title, magnet: f.magnet)
         XCTAssertEqual(first, second)
+        do {
+            try await store.start(bookID: other.id, title: other.title, magnet: f.magnet, awaitMetadata: false)
+            XCTFail("An unrelated book cannot claim the existing transfer")
+        } catch NativeTorrentError.conflictingDestination {}
+        do {
+            try await store.startManual(book: nil, title: "Should not be created", magnet: f.magnet)
+            XCTFail("A duplicate magnet must be rejected before creating a placeholder")
+        } catch NativeTorrentError.conflictingDestination {}
+        XCTAssertEqual(f.library.books.count, 2)
         XCTAssertEqual(store.jobs.count, 1)
         XCTAssertEqual(store.jobs.first?.bookID, f.book.id)
+        XCTAssertEqual(store.jobs.first?.state, .choosing)
         let calls = await engine.metadataCalls
         XCTAssertEqual(calls, 1)
+    }
+    func testCompletedHashChecksAudioBeforeReuseAndAllowsRedownloadOnlyAfterVerifiedDetach() async throws {
+        let f = try setup(); defer { f.cleanup() }
+        let engine = FixtureNativeTorrentEngine(metadata: f.metadata, audio: f.audio)
+        let store = NativeTorrentStore(library: f.library, defaults: f.defaults, rootURL: f.root.appending(path: "Jobs"),
+            observeSuspension: false, storageChecker: FixtureTorrentStorageChecker(), engineFactory: { engine })
+        let first = try await store.start(bookID: f.book.id, title: f.book.title, magnet: f.magnet)
+        try await store.select(id: first, fileIndices: [1])
+        try await wait { store.jobs.first?.state == .ready && !FileManager.default.fileExists(atPath: store.root.appending(path: first + "/Payload").path) }
+        let original = try XCTUnwrap(store.existingJob(infoHash: f.metadata.infoHash.uppercased()))
+        XCTAssertEqual(original.id, first)
+        XCTAssertEqual(original.savedAudioDirectory, f.book.audioDirectory)
+        let duplicate = try await store.start(bookID: f.book.id, title: f.book.title, magnet: f.magnet)
+        XCTAssertEqual(duplicate, first)
+        let url = try XCTUnwrap(f.library.urls(for: f.book).first)
+        let displaced = f.root.appending(path: "displaced.wav")
+        try FileManager.default.moveItem(at: url, to: displaced)
+        XCTAssertNil(store.existingJob(infoHash: f.metadata.infoHash))
+        do {
+            try await store.start(bookID: f.book.id, title: f.book.title, magnet: f.magnet)
+            XCTFail("Unverified absence must not enable replacement")
+        } catch NativeTorrentError.audioAlreadyAttached {}
+        try FileManager.default.moveItem(at: displaced, to: url)
+        try f.library.remove(f.book, deleteAudio: true)
+        XCTAssertFalse(store.isCurrentTransfer(original))
+        XCTAssertNil(store.existingJob(infoHash: f.metadata.infoHash))
+        let fresh = try await store.start(bookID: f.book.id, title: f.book.title, magnet: f.magnet)
+        XCTAssertNotEqual(fresh, first)
+        XCTAssertEqual(store.jobs.first?.state, .choosing)
+        do {
+            try await store.downloadAgain(id: first)
+            XCTFail("The detached historical job cannot supersede the new owner")
+        } catch NativeTorrentError.invalidMetadata {}
+        try await store.select(id: fresh, fileIndices: [1])
+        try await wait { store.jobs.first?.state == .ready && !FileManager.default.fileExists(atPath: store.root.appending(path: fresh + "/Payload").path) }
+        XCTAssertEqual(store.existingJob(infoHash: f.metadata.infoHash)?.id, fresh)
+        XCTAssertFalse(store.isCurrentTransfer(original))
+        XCTAssertNil(store.attachedBook(for: original))
+        XCTAssertNotEqual(f.book.audioDirectory, original.savedAudioDirectory)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(f.library.urls(for: f.book).first)), f.audio)
+        let calls = await engine.metadataCalls
+        XCTAssertEqual(calls, 2)
+    }
+    func testRemovedRecordCannotBeReusedThroughSamePublicBookID() async throws {
+        let f = try setup(); defer { f.cleanup() }
+        let engine = FixtureNativeTorrentEngine(metadata: f.metadata, audio: f.audio)
+        let store = NativeTorrentStore(library: f.library, defaults: f.defaults, rootURL: f.root.appending(path: "Jobs"),
+            observeSuspension: false, engineFactory: { engine })
+        let id = f.book.id, first = try await store.start(bookID: f.book.id, title: f.book.title, magnet: f.magnet)
+        let original = try XCTUnwrap(store.jobs.first)
+        try f.library.remove(f.book, deleteAudio: false)
+        let replacement = LibraryBook(id: id, title: "Different recording")
+        f.library.context.insert(replacement)
+        try f.library.context.save()
+        try f.library.reload()
+        XCTAssertFalse(store.isCurrentTransfer(original))
+        XCTAssertNil(store.existingJob(infoHash: f.metadata.infoHash))
+        let fresh = try await store.start(bookID: id, title: replacement.title, magnet: f.magnet)
+        XCTAssertNotEqual(fresh, first)
+        XCTAssertEqual(store.jobs.first?.libraryRecordID, replacement.persistentModelID)
+        XCTAssertTrue(replacement.tracks.isEmpty)
     }
     func testAdmittedTorrentContinuesInBackgroundAndExpiryWaitsForNativeQuiescence() async throws {
         let f = try setup(); defer { f.cleanup() }
@@ -1052,7 +1133,7 @@ private actor FixtureTorrentStorageChecker: NativeTorrentStorageChecking {
         let continuation = DownloadContinuation(scheduler: scheduler, allowQueuedAdmission: true, admissionGrace: .zero, isForeground: { foreground })
         let store = NativeTorrentStore(library: f.library, defaults: f.defaults, rootURL: f.root.appending(path: "Jobs"), observeSuspension: false,
             continuation: continuation, storageChecker: FixtureTorrentStorageChecker(), isForeground: { foreground }, engineFactory: { factory.make() })
-        let id = try await store.start(bookID: f.book.id, title: f.book.title, magnet: f.magnet, awaitMetadata: false)
+        _ = try await store.start(bookID: f.book.id, title: f.book.title, magnet: f.magnet, awaitMetadata: false)
         for _ in 0..<100 { if await held.metadataCalls > 0 { break }; await Task.yield() }
         foreground = false; store.handleSuspension(); try await wait { store.jobs.first?.pauseReason == .waitingForBackground }
         let task = TorrentContinuedTask(); try XCTUnwrap(scheduler.launches.last)(task)

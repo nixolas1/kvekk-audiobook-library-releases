@@ -30,7 +30,10 @@ struct SourceBook: Identifiable, Hashable, Codable, Sendable {
     var goodreadsRatingCount: Int? = nil
     var goodreadsURL: String? = nil
     var audibleURL: String? = nil
+    /// A provider's excerpt is never an acquisition URL or local playback authority.
+    var sampleURL: String? = nil
     var id: String { sourceID + ":" + bookID }
+    var recordingID: String { AcquisitionStatusIndex.identity(self) }
     var workKey: String { CatalogRules().workKey(sourceID: sourceID, bookID: bookID, title: title, author: author) }
     var shared: CatalogBook {
         CatalogBook(sourceId: sourceID, id: bookID, title: title, author: author, description: summary,
@@ -49,6 +52,7 @@ extension SourceBook {
     init(libraryBook book: LibraryBook) {
         self.init(library: book)
         self.sourceMarketplace = book.sourceMarketplace
+        self.isbn = book.portableFields["isbn"]?.string.flatMap(LibraryThingProtocol.isbn)
     }
     var isAudibleRecording: Bool { ["audible", "audible.catalog", "audible.owned"].contains(sourceID) }
     var recordingMarketplace: String? {
@@ -61,7 +65,9 @@ extension SourceBook {
     }
     var detailSearchTitle: String { CatalogRules().detailSearchTitle(book: shared) }
     func matchesDetailOffer(_ candidate: SourceBook) -> Bool {
-        if id == candidate.id { return true }
+        if id == candidate.id {
+            return !isAudibleRecording || recordingMarketplace == candidate.recordingMarketplace
+        }
         let rules = CatalogRules()
         guard rules.sameDetailWork(seed: shared, candidate: candidate.shared) || ExplicitVolumeOfferMatching.matches(seed: self, candidate: candidate) else { return false }
         let a = SearchRanking.shared.seriesPosition(series: series)?.doubleValue
@@ -99,6 +105,14 @@ struct TorrentAcquisition: Equatable, Sendable {
 }
 
 enum SourceFixturePolicy {
+    #if DEBUG
+    static let isolatedSources: Bool = {
+        let args = ProcessInfo.processInfo.arguments
+        guard args.contains("-source-fixtures"), let index = args.firstIndex(of: "-qa-library"),
+              args.indices.contains(index + 1), UUID(uuidString: args[index + 1]) != nil else { return false }
+        return true
+    }()
+    #endif
     static var localTorrentAllowed: Bool {
         #if DEBUG
         let args = ProcessInfo.processInfo.arguments

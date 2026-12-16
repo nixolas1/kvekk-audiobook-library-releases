@@ -4,7 +4,7 @@ Canonical page: [https://kvekk.no/about/](https://kvekk.no/about/)
 
 # A little about Kvekk.
 
-Kvekk brings audiobook discovery, downloads and listening into one Android library. It is currently in open beta.
+Kvekk brings audiobook discovery, downloads and listening together on Android and [iPhone with SideStore](https://kvekk.no/ios/) .
 
 ## The name
 
@@ -26,7 +26,7 @@ Includes FFmpegKit under LGPL. [Corresponding source](https://github.com/nixolas
 
 ## Updates
 
-Check for updates manually in the app. The check contacts GitHub only when you request it. You can also add Kvekk to Obtainium for update checks.
+Direct Android installs check GitHub for updates when you open Profile unless you turn off Show app updates. You can also use Obtainium. The SideStore edition checks the public iPhone release list on kvekk.no when you ask or enable update notices.
 
 ## Feedback
 

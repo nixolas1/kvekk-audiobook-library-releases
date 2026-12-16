@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.dp
     updateNotice: @Composable () -> Unit = {}) {
     val context = LocalContext.current
     val repository = remember(context) { ListeningActivityRepository.get(context) }
+    val frogStore = remember(context) { FrogAvatarStore(context) }
+    var avatar by remember(frogStore) { mutableStateOf(frogStore.read()) }
     val activity by repository.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var clear by remember { mutableStateOf(false) }
@@ -74,6 +76,7 @@ import androidx.compose.ui.unit.dp
                 onEnabled = repository::setEnabled, onClear = { clear = true },
                 selectedPeriod = listeningPeriod, onPeriod = { listeningPeriod = it })
             HorizontalDivider(Modifier.padding(vertical = 16.dp, horizontal = 12.dp))
+            FrogProfileRow(avatar, frogStore, repository) { avatar = it }
             listOf(
                 ProfileEntry("Sources", R.string.profile_sources, R.string.profile_sources_detail, Icons.Rounded.Extension),
                 ProfileEntry("Languages", R.string.profile_languages, R.string.profile_languages_detail, Icons.Rounded.Translate),
@@ -92,7 +95,7 @@ import androidx.compose.ui.unit.dp
             TextButton(onClick = onLink) { Icon(Icons.Rounded.Link, null); Spacer(Modifier.width(12.dp)); Text(stringResource(R.string.ui_download_from_a_link_ac6d6b)) }
         }
         Spacer(Modifier.height(24.dp))
-        FrogPondScene(scrollOffset = scroll.value)
+        FrogPondScene(scrollOffset = scroll.value, avatar = avatar)
     }
 }
 

@@ -20,6 +20,34 @@ final class ExplicitVolumeOfferMatchingTests: XCTestCase {
             errors: [:], loading: false, completedSourceIDs: [package.id], ownedAudibleIDs: [], marketplace: nil))
         XCTAssertEqual(projection.offers, [candidate], "The actual ABB recording must become a directly actionable offer")
     }
+    func testChrysalisUsesOneSeriesFallbackAndPreservesSelectedABBRecording() throws {
+        let seed = book("Chrysalis: The Antventure Begins: A LitRPG Adventure", author: "RinoZ", series: "Chrysalis #1", source: "audible")
+        let abb = book("Chrysalis Book 1 - The Antventure Begins", author: "RinoZ")
+        let other = book("Chrysalis Book 2 - The Antventure Begins", author: "RinoZ")
+        XCTAssertNil(ExplicitVolumeOfferMatching.alternateQuery(for: seed, checked: false, offers: []))
+        XCTAssertEqual(ExplicitVolumeOfferMatching.alternateQuery(for: seed, checked: true, offers: [other]), "Chrysalis 1")
+        XCTAssertNil(ExplicitVolumeOfferMatching.alternateQuery(for: seed, checked: true, offers: [abb]))
+        XCTAssertTrue(seed.matchesDetailOffer(abb))
+        XCTAssertTrue(abb.matchesDetailOffer(seed))
+        XCTAssertNotEqual(seed.workKey, abb.workKey)
+        for invalid in [
+            other, book(abb.title, author: "Another Author"),
+            book("Chrysalis Book 1 - The Antventure Continues", author: "RinoZ"),
+            book("Chrysalis Books 1-3 - The Antventure Begins", author: "RinoZ"),
+            book(abb.title, author: "RinoZ", series: "Other Series #1")
+        ] { XCTAssertFalse(seed.matchesDetailOffer(invalid), invalid.title) }
+
+        let bundle = ProcessInfo.processInfo.environment["MYAUDIOBOOKS_TEST_APP_BUNDLE"].flatMap { Bundle(path: $0) } ?? Bundle.main
+        let package = try SourcePackage(data: Data(contentsOf: XCTUnwrap(bundle.url(forResource: "audiobookbay.source", withExtension: "json"))))
+        let request = BookOfferProjectionRequest(seed: seed, seeds: [], results: [], sources: [BookOfferSource(package)],
+            errors: [:], loading: false, completedSourceIDs: [package.id], ownedAudibleIDs: [], marketplace: nil)
+        let retry = request.addingABB([seed, abb, abb])
+        XCTAssertEqual(retry.results, [abb])
+        XCTAssertEqual(try BookOfferProjection.make(retry).offers, [abb])
+        XCTAssertTrue(try BookOfferProjection.make(request.addingABB([other])).offers.isEmpty)
+        XCTAssertEqual(try BookOfferProjection.make(request.addingABB([other, abb])).offers, [abb])
+        XCTAssertTrue(request.results.isEmpty)
+    }
     func testRejectsWrongAuthorBundlesEpisodesLooseTitlesAndConflictingVolume() {
         let seed = book("Carl's Doomsday Scenario", source: "goodreads")
         for candidate in [

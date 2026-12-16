@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ManualAudioDownloadView: View {
+    @Environment(\.listenerPalette) private var palette
     @Bindable var library: LibraryStore
     @Bindable var player: PlaybackService
     @Environment(ManualAudioStore.self) private var manual
@@ -25,7 +26,7 @@ struct ManualAudioDownloadView: View {
     }
     private var target: LibraryBook? { library.books.first { $0.id == targetID } }
     var body: some View {
-        Form {
+        ListenerFlow {
             Section("Save audio to") {
                 Picker("Book", selection: $targetID) {
                     Text("New book").tag("new")
@@ -37,7 +38,7 @@ struct ManualAudioDownloadView: View {
                     TextField("Book title (optional)", text: $title)
                     TextField("Author (optional)", text: $author)
                 } else {
-                    Text("This book’s title, listening position and history are kept. Only its audio is added or replaced.").font(.footnote).foregroundStyle(.secondary)
+                    Text("This book’s title, listening position and history are kept. Only its audio is added or replaced.").font(.footnote).foregroundStyle(palette.onSurfaceVariant)
                 }
             }
             Section("Audio or stream URL") {
@@ -53,13 +54,13 @@ struct ManualAudioDownloadView: View {
                     TextField("File name, if the URL has no audio extension", text: $filename)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                 }
-                Text("Use an audio file such as MP3 or M4B, or a complete, unencrypted AAC stream in fragmented MP4.").font(.footnote).foregroundStyle(.secondary)
+                Text("Use an audio file such as MP3 or M4B, or a complete, unencrypted AAC stream in fragmented MP4.").font(.footnote).foregroundStyle(palette.onSurfaceVariant)
                 DisclosureGroup("Supported stream playlists") {
-                    Text("HLS media playlists need one MAP and an ENDLIST. DASH needs a static SegmentList. Live streams, encryption, HLS master playlists, MPEG-TS, DASH BaseURL and templates are unavailable.").font(.footnote).foregroundStyle(.secondary)
+                    Text("HLS media playlists need one MAP and an ENDLIST. DASH needs a static SegmentList. Live streams, encryption, HLS master playlists, MPEG-TS, DASH BaseURL and templates are unavailable.").font(.footnote).foregroundStyle(palette.onSurfaceVariant)
                 }
-                Text("Private URL tokens stay in this iPhone’s Keychain. They are excluded from backups and download history.").font(.footnote).foregroundStyle(.secondary)
+                Text("Private URL tokens stay in this iPhone’s Keychain. They are excluded from backups and download history.").font(.footnote).foregroundStyle(palette.onSurfaceVariant)
             }
-            if let reason = downloads.networkPolicy.blockReason { Section { Text(reason).font(.footnote).foregroundStyle(.secondary) } }
+            if let reason = downloads.networkPolicy.blockReason { Section { Text(reason).font(.footnote).foregroundStyle(palette.onSurfaceVariant) } }
             Section {
                 Button(submitting ? "Checking stream…" : "Download audio", systemImage: "arrow.down.circle.fill") {
                     if let target, library.hasAudio(target) { confirmReplacement = true }

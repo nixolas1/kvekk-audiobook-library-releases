@@ -1,15 +1,16 @@
 import SwiftUI
 
 struct NativeTorrentJobsView: View {
+    @Environment(\.listenerPalette) private var palette
     var book: LibraryBook? = nil
     @Environment(NativeTorrentStore.self) private var torrents
     @State private var adding = false
     @State private var message: String?
     var body: some View {
-        Form {
+        ListenerFlow {
             Section {
-                Text("Download directly from torrent peers. First load the file list, then choose the audio to save on this phone.").foregroundStyle(.secondary)
-                Text("iOS may allow a transfer to continue in the background. Otherwise it pauses; Resume rechecks saved pieces and continues.").font(ListenerTypography.sans(12)).foregroundStyle(.secondary)
+                Text("Download directly from torrent peers. First load the file list, then choose the audio to save on this phone.").foregroundStyle(palette.onSurfaceVariant)
+                Text("iOS may allow a transfer to continue in the background. Otherwise it pauses; Resume rechecks saved pieces and continues.").font(ListenerTypography.sans(12)).foregroundStyle(palette.onSurfaceVariant)
             }
             Section("Torrent network") {
                 Picker("Allowed networks", selection: Binding(get: { torrents.networkPolicy.mode }, set: { mode in
@@ -19,8 +20,8 @@ struct NativeTorrentJobsView: View {
                     Text("Any network").tag(DownloadNetworkMode.any)
                     Text("Unmetered only").tag(DownloadNetworkMode.unmetered)
                 }.accessibilityIdentifier("native-torrent-network")
-                Text("Applies to direct torrent downloads.").font(ListenerTypography.sans(12)).foregroundStyle(.secondary)
-                if let reason = torrents.networkPolicy.blockReason { Text(reason).font(ListenerTypography.sans(12)).foregroundStyle(.secondary) }
+                Text("Applies to direct torrent downloads.").font(ListenerTypography.sans(12)).foregroundStyle(palette.onSurfaceVariant)
+                if let reason = torrents.networkPolicy.blockReason { Text(reason).font(ListenerTypography.sans(12)).foregroundStyle(palette.onSurfaceVariant) }
             }
             if visibleJobs.isEmpty {
                 ContentUnavailableView {
@@ -32,12 +33,12 @@ struct NativeTorrentJobsView: View {
                 NavigationLink { NativeTorrentDetailView(id: job.id) } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(job.title).font(ListenerTypography.sans(16, weight: .semibold))
-                        Text(torrents.checkingSavedPieceIDs.contains(job.id) ? "Checking saved pieces" : nativeTorrentLabel(job)).font(ListenerTypography.sans(14)).foregroundStyle(.secondary)
+                        Text(torrents.checkingSavedPieceIDs.contains(job.id) ? "Checking saved pieces" : nativeTorrentLabel(job, store: torrents)).font(ListenerTypography.sans(14)).foregroundStyle(palette.onSurfaceVariant)
                         if let progress = job.progress, job.state == .downloading { ProgressView(torrents.checkingSavedPieceIDs.contains(job.id) ? "Previously Verified Selected Audio" : "Selected Audio Verified", value: progress).accessibilityValue("\(Int(progress * 100)) percent") }
                     }
                 }.accessibilityIdentifier("native-torrent-job-" + job.id)
             }
-            if let error = torrents.errorMessage { Text(error).foregroundStyle(.secondary) }
+            if let error = torrents.errorMessage { Text(error).foregroundStyle(palette.onSurfaceVariant) }
         }.navigationTitle("Torrent Downloads").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Add Torrent", systemImage: "plus") { adding = true }.accessibilityIdentifier("native-torrent-add") }
             .sheet(isPresented: $adding) { NavigationStack { NativeTorrentAddView(book: book) } }
@@ -45,41 +46,40 @@ struct NativeTorrentJobsView: View {
                 Button("OK") { message = nil }
             } message: { Text(message ?? "") }
     }
-    private var visibleJobs: [NativeTorrentJob] { torrents.jobs.filter { book == nil || $0.bookID == book?.id } }
+    private var visibleJobs: [NativeTorrentJob] { torrents.jobs.filter { book == nil || $0.libraryRecordID == book?.persistentModelID } }
 }
 
 struct NativeTorrentAddView: View {
+    @Environment(\.listenerPalette) private var palette
     var book: LibraryBook? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(NativeTorrentStore.self) private var torrents
-    @Environment(LibraryStore.self) private var library
+    @State private var submitting = false
     @State private var title = ""
     @State private var magnet = ""
     @State private var error: String?
     var body: some View {
-        Form {
+        ListenerFlow {
             Section {
                 if let book { Text(book.title).font(ListenerTypography.sans(16, weight: .semibold)) }
                 else { TextField("Book Title", text: $title).autocorrectionDisabled().accessibilityIdentifier("native-torrent-title") }
                 TextField("Magnet Link", text: $magnet, axis: .vertical).keyboardType(.URL).privacySensitive()
                     .textInputAutocapitalization(.never).autocorrectionDisabled().lineLimit(3...6)
                     .accessibilityIdentifier("native-torrent-magnet")
-                Text("The link contacts torrent peers to request file information. No audio is saved until you select files.").font(ListenerTypography.sans(12)).foregroundStyle(.secondary)
+                Text("The link contacts torrent peers to request file information. No audio is saved until you select files.").font(ListenerTypography.sans(12)).foregroundStyle(palette.onSurfaceVariant)
             }
             Button("Load File List") {
-                do {
-                    _ = try NativeTorrentMagnet.infoHash(magnet)
-                    let target = try book ?? library.createLocalBook(title: title.trimmingCharacters(in: .whitespacesAndNewlines))
-                    let request = magnet
-                    Task {
-                        do { _ = try await torrents.start(bookID: target.id, title: target.title, magnet: request) }
-                        catch { library.errorMessage = error.localizedDescription }
-                    }
-                    dismiss()
-                } catch { self.error = error.localizedDescription }
-            }.disabled(magnet.isEmpty || (book == nil && title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+                submitting = true
+                Task { [book, title, magnet] in
+                    defer { submitting = false }
+                    do {
+                        try await torrents.startManual(book: book, title: title, magnet: magnet)
+                        dismiss()
+                    } catch { self.error = error.localizedDescription }
+                }
+            }.disabled(submitting || magnet.isEmpty || (book == nil && title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
                 .accessibilityIdentifier("native-torrent-load")
-            if let error { Text(error).foregroundStyle(.secondary) }
+            if let error { Text(error).foregroundStyle(palette.onSurfaceVariant) }
         }.navigationTitle("Add Torrent").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .onDisappear { magnet = "" }
@@ -87,6 +87,7 @@ struct NativeTorrentAddView: View {
 }
 
 struct NativeTorrentDetailView: View {
+    @Environment(\.listenerPalette) private var palette
     let id: String
     @Environment(\.dismiss) private var dismiss
     @Environment(NativeTorrentStore.self) private var torrents
@@ -100,20 +101,20 @@ struct NativeTorrentDetailView: View {
     @State private var finishingSavedAudio = false
     @State private var confirmingRedownload = false
     var body: some View {
-        Form {
+        ListenerFlow {
             if let job = torrents.jobs.first(where: { $0.id == id }) {
                 Section {
                     Text(job.title).font(ListenerTypography.sans(16, weight: .semibold))
-                    Text(torrents.localProcessingStage(id: id) ?? (torrents.checkingSavedPieceIDs.contains(job.id) ? "Checking saved pieces" : nativeTorrentLabel(job))).accessibilityIdentifier("native-torrent-state")
+                    Text(torrents.localProcessingStage(id: id) ?? (torrents.checkingSavedPieceIDs.contains(job.id) ? "Checking saved pieces" : nativeTorrentLabel(job, store: torrents))).accessibilityIdentifier("native-torrent-state")
                     if let status = torrents.continuation?.statuses[job.id] {
-                        Text(status.label).font(ListenerTypography.sans(12)).foregroundStyle(.secondary)
+                        Text(status.label).font(ListenerTypography.sans(12)).foregroundStyle(palette.onSurfaceVariant)
                     }
                     if job.state == .metadata {
                         ProgressView("Finding Peers and File Information")
-                        Text("This can take up to 90 seconds. You can pause or cancel at any time.").font(.footnote).foregroundStyle(.secondary)
+                        Text("This can take up to 90 seconds. You can pause or cancel at any time.").font(.footnote).foregroundStyle(palette.onSurfaceVariant)
                     }
-                    if let status = torrents.discoveryStatuses[job.id] {
-                        Text(status.userFacingSummary).font(.footnote).foregroundStyle(.secondary)
+                    if job.state != .ready, let status = torrents.discoveryStatuses[job.id] {
+                        Text(status.userFacingSummary).font(.footnote).foregroundStyle(palette.onSurfaceVariant)
                     }
                     if [.checking, .saving].contains(job.state) || torrents.checkingSavedPieceIDs.contains(job.id) {
                         ProgressView().accessibilityLabel(torrents.localProcessingStage(id: id) ?? "Checking Downloaded Audio")
@@ -121,21 +122,24 @@ struct NativeTorrentDetailView: View {
                         ProgressView("Selected Audio Downloaded", value: progress).accessibilityValue("\(Int(progress * 100)) percent")
                     }
                     DisclosureGroup("Transfer Details") {
+                        if job.state == .ready, let status = torrents.discoveryStatuses[job.id] {
+                            Text(status.userFacingSummary).font(.footnote).foregroundStyle(palette.onSurfaceVariant)
+                        }
                         if job.totalBytes > 0 { LabeledContent("Torrent Size", value: bytes(job.totalBytes)) }
                         if job.selectedBytes > 0 {
                             LabeledContent("Selected Audio", value: bytes(job.selectedBytes))
                             LabeledContent("Verified Selected Data", value: bytes(job.selectedCompletedBytes))
                             LabeledContent("Received from Peers", value: bytes(job.downloadedBytes))
                         }
-                        if torrents.checkingSavedPieceIDs.contains(job.id) { Text("Saved pieces are being checked, not downloaded again.").font(.footnote).foregroundStyle(.secondary) }
+                        if torrents.checkingSavedPieceIDs.contains(job.id) { Text("Saved pieces are being checked, not downloaded again.").font(.footnote).foregroundStyle(palette.onSurfaceVariant) }
                     }
-                    if let error = job.errorMessage { Text(error).foregroundStyle(.secondary) }
+                    if let error = job.errorMessage { Text(error).foregroundStyle(palette.onSurfaceVariant) }
                 }
                 if job.state == .choosing, let metadata = job.metadata {
                     Section("Choose Audio Files") {
                         let eligible = TorrentAudioSelection.eligible(metadata.files)
                         Text("\(selected.intersection(eligible).count) of \(eligible.count) Audio Files Selected")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .font(.subheadline).foregroundStyle(palette.onSurfaceVariant)
                         HStack {
                             Button { selected = eligible } label: { Text("Select All").frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.borderless)
                                 .disabled(checkingSpace || selected == eligible)
@@ -149,7 +153,7 @@ struct NativeTorrentDetailView: View {
                             })) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(file.path).font(.body)
-                                    Text(bytes(file.bytes)).font(.caption).foregroundStyle(.secondary)
+                                    Text(bytes(file.bytes)).font(.caption).foregroundStyle(palette.onSurfaceVariant)
                                 }.fixedSize(horizontal: false, vertical: true)
                             }.disabled(checkingSpace).frame(minHeight: 44).accessibilityIdentifier("native-torrent-file-" + String(file.index))
                         }
@@ -166,24 +170,25 @@ struct NativeTorrentDetailView: View {
                      .onChange(of: metadata.files) { _, files in selected = TorrentAudioSelection.sanitized(selected, files: files) }
                 }
                 Section("Download") {
-                    if torrents.willAutomaticallyFinalize(id: id) { Text("Preparing to verify and save downloaded audio…").foregroundStyle(.secondary) }
-                    if torrents.shouldOfferManualFinalization(id: id), !library.books.contains(where: { $0.id == job.bookID && $0.persistentModelID == job.libraryRecordID && library.hasAudio($0) }) {
+                    if torrents.willAutomaticallyFinalize(id: id) { Text("Preparing to verify and save downloaded audio…").foregroundStyle(palette.onSurfaceVariant) }
+                    if torrents.shouldOfferManualFinalization(id: id), torrents.canReceiveAudio(for: job) {
                         Button(finishingSavedAudio ? "Saving Audio…" : job.state == .failed ? "Retry Saving" : "Finish Download") {
                             finishingSavedAudio = true
                             Task { defer { finishingSavedAudio = false }; do { try await torrents.finalizeLocally(id: id) } catch { message = error.localizedDescription } }
                         }.disabled(finishingSavedAudio)
                     }
-                    if job.state == .ready && !library.books.contains(where: { $0.id == job.bookID && library.hasAudio($0) }) || (job.state == .failed && torrents.canFinalizeLocally(id: id)) {
-                        Text("Audio is not attached to this library record. Existing transfer files will be verified before saving.").foregroundStyle(.secondary)
+                    if job.state == .ready || (job.state == .failed && torrents.canFinalizeLocally(id: id)), torrents.canReceiveAudio(for: job) {
+                        Text("Audio is not attached to this library record. Existing transfer files will be verified before saving.").foregroundStyle(palette.onSurfaceVariant)
                         Button("Download Again") { confirmingRedownload = true }.disabled(finishingSavedAudio)
                     }
                     if job.state.isActive || job.state == .queued || job.pauseReason == .waitingForBackground { Button("Pause") { torrents.pause(id: id) }.accessibilityIdentifier("native-torrent-pause") }
-                    if [.paused, .failed, .cancelled].contains(job.state) && job.pauseReason != .waitingForBackground && !torrents.canFinalizeLocally(id: id) {
+                    if [.paused, .failed, .cancelled].contains(job.state) && job.pauseReason != .waitingForBackground && !torrents.canFinalizeLocally(id: id), torrents.canReceiveAudio(for: job) {
                         Button("Resume") { Task { await torrents.resume(id: id) } }.accessibilityIdentifier("native-torrent-resume")
                     }
-                    if job.state == .ready, let book = library.books.first(where: { $0.id == job.bookID }), library.hasAudio(book) {
+                    if job.state == .ready, let book = torrents.attachedBook(for: job) {
                         Button("Play", systemImage: "play.fill") {
                             do {
+                                guard torrents.attachedBook(for: job) != nil else { throw NativeTorrentError.staleBook }
                                 try player.load(bookID: book.id, title: book.title, urls: library.urls(for: book), trackIndex: book.trackIndex,
                                                 positionSeconds: book.positionSeconds, trackTitles: book.tracks.map(\.title))
                                 player.play(); openPlayer()
@@ -192,15 +197,19 @@ struct NativeTorrentDetailView: View {
                     }
                 }
                 Section("Manage Transfer") {
-                    if job.state != .cancelled && job.state != .ready { Button("Cancel Torrent", role: .destructive) { torrents.cancel(id: id) } }
+                    if job.state != .cancelled && job.state != .ready {
+                        Button("Cancel Torrent", role: .destructive) { torrents.cancel(id: id) }
+                            .foregroundStyle(.red)
+                    }
                     if !job.state.isActive && job.state != .queued {
                         Button("Remove Transfer", role: .destructive) { confirmingRemoval = true }
+                            .foregroundStyle(.red)
                             .accessibilityIdentifier("native-torrent-remove")
                     }
-                    Text(job.state == .ready ? "Removing this transfer keeps audio saved to your library." : "Your original files and attached library audio are kept when a torrent is cancelled.").font(ListenerTypography.sans(12)).foregroundStyle(.secondary)
+                    Text(job.state == .ready ? "Removing this transfer keeps audio saved to your library." : "Your original files and attached library audio are kept when a torrent is cancelled.").font(ListenerTypography.sans(12)).foregroundStyle(palette.onSurfaceVariant)
                 }
             } else { Text("This torrent record is no longer available.") }
-            if let message { Section("Transfer Needs Attention") { Text(message).foregroundStyle(.secondary) } }
+            if let message { Section("Transfer Needs Attention") { Text(message).foregroundStyle(palette.onSurfaceVariant) } }
         }.listeningTerminalAnnouncement(torrents.jobs.first(where: { $0.id == id })?.listeningTerminalEvent)
             .navigationTitle("Torrent").navigationBarTitleDisplayMode(.inline)
             .confirmationDialog("Download this audio again?", isPresented: $confirmingRedownload, titleVisibility: .visible) {
@@ -222,8 +231,9 @@ struct NativeTorrentDetailView: View {
     private func bytes(_ count: Int64) -> String { ByteCountFormatter.string(fromByteCount: count, countStyle: .file) }
 }
 
-private func nativeTorrentLabel(_ job: NativeTorrentJob) -> String {
-    job.pauseReason == .waitingForBackground ? "Waiting for Background Continuation" : nativeTorrentLabel(job.state)
+@MainActor private func nativeTorrentLabel(_ job: NativeTorrentJob, store: NativeTorrentStore) -> String {
+    if job.state == .ready && store.attachedBook(for: job) == nil { return "Audio unavailable" }
+    return job.pauseReason == .waitingForBackground ? "Waiting for Background Continuation" : nativeTorrentLabel(job.state)
 }
 
 private func nativeTorrentLabel(_ state: NativeTorrentState) -> String {

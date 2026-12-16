@@ -3,20 +3,39 @@ import MediaPlayer
 import Observation
 import UIKit
 
-/// Local, system-decodable files only. This does not imply support for AAXC, DASH or HLS.
+/// Plays imported audio files and resolved provider streams through separate renderers.
 @MainActor @Observable
 final class PlaybackService {
     @ObservationIgnored weak var castRouting: (any CastPlaybackRouting)?
     var isCasting: Bool { castRouting?.active == true }
     var onConfirmedListening: ((String, Int, Double, Double) -> Void)?
+    @ObservationIgnored private(set) var lastConfirmedStartPosition: Double?
+    @ObservationIgnored private(set) var lastConfirmedStartedAt: Date?
     var onPlaybackPositionIntent: ((String, Int, Double, Bool?) -> Void)?
     @ObservationIgnored private var castConfirmedOutput = false
     @ObservationIgnored private var castNeedsLocalRestore = false
-    @ObservationIgnored private var remoteAudio: RemoteAudioPlayback?
+    private enum RemoteIntent { case paused, activating, playing }
+    private var remoteIntent = RemoteIntent.paused
+    var playbackRequested: Bool { isPlaying || remoteIntent != .paused || pendingOutputPlay != nil }
+    @ObservationIgnored private let makeRemotePlayback: @MainActor (any RemoteAudioAssetSource) -> RemoteAudioPlayback
+    @ObservationIgnored private var remotePendingOrigin: PlaybackLocation?
+    @ObservationIgnored private(set) var manualIntentGeneration = UUID()
+    private var remoteAudio: RemoteAudioPlayback?
     @ObservationIgnored private var remoteResolver: (@MainActor (Int) async throws -> any RemoteAudioAssetSource)?
-    @ObservationIgnored private var remoteLoadTask: Task<Void,Never>?
+    @ObservationIgnored private var remoteLoadTask: Task<Void, Never>?
     private(set) var streamingBuffering = false
     var isProviderStreaming: Bool { remoteAudio != nil }
+
+    /// Reserve the newest manual request before an asynchronous progress lookup.
+    @discardableResult
+    func beginManualPlayRequest() -> UUID {
+        manualIntentGeneration = UUID()
+        return manualIntentGeneration
+    }
+
+    func matchesLocalAudio(bookID: String, files: [URL]) -> Bool {
+        !files.isEmpty && currentBookID == bookID && remoteAudio == nil && urls == files
+    }
 
     let listeningActivity: ListeningActivityStore
     @ObservationIgnored private var activityClock = ListeningActivityClock()
@@ -44,17 +63,27 @@ final class PlaybackService {
     private(set) var eqGains: [Float] = [0, 0, 0, 0, 0]
     private(set) var eqEnabled = false
     private(set) var balance: Float = 0
-    private(set) var loudnessOnBuiltInSpeaker = false
-    var effectiveLoudnessLevel: Int { loudnessOnBuiltInSpeaker ? preferences.loudnessLevel : 0 }
+    private var localLoudnessRoute = false
+    var loudnessAvailable: Bool { localLoudnessRoute && !isProviderStreaming && !isCasting }
+    var effectiveLoudnessLevel: Int { loudnessAvailable ? preferences.loudnessLevel : 0 }
     private(set) var outputName = "Current output"
     private(set) var eqHeadroom: Float = 1
     private(set) var nighttimeBlackActive = false
     private(set) var sleepExpired = false
     private(set) var canSnooze = false
     private(set) var sleepRemainingSeconds: Int?
+    private(set) var sleepTarget: PlaybackSleepTarget?
+    private(set) var chargingSleepActive = false
+    private(set) var sleepStart: PlaybackLocation?
     private(set) var currentBookID: String?
     private(set) var currentTrackIndex = 0
-    private(set) var chapters: [PlaybackChapter] = []
+    private(set) var chapters: [PlaybackChapter] = [] {
+        didSet {
+            chapterTitles = ChapterNumbering.readableTitles(chapters.map(\.title))
+            sleepClock = SleepChapterClock(bookID: currentBookID, chapters: chapters, durations: trackDurations)
+        }
+    }
+    private(set) var chapterTitles: [String] = []
     private(set) var chapterLoading = false
     private(set) var trackDurations: [Double] = []
     private(set) var preferences: PlaybackPreferences
@@ -109,8 +138,9 @@ final class PlaybackService {
     @ObservationIgnored private var anchorTime: TimeInterval = 0
     @ObservationIgnored private var scheduledPosition: Double = 0
     @ObservationIgnored private var timer: Timer?
-    @ObservationIgnored private var sleepDeadline: TimeInterval?
-    @ObservationIgnored private var timerMinutes = 30
+    @ObservationIgnored private var sleepClock = SleepChapterClock()
+    @ObservationIgnored private var powerMonitor: SleepPowerMonitor?
+    @ObservationIgnored private let externalPower: (() -> Bool)?
     @ObservationIgnored private var snoozeConfirmation: AVAudioPlayer?
     @ObservationIgnored private var sleepExpiredAt: TimeInterval?
     @ObservationIgnored private var lastSleepNight: String?
@@ -130,6 +160,12 @@ final class PlaybackService {
     @ObservationIgnored private var selectionID = UUID()
     @ObservationIgnored private var pausedAt: TimeInterval?
     @ObservationIgnored private var suppressResumeRewind = false
+    @ObservationIgnored private var pendingOutputRewind: PlaybackLocation?
+    private struct OutputPlay {
+        let before: PlaybackLocation
+        let snoozedTarget: PlaybackSleepTarget?
+    }
+    private var pendingOutputPlay: OutputPlay?
     @ObservationIgnored private var checkpointAt: TimeInterval?
     @ObservationIgnored private var sleepFadeGain: Float = 1
     @ObservationIgnored private var confirmationDuckGain: Float = 1
@@ -145,11 +181,15 @@ final class PlaybackService {
 
     init(defaults: UserDefaults = .standard, monotonicClock: (() -> TimeInterval)? = nil,
          wallClock: @escaping () -> Date = Date.init,
+         externalPower: (() -> Bool)? = nil,
+         makeRemotePlayback: @escaping @MainActor (any RemoteAudioAssetSource) -> RemoteAudioPlayback = { RemoteAudioPlayback(source: $0) },
          outputRoute: @escaping () -> (key: String, name: String)? = OutputEqualizerStore.currentRoute,
          outputPorts: @escaping () -> [AVAudioSession.Port] = { AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType) }) {
         self.listeningActivity = ListeningActivityStore(defaults: defaults, now: wallClock())
         self.monotonicClock = monotonicClock
         self.wallClock = wallClock
+        self.externalPower = externalPower
+        self.makeRemotePlayback = makeRemotePlayback
         self.outputRoute = outputRoute
         self.outputPorts = outputPorts
         preferenceStore = PlaybackPreferenceStore(defaults: defaults)
@@ -168,12 +208,14 @@ final class PlaybackService {
         confirmationTask?.cancel()
         chapterTask?.cancel()
         artworkTask?.cancel()
+        remoteLoadTask?.cancel()
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         for (command, target) in remoteTargets { command.removeTarget(target) }
     }
 
     func load(bookID: String, title: String, urls: [URL], trackIndex: Int = 0,
               positionSeconds: Double = 0, trackTitles: [String] = []) throws {
+        manualIntentGeneration = UUID()
         guard !urls.isEmpty, urls.allSatisfy(\.isFileURL) else {
             throw PlaybackError.localFilesRequired
         }
@@ -188,6 +230,10 @@ final class PlaybackService {
         }
         let prepared = try preparePlayback(nextFile)
         pause()
+        if currentBookID != bookID {
+            if sleepTarget != nil { cancelSleep(suppressAutomatic: false) }
+            lastSleepNight = nil
+        }
         chapterTask?.cancel()
         selectionID = UUID()
         let loadID = selectionID
@@ -195,7 +241,7 @@ final class PlaybackService {
         suppressResumeRewind = false
         self.urls = urls
         trackDurations = durations
-        remoteLoadTask?.cancel(); remoteAudio?.stop(); remoteAudio=nil; remoteResolver=nil; streamingBuffering=false
+        clearRemotePlayback()
         castRouting?.revokeSelection()
         castConfirmedOutput = false
         castNeedsLocalRestore = false
@@ -230,6 +276,7 @@ final class PlaybackService {
             guard !Task.isCancelled, let self, self.selectionID == loadID else { return }
             self.chapters = loaded
             self.chapterLoading = false
+            self.publishNowPlaying()
         }
         checkpoint()
         if isCasting { castRouting?.seek(track: currentTrackIndex, position: self.positionSeconds, autoplay: false) }
@@ -296,16 +343,74 @@ final class PlaybackService {
         }
     }
 
-    func play() { startPlayback(record: true, applyRewind: true) }
+    func togglePlayback() { playbackRequested ? pause() : play() }
+    func play() {
+        manualIntentGeneration = UUID()
+        startPlayback(record: true, applyRewind: true)
+    }
 
-    private func startPlayback(record: Bool, applyRewind: Bool) {
-        if isCasting { castRouting?.play(); return }
-        if let remoteAudio {
-            audioSession.activate { [weak self, weak remoteAudio] result in
-                guard let self, let remoteAudio, self.remoteAudio === remoteAudio else { return }
+    private func resumeDestination(applyRewind: Bool) -> Double? {
+        defer {
+            pauseStore.clear()
+            pausedAt = nil
+            suppressResumeRewind = false
+        }
+        guard applyRewind, !suppressResumeRewind, positionSeconds > 0 else { return nil }
+        let amount: Double
+        if let pausedAt {
+            amount = PlaybackTimeline.rewindSeconds(pauseSeconds: monotonicTimestamp - pausedAt,
+                enabled: preferences.resumeRewindEnabled, maximum: preferences.resumeRewindMaxSeconds,
+                maxPauseMinutes: preferences.resumeRewindMaxPauseMinutes)
+        } else if !isCasting, !isProviderStreaming, let currentBookID, let saved = pauseStore.load() {
+            amount = saved.rewindAmount(bookID: currentBookID, track: currentTrackIndex,
+                position: positionSeconds, now: wallClock(), preferences: preferences)
+        } else { amount = 0 }
+        return amount > 0 ? max(0, positionSeconds - amount) : nil
+    }
+
+    func cancelPendingOutputPlayback() {
+        pendingOutputPlay = nil
+        pendingOutputRewind = nil
+    }
+
+    private func confirmOutputPlayback() {
+        let play = pendingOutputPlay, rewind = pendingOutputRewind
+        cancelPendingOutputPlayback()
+        if let before = rewind, before.trackIndex == currentTrackIndex, positionSeconds < before.positionSeconds {
+            emit("resume_rewind", before: before)
+        }
+        guard let play else { return }
+        emit("play", before: rewind == nil ? play.before : nil)
+        if let snooze = play.snoozedTarget, snooze == sleepTarget, !sleepExpired { playSnoozeConfirmation() }
+    }
+
+    private func startPlayback(record: Bool, applyRewind: Bool, snoozedTarget: PlaybackSleepTarget? = nil) {
+        if record, currentBookID != nil, isCasting || isProviderStreaming, !playbackRequested {
+            pendingOutputPlay = OutputPlay(before: locationSnapshot, snoozedTarget: snoozedTarget)
+        }
+        if isCasting {
+            if !isPlaying, let destination = resumeDestination(applyRewind: applyRewind) {
+                pendingOutputRewind = locationSnapshot
+                castRouting?.seek(track: currentTrackIndex, position: destination, autoplay: true)
+            } else { castRouting?.play() }
+            return
+        }
+        if remoteAudio != nil {
+            remoteIntent = .activating
+            audioSession.activate { [weak self] result in
+                guard let self, self.remoteIntent == .activating, let renderer = self.remoteAudio else { return }
                 switch result {
-                case .success: remoteAudio.play(rate: self.effectiveRate)
-                case .failure: self.errorMessage = "Streaming playback couldn’t start."
+                case .success:
+                    self.remoteIntent = .playing
+                    guard self.remoteLoadTask == nil else { return }
+                    if !self.isPlaying, let destination = self.resumeDestination(applyRewind: applyRewind) {
+                        self.pendingOutputRewind = self.locationSnapshot
+                        self.seekRemoteAudio(renderer, position: destination, before: self.locationSnapshot, action: nil)
+                    } else { renderer.play(rate: self.effectiveRate) }
+                case .failure:
+                    self.cancelPendingOutputPlayback()
+                    self.remoteIntent = .paused
+                    self.errorMessage = "Streaming playback couldn’t start."
                 }
             }
             return
@@ -319,7 +424,11 @@ final class PlaybackService {
         audioSession.activate { [weak self] result in
             guard let self else { return }
             switch result {
-            case .success: self.startLocalPlayback(record: record, applyRewind: applyRewind)
+            case .success:
+                self.startLocalPlayback(record: record, applyRewind: applyRewind)
+                if let snoozedTarget, snoozedTarget == self.sleepTarget, self.isPlaying {
+                    self.playSnoozeConfirmation()
+                }
             case .failure(let error): self.fail(error)
             }
         }
@@ -330,20 +439,10 @@ final class PlaybackService {
         resumeAfterInterruption = false
         do {
             let before = locationSnapshot
-            if applyRewind, !suppressResumeRewind {
-                let amount: Double
-                if let pausedAt {
-                    amount = PlaybackTimeline.rewindSeconds(pauseSeconds: monotonicTimestamp - pausedAt,
-                        enabled: preferences.resumeRewindEnabled, maximum: preferences.resumeRewindMaxSeconds)
-                } else if let currentBookID, let saved = pauseStore.load() {
-                    amount = saved.rewindAmount(bookID: currentBookID, track: currentTrackIndex,
-                        position: positionSeconds, now: wallClock(), preferences: preferences)
-                } else { amount = 0 }
-                if amount > 0 { move(track: currentTrackIndex, seconds: max(0, positionSeconds - amount), action: "resume_rewind", recordEvent: false) }
+            let rewind = resumeDestination(applyRewind: applyRewind)
+            if let rewind {
+                move(track: currentTrackIndex, seconds: rewind, action: "resume_rewind", recordEvent: false)
             }
-            pauseStore.clear()
-            pausedAt = nil
-            suppressResumeRewind = false
             refreshOutputEqualizer()
             if positionSeconds >= durationSeconds { move(track: currentTrackIndex, seconds: 0, action: "restart", recordEvent: false) }
             pausedAt = nil
@@ -358,26 +457,41 @@ final class PlaybackService {
             checkpoint()
             errorMessage = nil
             if let currentBookID { onPlaybackStarted?(currentBookID) }
-            if record { emit("play", before: before) }
+            if rewind != nil { emit("resume_rewind", before: before) }
+            if record { emit("play", before: rewind == nil ? before : nil) }
             publishNowPlaying()
             processSleep(at: monotonicTimestamp)
             refreshMaintenanceTimer()
         } catch { fail(error) }
     }
 
-    func pause() { pause(reason: "pause") }
+    func pause() {
+        manualIntentGeneration = UUID()
+        pause(reason: "pause")
+    }
 
     private func pause(reason: String) {
         audioSession.invalidate()
+        cancelPendingOutputPlayback()
         remoteSeekingForward = nil
         resumeAfterInterruption = false
         let wasPlaying = isPlaying
         if let remoteAudio {
-            remoteAudio.pause();positionSeconds=remoteAudio.position;isPlaying=false;activityClock.reset()
-            checkpoint();publishNowPlaying();refreshMaintenanceTimer();return
+            remoteIntent = .paused
+            remoteAudio.pause()
+            stopSnoozeConfirmation()
+            if remotePendingOrigin == nil { positionSeconds = clampedPosition(remoteAudio.position) }
+            isPlaying = false
+            activityClock.reset()
+            if wasPlaying { recordPause(reason) }
+            checkpoint()
+            publishNowPlaying()
+            refreshMaintenanceTimer()
+            return
         }
         if isCasting {
             updatePosition(); castRouting?.pause(); isPlaying = false; activityClock.reset()
+            if wasPlaying { recordPause(reason) }
             checkpoint(); publishNowPlaying(); refreshMaintenanceTimer(); return
         }
         updatePosition()
@@ -387,14 +501,7 @@ final class PlaybackService {
         dsp?.engine.pause()
         isPlaying = false
         stopSnoozeConfirmation()
-        if wasPlaying {
-            if pausedAt == nil { pausedAt = monotonicTimestamp }
-            if let currentBookID {
-                pauseStore.save(SavedPlaybackPause(bookID: currentBookID, track: currentTrackIndex,
-                    positionSeconds: positionSeconds, at: wallClock()))
-            }
-            emit(reason)
-        }
+        if wasPlaying { recordPause(reason) }
         if native == nil, nativePlaybackEligible, let file {
             do { let prepared = try preparePlayback(file); configure(file, position: positionSeconds, prepared: prepared) }
             catch { errorMessage = error.localizedDescription }
@@ -404,8 +511,17 @@ final class PlaybackService {
         refreshMaintenanceTimer()
     }
 
+    private func recordPause(_ reason: String) {
+        if pausedAt == nil { pausedAt = monotonicTimestamp }
+        if let currentBookID, !isCasting, !isProviderStreaming {
+            pauseStore.save(SavedPlaybackPause(bookID: currentBookID, track: currentTrackIndex,
+                positionSeconds: positionSeconds, at: wallClock()))
+        }
+        emit(reason, before: reason == "sleep_stop" ? sleepStart : nil)
+    }
+
     func seek(to seconds: Double) {
-        move(track: currentTrackIndex, seconds: seconds, action: "seek")
+        move(track: currentTrackIndex, seconds: clampedPosition(seconds), action: "seek")
     }
 
     func seek(trackIndex: Int, positionSeconds: Double, action: String = "seek") {
@@ -413,15 +529,33 @@ final class PlaybackService {
     }
 
     private func move(track: Int, seconds: Double, action: String, recordEvent: Bool = true) {
+        guard trackDurations.indices.contains(track), seconds.isFinite else { return }
+        if recordEvent {
+            manualIntentGeneration = UUID()
+            pendingOutputRewind = nil
+            pauseStore.clear()
+            if !isPlaying { suppressResumeRewind = true }
+        }
         if let remoteAudio {
-            guard trackDurations.indices.contains(track),seconds.isFinite else{return}
-            let before=locationSnapshot,playing=isPlaying;activityClock.reset()
-            if track == currentTrackIndex {remoteAudio.seek(min(trackDurations[track],max(0,seconds)),autoplay:playing,rate:effectiveRate)}
-            else {loadRemoteTrack(track,position:seconds,autoplay:playing)}
-            if recordEvent {emit(action,before:before)};return
+            let before = remotePendingOrigin ?? locationSnapshot
+            activityClock.reset()
+            let event = recordEvent ? action : nil
+            if track == currentTrackIndex {
+                remoteLoadTask?.cancel()
+                remoteLoadTask = nil
+                seekRemoteAudio(remoteAudio, position: seconds, before: before, action: event)
+            } else {
+                loadRemoteTrack(track, position: seconds, before: before, action: event)
+            }
+            return
+        }
+        defer {
+            if recordEvent, case .chapter = sleepTarget {
+                processSleep(at: monotonicTimestamp)
+                refreshMaintenanceTimer()
+            }
         }
         if isCasting {
-            guard trackDurations.indices.contains(track), seconds.isFinite else { return }
             let before = locationSnapshot, playing = isPlaying
             activityClock.reset(); currentTrackIndex = track; durationSeconds = trackDurations[track]
             positionSeconds = min(durationSeconds, max(0, seconds))
@@ -434,7 +568,6 @@ final class PlaybackService {
         updatePosition()
         activityClock.reset()
         let before = locationSnapshot
-        if recordEvent { pauseStore.clear() }
         let next: AVAudioFile
         do {
             if track == currentTrackIndex { next = file! }
@@ -454,7 +587,9 @@ final class PlaybackService {
             native.seek(to: positionSeconds)
         } else { schedule(next, position: seconds) }
         if resume && positionSeconds < durationSeconds {
-            startPlayback(record: false, applyRewind: false)
+            // A seek within active playback still owns its audio session.
+            // Re-activating it asynchronously would publish a spurious pause.
+            startLocalPlayback(record: false, applyRewind: false)
         } else {
             native?.pause()
             dsp?.engine.pause()
@@ -511,7 +646,7 @@ final class PlaybackService {
     func checkpointProgress() { updatePosition(); checkpoint(); publishNowPlaying() }
 
     func setRate(_ value: Float) {
-        if (isCasting || isProviderStreaming), value > 2 { errorMessage = "This output supports speeds from 0.5× to 2×."; return }
+        if maximumRate == 2, value > maximumRate { errorMessage = "This output supports speeds from 0.5× to 2×."; return }
         guard value.isFinite else { return }
         updatePosition()
         rate = min(max(value, 0.5), 3)
@@ -520,62 +655,67 @@ final class PlaybackService {
         applyEffectivePace()
         anchorPosition = positionSeconds
         anchorTime = ProcessInfo.processInfo.systemUptime
+        if case .chapter = sleepTarget { processSleep(at: monotonicTimestamp); refreshMaintenanceTimer() }
         publishNowPlaying()
     }
 
     func setPitch(_ value: Float) {
         guard value.isFinite else { return }
-        pitchSemitones = min(max(value, -6), 6)
-        preferences.pitchSemitones = pitchSemitones
-        preferenceStore.save(preferences)
-        applyEffectivePace()
+        editOutputSound { $0.pitchSemitones = value }
     }
 
     func setEQ(gains: [Float]) {
-        var value = preferences
-        value.eqGains = gains
-        let clean = value.sanitized().eqGains
-        if preferences.rememberOutputEQ {
-            if let outputKey { outputEQStore.save(OutputEqualizerPreset(enabled: true, gains: clean), for: outputKey) }
-        } else {
-            preferences.eqGains = clean
-            preferences.eqEnabled = true
-        }
-        preferenceStore.save(preferences)
-        refreshOutputEqualizer()
+        editOutputSound { $0.eqGains = gains; $0.eqEnabled = true }
     }
 
     func setEQEnabled(_ enabled: Bool) {
-        if preferences.rememberOutputEQ {
-            if let outputKey { outputEQStore.save(OutputEqualizerPreset(enabled: enabled, gains: eqGains), for: outputKey) }
-        } else { preferences.eqEnabled = enabled }
-        preferenceStore.save(preferences)
-        refreshOutputEqualizer()
+        editOutputSound { $0.eqEnabled = enabled }
     }
 
     func setBalance(_ value: Float) {
         guard value.isFinite else { return }
-        balance = min(1, max(-1, value))
-        preferences.balance = balance
-        (dsp?.balance.auAudioUnit as? AttenuationBalanceAudioUnit)?.balance = balance
-        reconcilePlaybackAfterSettingChange()
-        preferenceStore.save(preferences)
+        editOutputSound { $0.balance = value }
+    }
+
+    private func editOutputSound(_ change: (inout PlaybackPreferences) -> Void) {
+        var value = preferences
+        value.eqEnabled = eqEnabled
+        value.eqGains = eqGains
+        value.pitchSemitones = pitchSemitones
+        value.balance = balance
+        change(&value)
+        value = value.sanitized()
+        if preferences.rememberOutputEQ {
+            // An unresolved route must never leak an edit into the portable defaults.
+            guard let outputKey else { return }
+            outputEQStore.save(OutputEqualizerPreset(enabled: value.eqEnabled, gains: value.eqGains,
+                pitchSemitones: value.pitchSemitones, balance: value.balance), for: outputKey)
+        } else {
+            preferences = value
+            preferenceStore.save(preferences)
+        }
+        refreshOutputEqualizer()
     }
 
     func setLoudness(_ level: Int) {
         preferences.loudnessLevel = min(5, max(0, level))
         preferenceStore.save(preferences)
-        (dsp?.balance.auAudioUnit as? AttenuationBalanceAudioUnit)?.loudnessAllowed = loudnessOnBuiltInSpeaker
+        (dsp?.balance.auAudioUnit as? AttenuationBalanceAudioUnit)?.loudnessAllowed = loudnessAvailable
         (dsp?.balance.auAudioUnit as? AttenuationBalanceAudioUnit)?.loudnessLevel = effectiveLoudnessLevel
         reconcilePlaybackAfterSettingChange()
     }
 
     func applyPreferences(_ value: PlaybackPreferences) {
+        if sleepTarget == nil, (!preferences.autoSleep && value.autoSleep ||
+            !preferences.autoSleepOnlyWhileCharging && value.autoSleepOnlyWhileCharging) { lastSleepNight = nil }
         preferences = value.sanitized()
-        setRate(preferences.rate)
-        setPitch(preferences.pitchSemitones)
-        setBalance(preferences.balance)
+        if preferences.autoSleep && preferences.autoSleepOnlyWhileCharging && externalPower == nil {
+            if powerMonitor == nil { powerMonitor = SleepPowerMonitor() }
+        } else { powerMonitor = nil }
+        updatePosition()
+        rate = preferences.rate
         refreshOutputEqualizer()
+        applyEffectivePace()
         let commands = MPRemoteCommandCenter.shared()
         commands.skipBackwardCommand.preferredIntervals = [NSNumber(value: preferences.backwardSeconds)]
         commands.skipForwardCommand.preferredIntervals = [NSNumber(value: preferences.forwardSeconds)]
@@ -584,11 +724,13 @@ final class PlaybackService {
         refreshMaintenanceTimer()
     }
 
-    var effectiveRate: Float { sleepModeActive ? preferences.sleepRate : rate }
+    var maximumRate: Float { isCasting || isProviderStreaming ? 2 : 3 }
+    var activeRate: Float { min(rate, maximumRate) }
+    var effectiveRate: Float { sleepModeActive ? preferences.sleepRate : activeRate }
     var effectivePitchSemitones: Float {
         pitchSemitones + (sleepModeActive ? 12 * log2(preferences.sleepPitchFactor) : 0)
     }
-    var sleepModeActive: Bool { preferences.sleepModeEnabled && sleepRemainingSeconds != nil }
+    var sleepModeActive: Bool { (preferences.sleepModeEnabled || chargingSleepActive) && sleepTarget != nil && !sleepExpired }
     var monotonicTimestamp: TimeInterval {
         if let monotonicClock { return monotonicClock() }
         let elapsed = continuousOrigin.duration(to: ContinuousClock().now).components
@@ -610,18 +752,26 @@ final class PlaybackService {
         let route = outputRoute()
         outputKey = route?.key
         outputName = route?.name ?? "Unknown output"
-        loudnessOnBuiltInSpeaker = SpeakerLoudness.effectiveLevel(1, ports: outputPorts()) == 1
-        (dsp?.balance.auAudioUnit as? AttenuationBalanceAudioUnit)?.loudnessAllowed = loudnessOnBuiltInSpeaker
+        localLoudnessRoute = SpeakerLoudness.effectiveLevel(1, ports: outputPorts()) == 1
+        (dsp?.balance.auAudioUnit as? AttenuationBalanceAudioUnit)?.loudnessAllowed = loudnessAvailable
         (dsp?.balance.auAudioUnit as? AttenuationBalanceAudioUnit)?.loudnessLevel = effectiveLoudnessLevel
-        var preset = OutputEqualizerPreset(enabled: preferences.eqEnabled, gains: preferences.eqGains)
+        var preset = OutputEqualizerPreset(enabled: preferences.eqEnabled, gains: preferences.eqGains,
+                                           pitchSemitones: preferences.pitchSemitones, balance: preferences.balance)
         if preferences.rememberOutputEQ, let outputKey {
             if let saved = outputEQStore.profiles()[outputKey] { preset = saved }
             else { outputEQStore.save(preset, for: outputKey) }
         }
-        var clean = PlaybackPreferences()
-        clean.eqGains = preset.gains
-        eqGains = clean.sanitized().eqGains
+        var settings = preferences
+        settings.eqGains = preset.gains
+        settings.pitchSemitones = preset.pitchSemitones ?? preferences.pitchSemitones
+        settings.balance = preset.balance ?? preferences.balance
+        let clean = settings.sanitized()
+        eqGains = clean.eqGains
         eqEnabled = preset.enabled
+        pitchSemitones = clean.pitchSemitones
+        balance = clean.balance
+        dsp?.timePitch.pitch = effectivePitchSemitones * 100
+        (dsp?.balance.auAudioUnit as? AttenuationBalanceAudioUnit)?.balance = balance
         let sampleRate = file?.processingFormat.sampleRate ?? 44100
         for (index, band) in (dsp?.equalizer.bands ?? []).enumerated() {
             band.frequency = min(EqualizerResponse.frequencies[index], Float(sampleRate * 0.45))
@@ -633,38 +783,79 @@ final class PlaybackService {
         reconcilePlaybackAfterSettingChange()
     }
 
+    var sleepChapterOptions: [SleepChapterOption] {
+        guard !chapterLoading, let position = bookPositionSeconds else { return [] }
+        let targetRate = (preferences.sleepModeEnabled || chargingSleepActive) ? preferences.sleepRate : activeRate
+        return sleepClock.options(at: position, rate: Double(targetRate))
+    }
+
+    var sleepStopPosition: Double? {
+        guard let sleepTarget, !sleepExpired else { return nil }
+        switch sleepTarget {
+        case .chapter(let boundary): return boundary.end
+        case .duration(_, let deadline):
+            guard let position = bookPositionSeconds else { return nil }
+            return position + max(0, deadline - monotonicTimestamp) * Double(effectiveRate)
+        }
+    }
+
+    @discardableResult
+    func setChapterSleep(_ boundary: SleepChapterBoundary) -> Bool {
+        updatePosition()
+        guard !chapterLoading, currentBookID == boundary.bookID, let position = bookPositionSeconds,
+              sleepClock.accepts(boundary, at: position) else { return false }
+        armSleep(.chapter(boundary))
+        return true
+    }
+
     func setSleep(minutes: Int?) {
         updatePosition()
-        guard let minutes, minutes > 0 else {
-            if preferences.autoSleep, SleepNightWindow.contains(wallClock(), startsAt: preferences.sleepHour) {
-                lastSleepNight = SleepNightWindow.key(for: wallClock())
-            }
-            sleepDeadline = nil; sleepRemainingSeconds = nil
-            sleepExpired = false; sleepExpiredAt = nil; canSnooze = false
-            sleepMotion.stop()
-            sleepFadeGain = 1
-            applyOutputVolume()
-            applyEffectivePace()
-            refreshMaintenanceTimer()
-            return
+        guard let minutes, minutes > 0 else { cancelSleep(suppressAutomatic: true); return }
+        armDuration(minutes)
+    }
+
+    private func cancelSleep(suppressAutomatic: Bool) {
+        if suppressAutomatic, preferences.autoSleep, SleepNightWindow.contains(wallClock(), startsAt: preferences.sleepHour) {
+            lastSleepNight = SleepNightWindow.key(for: wallClock())
         }
-        sleepExpired = false; sleepExpiredAt = nil
-        canSnooze = true
-        timerMinutes = min(180, max(1, minutes))
-        let seconds = timerMinutes * 60
-        sleepDeadline = monotonicTimestamp + Double(seconds)
-        sleepRemainingSeconds = seconds
+        sleepTarget = nil; sleepStart = nil; sleepRemainingSeconds = nil
+        chargingSleepActive = false
+        sleepExpired = false; sleepExpiredAt = nil; canSnooze = false
+        sleepMotion.stop()
+        stopSnoozeConfirmation()
         sleepFadeGain = 1
         applyOutputVolume()
         applyEffectivePace()
-        emit("sleep_start")
+        refreshMaintenanceTimer()
+    }
+
+    private func armDuration(_ minutes: Int, charging: Bool = false, snooze: Bool = false) {
+        let duration = min(180, max(1, minutes))
+        armSleep(.duration(minutes: duration, deadline: monotonicTimestamp + Double(duration * 60)),
+                 charging: charging, snooze: snooze)
+    }
+
+    private func armSleep(_ target: PlaybackSleepTarget, charging: Bool = false, snooze: Bool = false) {
+        stopSnoozeConfirmation()
+        if !snooze { sleepStart = locationSnapshot }
+        sleepTarget = target
+        chargingSleepActive = charging
+        sleepExpired = false; sleepExpiredAt = nil
+        sleepRemainingSeconds = target.remaining(at: monotonicTimestamp, position: bookPositionSeconds,
+                                                 rate: Double(effectiveRate)).map { displaySeconds(ceil($0)) }
+        canSnooze = nextSnoozeAvailable
+        sleepFadeGain = 1
+        applyOutputVolume()
+        applyEffectivePace()
+        emit(snooze ? "sleep_snooze" : "sleep_start")
         refreshMaintenanceTimer()
     }
 
     func stop() {
-        remoteLoadTask?.cancel();remoteAudio?.stop();remoteAudio=nil;remoteResolver=nil;streamingBuffering=false
+        manualIntentGeneration = UUID()
         if isCasting { castRouting?.stop() }
         pause()
+        clearRemotePlayback()
         generation += 1
         remoteSeekingForward = nil
         native?.stop()
@@ -689,7 +880,8 @@ final class PlaybackService {
         positionSeconds = 0
         durationSeconds = 0
         title = ""
-        setSleep(minutes: nil)
+        cancelSleep(suppressAutomatic: false)
+        lastSleepNight = nil
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         audioSession.deactivate()
     }
@@ -742,7 +934,7 @@ final class PlaybackService {
         dsp.timePitch.rate = effectiveRate
         dsp.timePitch.pitch = effectivePitchSemitones * 100
         (dsp.balance.auAudioUnit as? AttenuationBalanceAudioUnit)?.balance = balance
-        (dsp.balance.auAudioUnit as? AttenuationBalanceAudioUnit)?.loudnessAllowed = loudnessOnBuiltInSpeaker
+        (dsp.balance.auAudioUnit as? AttenuationBalanceAudioUnit)?.loudnessAllowed = loudnessAvailable
         (dsp.balance.auAudioUnit as? AttenuationBalanceAudioUnit)?.loudnessLevel = effectiveLoudnessLevel
         let sampleRate = file?.processingFormat.sampleRate ?? 44100
         for (index, band) in dsp.equalizer.bands.enumerated() {
@@ -810,6 +1002,7 @@ final class PlaybackService {
         pauseStore.clear()
         pausedAt = nil
         checkpoint()
+        if expireAtFileBoundary() { return }
         isPlaying = false
         guard currentTrackIndex + 1 < urls.count else {
             pause()
@@ -852,56 +1045,164 @@ final class PlaybackService {
 
     func loadRemote(bookID: String, title: String, tracks: [RemoteAudioTrack], trackIndex: Int = 0,
                     position: Double = 0, resolver: @escaping @MainActor (Int) async throws -> any RemoteAudioAssetSource) async throws {
-        guard !tracks.isEmpty,tracks.count<=1000,tracks.indices.contains(trackIndex),tracks.allSatisfy({$0.duration.isFinite && $0.duration>0}),position.isFinite else{throw PlaybackError.emptyAudio}
-        let previousSelection=selectionID
-        let source=try await resolver(trackIndex);try Task.checkCancellation()
-        guard selectionID==previousSelection,source.isValid else{source.invalidate();throw PlaybackError.localFilesRequired}
-        stop();currentBookID=bookID;self.title=title;trackDurations=tracks.map(\.duration);currentTrackIndex=trackIndex;durationSeconds=tracks[trackIndex].duration
-        urls=[];remoteResolver=resolver;selectionID=UUID();errorMessage=nil
-        chapters=tracks.enumerated().flatMap{PlaybackTimeline.chapters(track:$0.offset,filename:$0.element.title,duration:$0.element.duration,raw:[])}
-        installRemoteAudio(source,position:position,autoplay:false);checkpoint();publishNowPlaying()
-    }
-    private func installRemoteAudio(_ source:any RemoteAudioAssetSource,position:Double,autoplay:Bool) {
-        let renderer=RemoteAudioPlayback(source:source),token=selectionID
-        remoteAudio=renderer;activityClock.reset();streamingBuffering=false
-        renderer.onState={ [weak self,weak renderer] position,playing,buffering in
-            guard let self,let renderer,self.remoteAudio===renderer,self.selectionID==token else{return}
-            let started=playing && !self.isPlaying
-            if !playing {self.activityClock.reset()}
-            self.isPlaying=playing;self.streamingBuffering=buffering;self.positionSeconds=min(self.durationSeconds,max(0,position))
-            if playing {self.recordConfirmedActivity()};if started,let id=self.currentBookID {self.onPlaybackStarted?(id)}
-            self.publishNowPlaying();self.refreshMaintenanceTimer()
+        guard !tracks.isEmpty, tracks.count <= 1000, tracks.indices.contains(trackIndex),
+              tracks.allSatisfy({ $0.duration.isFinite && $0.duration > 0 }), position.isFinite else { throw PlaybackError.emptyAudio }
+        let previousSelection = selectionID
+        let request = beginManualPlayRequest()
+        let source = try await resolver(trackIndex)
+        guard !Task.isCancelled else { source.invalidate(); throw CancellationError() }
+        guard selectionID == previousSelection, request == manualIntentGeneration, source.isValid else {
+            source.invalidate()
+            throw CancellationError()
         }
-        renderer.onFailure={ [weak self,weak renderer] in guard let self,let renderer,self.remoteAudio===renderer else{return};self.invalidateRemotePlayback() }
-        renderer.onEnded={ [weak self,weak renderer] in
-            guard let self,let renderer,self.remoteAudio===renderer,self.selectionID==token else{return}
-            self.positionSeconds=self.durationSeconds;self.recordConfirmedActivity();self.checkpoint();self.isPlaying=false
-            if self.currentTrackIndex+1<self.trackDurations.count {self.loadRemoteTrack(self.currentTrackIndex+1,position:0,autoplay:true)}
-            else {self.emit("complete");if let id=self.currentBookID {self.onCompleted?(id);self.completedBookID=id}}
+        stop()
+        currentBookID = bookID
+        self.title = title
+        trackDurations = tracks.map(\.duration)
+        currentTrackIndex = trackIndex
+        durationSeconds = tracks[trackIndex].duration
+        // Until AVPlayer has actually sought, preserve the saved location through
+        // Play, Pause, background checkpoints and an interrupted provider load.
+        positionSeconds = clampedPosition(position)
+        remoteResolver = resolver
+        errorMessage = nil
+        chapters = tracks.enumerated().flatMap {
+            PlaybackTimeline.chapters(track: $0.offset, filename: $0.element.title, duration: $0.element.duration, raw: [])
         }
-        renderer.seek(min(durationSeconds,max(0,position)),autoplay:autoplay,rate:effectiveRate)
+        installRemoteAudio(source, position: positionSeconds, before: locationSnapshot, action: nil)
+        publishNowPlaying()
     }
-    private func loadRemoteTrack(_ index:Int,position:Double,autoplay:Bool) {
-        guard let resolver=remoteResolver,trackDurations.indices.contains(index) else{return}
-        remoteLoadTask?.cancel();remoteAudio?.pause();activityClock.reset();streamingBuffering=true
-        let token=selectionID
-        remoteLoadTask=Task { @MainActor [weak self] in
+
+    private func installRemoteAudio(_ source: any RemoteAudioAssetSource, position: Double,
+                                    before: PlaybackLocation, action: String?) {
+        let renderer = makeRemotePlayback(source)
+        remoteAudio = renderer
+        activityClock.reset()
+        renderer.volume = targetGain
+        renderer.onState = { [weak self, weak renderer] position, playing, buffering in
+            guard let self, let renderer, self.remoteAudio === renderer, self.remoteLoadTask == nil else { return }
+            let started = playing && !self.isPlaying
+            if !playing { self.activityClock.reset() }
+            self.isPlaying = playing
+            self.streamingBuffering = buffering
+            self.positionSeconds = self.clampedPosition(position)
+            if playing { self.recordConfirmedActivity() }
+            if started, let id = self.currentBookID {
+                self.confirmOutputPlayback()
+                self.onPlaybackStarted?(id)
+                self.processSleep(at: self.monotonicTimestamp)
+            }
+            self.publishNowPlaying()
+            self.refreshMaintenanceTimer()
+        }
+        renderer.onFailure = { [weak self, weak renderer] in
+            guard let self, let renderer, self.remoteAudio === renderer, self.remoteLoadTask == nil else { return }
+            self.invalidateRemotePlayback()
+        }
+        renderer.onEnded = { [weak self, weak renderer] in
+            guard let self, let renderer, self.remoteAudio === renderer, self.remoteLoadTask == nil,
+                  self.remoteIntent == .playing, self.remotePendingOrigin == nil else { return }
+            self.positionSeconds = self.durationSeconds
+            self.recordConfirmedActivity()
+            self.checkpoint()
+            if self.expireAtFileBoundary() { return }
+            self.isPlaying = false
+            let next = self.currentTrackIndex + 1
+            if self.trackDurations.indices.contains(next) {
+                self.loadRemoteTrack(next, position: 0, before: self.locationSnapshot, action: nil)
+            } else {
+                self.remoteIntent = .paused
+                self.emit("complete")
+                if let id = self.currentBookID { self.onCompleted?(id); self.completedBookID = id }
+                self.publishNowPlaying()
+                self.refreshMaintenanceTimer()
+            }
+        }
+        seekRemoteAudio(renderer, position: position, before: before, action: action)
+    }
+
+    private func seekRemoteAudio(_ renderer: RemoteAudioPlayback, position: Double, before: PlaybackLocation, action: String?) {
+        remotePendingOrigin = before
+        renderer.seek(clampedPosition(position), autoplay: remoteIntent == .playing, rate: effectiveRate) { [weak self, weak renderer] in
+            guard let self, let renderer, self.remoteAudio === renderer, self.remoteLoadTask == nil else { return }
+            self.remotePendingOrigin = nil
+            if self.positionSeconds >= self.durationSeconds {
+                self.cancelPendingOutputPlayback()
+                self.remoteIntent = .paused
+                renderer.pause()
+            }
+            self.checkpoint()
+            if let action, before.trackIndex != self.currentTrackIndex || abs(before.positionSeconds - self.positionSeconds) > 0.001 {
+                self.emit(action, before: before)
+            }
+            if case .chapter = self.sleepTarget {
+                self.processSleep(at: self.monotonicTimestamp)
+                self.refreshMaintenanceTimer()
+            }
+        }
+    }
+
+    private func loadRemoteTrack(_ index: Int, position: Double, before: PlaybackLocation, action: String?) {
+        guard let resolver = remoteResolver, trackDurations.indices.contains(index) else { return }
+        remoteLoadTask?.cancel()
+        let token = selectionID
+        remotePendingOrigin = before
+        activityClock.reset()
+        isPlaying = false
+        streamingBuffering = true
+        remoteLoadTask = Task { @MainActor [weak self] in
             do {
-                let source=try await resolver(index);try Task.checkCancellation()
-                guard let self,self.selectionID==token else{source.invalidate();return}
-                self.remoteAudio?.stop();self.currentTrackIndex=index;self.durationSeconds=self.trackDurations[index]
-                self.installRemoteAudio(source,position:position,autoplay:autoplay)
-            } catch is CancellationError {} catch {self?.invalidateRemotePlayback()}
+                let source = try await resolver(index)
+                guard !Task.isCancelled, let self, self.selectionID == token else { source.invalidate(); return }
+                guard source.isValid else { source.invalidate(); self.invalidateRemotePlayback(); return }
+                self.remoteAudio?.stop()
+                self.remoteLoadTask = nil
+                self.currentTrackIndex = index
+                self.durationSeconds = self.trackDurations[index]
+                self.installRemoteAudio(source, position: position, before: before, action: action)
+            } catch {
+                guard !Task.isCancelled, let self, self.selectionID == token else { return }
+                self.invalidateRemotePlayback()
+            }
         }
+        remoteAudio?.pause()
+        publishNowPlaying()
+        refreshMaintenanceTimer()
     }
+
+    private func clearRemotePlayback() {
+        cancelPendingOutputPlayback()
+        remoteLoadTask?.cancel()
+        remoteLoadTask = nil
+        remoteAudio?.stop()
+        remoteAudio = nil
+        remoteResolver = nil
+        remoteIntent = .paused
+        remotePendingOrigin = nil
+        streamingBuffering = false
+    }
+
     func invalidateRemotePlayback() {
-        guard remoteAudio != nil else{return};remoteLoadTask?.cancel();remoteAudio?.stop();remoteAudio=nil;remoteResolver=nil
-        isPlaying=false;streamingBuffering=false;activityClock.reset();checkpoint();publishNowPlaying();refreshMaintenanceTimer()
-        errorMessage="The server stream is no longer available. Your position was kept. Reconnect and choose Stream again."
+        guard remoteAudio != nil else { return }
+        audioSession.invalidate()
+        stopSnoozeConfirmation()
+        if let origin = remotePendingOrigin {
+            currentTrackIndex = origin.trackIndex
+            durationSeconds = trackDurations[origin.trackIndex]
+            positionSeconds = origin.positionSeconds
+        }
+        clearRemotePlayback()
+        isPlaying = false
+        activityClock.reset()
+        checkpoint()
+        publishNowPlaying()
+        refreshMaintenanceTimer()
+        errorMessage = "The server stream is no longer available. Your position was kept. Reconnect and choose Stream again."
     }
 
     func suspendLocalForCast() {
         pause(); generation += 1; native?.pause(); dsp?.player.stop(); dsp?.engine.pause()
+        pauseStore.clear(); pausedAt = nil; suppressResumeRewind = false
     }
     func receiveCastState(track: Int, position: Double, playing: Bool, finished: Bool) {
         guard isCasting, trackDurations.indices.contains(track), position.isFinite else { return }
@@ -910,8 +1211,15 @@ final class PlaybackService {
         positionSeconds = min(durationSeconds, max(0, position))
         if wasPlaying { recordConfirmedActivity() }
         isPlaying = playing
-        if playing && !wasPlaying { activityClock.reset(); recordConfirmedActivity(); if let currentBookID { onPlaybackStarted?(currentBookID) } }
+        if playing && !wasPlaying {
+            confirmOutputPlayback()
+            activityClock.reset()
+            recordConfirmedActivity()
+            if let currentBookID { onPlaybackStarted?(currentBookID) }
+            processSleep(at: monotonicTimestamp)
+        }
         if finished && castConfirmedOutput {
+            if expireAtFileBoundary() { return }
             if track + 1 < trackDurations.count {
                 activityClock.reset(); currentTrackIndex = track + 1; durationSeconds = trackDurations[track + 1]; positionSeconds = 0
                 castRouting?.seek(track: track + 1, position: 0, autoplay: true)
@@ -925,6 +1233,7 @@ final class PlaybackService {
     }
     func finishCastHandoff(track: Int, position: Double) {
         guard currentBookID != nil, trackDurations.indices.contains(track), position.isFinite else { return }
+        cancelPendingOutputPlayback()
         isPlaying = false; activityClock.reset(); castConfirmedOutput = false; castNeedsLocalRestore = true
         native?.pause(); dsp?.player.pause(); dsp?.engine.pause()
         currentTrackIndex = track; durationSeconds = trackDurations[track]; positionSeconds = min(durationSeconds, max(0, position))
@@ -933,8 +1242,16 @@ final class PlaybackService {
 
     private func recordConfirmedActivity() {
         guard isPlaying, let currentBookID else { activityClock.reset(); return }
-        if let seconds = activityClock.sample(book: currentBookID, track: currentTrackIndex, position: positionSeconds, uptime: monotonicTimestamp, rate: Double(effectiveRate)) {
-            if listeningActivity.enabled { listeningActivity.record(bookID: currentBookID, title: title, seconds: seconds, endingAt: wallClock()) }
+        let prior = activityClock.previous
+        let uptime = monotonicTimestamp
+        if let seconds = activityClock.sample(book: currentBookID, track: currentTrackIndex, position: positionSeconds, uptime: uptime, rate: Double(effectiveRate)) {
+            let end = wallClock()
+            if listeningActivity.enabled {
+                listeningActivity.record(bookID: currentBookID, title: title, seconds: seconds, endingAt: end,
+                                         selectionID: selectionID, author: isProviderStreaming ? (artworkMetadataKey?.author ?? "") : author)
+            }
+            lastConfirmedStartPosition = prior?.position
+            lastConfirmedStartedAt = prior.map { end.addingTimeInterval($0.uptime - uptime) }
             onConfirmedListening?(currentBookID, currentTrackIndex, positionSeconds, seconds)
             if isCasting { castConfirmedOutput = true }
         }
@@ -947,7 +1264,7 @@ final class PlaybackService {
 
     private func tick() {
         timer = nil
-        if sceneActive { updatePosition() }
+        if sceneActive || (sleepTarget != nil && !sleepExpired) { updatePosition() }
         let now = monotonicTimestamp
         processSleep(at: now)
         if isPlaying, now >= (checkpointAt ?? now) {
@@ -961,14 +1278,25 @@ final class PlaybackService {
     private func refreshMaintenanceTimer() {
         timer?.invalidate()
         timer = nil
-        let needsNightCheck = (sceneActive && preferences.nighttimeBlackTheme) ||
-            (preferences.autoSleep && isPlaying && sleepDeadline == nil && !sleepExpired)
+        let needsNightCheck = (sceneActive && preferences.autoSleep && preferences.nighttimeBlackTheme) ||
+            (preferences.autoSleep && isPlaying && sleepTarget == nil)
         let nextNightCheck: TimeInterval?
         if needsNightCheck {
             let date = wallClock()
             nextNightCheck = Calendar.current.dateInterval(of: .hour, for: date)?.end.timeIntervalSince(date) ?? 60
         } else { nextNightCheck = nil }
-        maintenanceDelay = PlaybackMaintenanceSchedule.nextDelay(now: monotonicTimestamp,
+        let now = monotonicTimestamp
+        var sleepDeadline: TimeInterval?
+        if let target = sleepTarget, !sleepExpired {
+            switch target {
+            case .duration(_, let deadline): sleepDeadline = deadline
+            case .chapter:
+                if isPlaying, let remaining = target.remaining(at: now, position: bookPositionSeconds, rate: Double(effectiveRate)) {
+                    sleepDeadline = now + remaining
+                }
+            }
+        }
+        maintenanceDelay = PlaybackMaintenanceSchedule.nextDelay(now: now,
             playing: isPlaying, sceneActive: sceneActive, checkpointAt: checkpointAt,
             sleepDeadline: sleepDeadline, sleepFadeSeconds: preferences.sleepFadeSeconds,
             motionSnooze: preferences.shakeSnooze, expiredAt: sleepExpiredAt, nextNightCheck: nextNightCheck)
@@ -995,48 +1323,91 @@ final class PlaybackService {
         refreshMaintenanceTimer()
     }
 
+    private var nextSnoozeAvailable: Bool {
+        switch sleepTarget {
+        case .duration: return true
+        case .chapter(let boundary):
+            guard let position = bookPositionSeconds else { return false }
+            return sleepClock.next(after: max(boundary.end, position)) != nil
+        case nil: return false
+        }
+    }
+
     func snoozeSleep() {
-        guard canSnooze else { return }
-        setSleep(minutes: timerMinutes)
-        emit("sleep_snooze")
-        play()
+        guard canSnooze, let target = sleepTarget else { return }
+        updatePosition()
+        switch target {
+        case .duration(let minutes, _):
+            armDuration(minutes, charging: chargingSleepActive, snooze: true)
+        case .chapter(let boundary):
+            guard let position = bookPositionSeconds,
+                  let next = sleepClock.next(after: max(boundary.end, position)) else { return }
+            armSleep(.chapter(next), snooze: true)
+        }
         if isPlaying { playSnoozeConfirmation() }
+        else { startPlayback(record: true, applyRewind: false, snoozedTarget: sleepTarget) }
+    }
+
+    /// Handle natural file-end callbacks before queue advancement. A paused
+    /// boundary remains resumable at the start of the following file.
+    private func expireAtFileBoundary() -> Bool {
+        guard !sleepExpired, case .chapter(let boundary) = sleepTarget,
+              let position = bookPositionSeconds, position >= boundary.end else { return false }
+        expireSleep(at: monotonicTimestamp)
+        return true
+    }
+
+    private func expireSleep(at uptime: TimeInterval) {
+        let atEnd = positionSeconds >= durationSeconds
+        sleepRemainingSeconds = nil
+        sleepExpiredAt = uptime; sleepExpired = true
+        chargingSleepActive = false
+        pause(reason: "sleep_stop")
+        if atEnd, case .chapter = sleepTarget, currentTrackIndex + 1 < trackDurations.count {
+            move(track: currentTrackIndex + 1, seconds: 0, action: "track", recordEvent: false)
+        }
+        sleepFadeGain = 1
+        applyOutputVolume()
+        applyEffectivePace()
+        canSnooze = nextSnoozeAvailable
+        refreshMaintenanceTimer()
     }
 
     func processSleep(at uptime: TimeInterval) {
+        if let expiredAt = sleepExpiredAt, uptime - expiredAt > 120 {
+            sleepExpiredAt = nil; sleepExpired = false; sleepTarget = nil; sleepStart = nil
+        }
         // Calendar conversion is unnecessary for ordinary background playback.
-        let checkNight = (sceneActive && preferences.nighttimeBlackTheme) ||
-            (preferences.autoSleep && isPlaying && sleepDeadline == nil && !sleepExpired)
+        let checkNight = (sceneActive && preferences.autoSleep && preferences.nighttimeBlackTheme) ||
+            (preferences.autoSleep && isPlaying && sleepTarget == nil)
         if checkNight {
             let date = wallClock()
             let night = SleepNightWindow.contains(date, startsAt: preferences.sleepHour)
             nighttimeBlackActive = preferences.nighttimeBlackTheme && night
-            if preferences.autoSleep, night, isPlaying, sleepDeadline == nil, !sleepExpired {
+            if preferences.autoSleep, night, isPlaying, sleepTarget == nil {
                 let nightKey = SleepNightWindow.key(for: date)
-                if lastSleepNight != nightKey {
+                let needsPower = preferences.autoSleepOnlyWhileCharging
+                if lastSleepNight != nightKey, !needsPower || (externalPower?() ?? powerMonitor?.connected ?? false) {
                     lastSleepNight = nightKey
-                    setSleep(minutes: preferences.sleepMinutes)
+                    armDuration(preferences.sleepMinutes, charging: needsPower)
                 }
             }
-        } else if !preferences.nighttimeBlackTheme { nighttimeBlackActive = false }
-        if let deadline = sleepDeadline {
-            let remaining = max(0, deadline - uptime)
-            sleepRemainingSeconds = Int(ceil(remaining))
-            sleepFadeGain = PlaybackTimeline.fadeGain(remaining: remaining, fadeSeconds: preferences.sleepFadeSeconds)
-            applyOutputVolume()
-            if remaining == 0 {
-                pause(reason: "sleep_stop")
-                sleepDeadline = nil; sleepRemainingSeconds = nil
-                sleepExpiredAt = uptime; sleepExpired = true
-                sleepFadeGain = 1
-                applyOutputVolume()
-                applyEffectivePace()
-            }
+        } else if !preferences.autoSleep || !preferences.nighttimeBlackTheme { nighttimeBlackActive = false }
+        let confirmedPosition = remotePendingOrigin.flatMap {
+            PlaybackTimeline.absolute(track: $0.trackIndex, seconds: $0.positionSeconds, durations: trackDurations)
+        } ?? bookPositionSeconds
+        let remaining = sleepExpired ? nil : sleepTarget?.remaining(at: uptime, position: confirmedPosition, rate: Double(effectiveRate))
+        if let remaining {
+            let seconds = displaySeconds(ceil(remaining))
+            if sleepRemainingSeconds != seconds { sleepRemainingSeconds = seconds }
+            let gain = PlaybackTimeline.fadeGain(remaining: remaining, fadeSeconds: preferences.sleepFadeSeconds)
+            if gain != sleepFadeGain { sleepFadeGain = gain; applyOutputVolume() }
+            if remaining == 0 { expireSleep(at: uptime) }
         }
         let expiredAgo = sleepExpiredAt.map { uptime - $0 }
-        canSnooze = sleepDeadline != nil || (expiredAgo.map { $0 >= 0 && $0 <= 120 } ?? false)
-        let shouldMonitor = preferences.shakeSnooze && (sceneActive || isPlaying)
-            && SleepNightWindow.motionWindow(remaining: sleepDeadline.map { max(0, $0 - uptime) },
+        canSnooze = nextSnoozeAvailable
+        let shouldMonitor = canSnooze && preferences.shakeSnooze && (sceneActive || isPlaying)
+            && SleepNightWindow.motionWindow(remaining: remaining,
                 expiredAgo: expiredAgo, fadeSeconds: preferences.sleepFadeSeconds)
         if shouldMonitor { sleepMotion.start() } else { sleepMotion.stop() }
     }
@@ -1049,7 +1420,7 @@ final class PlaybackService {
     }
 
     private func playSnoozeConfirmation() {
-        guard !isCasting, !isProviderStreaming else { return }
+        guard !isCasting else { return }
         stopSnoozeConfirmation()
         guard preferences.sleepSnoozeSound,
               let tone = try? AVAudioPlayer(data: SleepConfirmationTone.wav()) else { return }
@@ -1078,6 +1449,7 @@ final class PlaybackService {
     private func emit(_ kind: String, before: PlaybackLocation? = nil) {
         guard let currentBookID else { return }
         if kind == "complete" {
+            listeningActivity.recordCompletion(bookID: currentBookID, at: wallClock(), selectionID: selectionID)
             onPlaybackPositionIntent?(currentBookID, currentTrackIndex, positionSeconds, true)
         } else if ["seek", "chapter", "history_return", "skip_forward", "skip_back", "track"].contains(kind) {
             onPlaybackPositionIntent?(currentBookID, currentTrackIndex, positionSeconds, nil)
@@ -1089,6 +1461,7 @@ final class PlaybackService {
 
     private func checkpoint() {
         listeningActivity.flush()
+        guard remotePendingOrigin == nil else { return }
         if let currentBookID { onCheckpoint?(currentBookID, currentTrackIndex, positionSeconds) }
         checkpointAt = monotonicTimestamp + PlaybackMaintenanceSchedule.checkpointInterval
     }
@@ -1110,6 +1483,7 @@ final class PlaybackService {
         ]
 
         if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
+        CarPlaySceneDelegate.decorate(&info, player: self)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
@@ -1140,7 +1514,7 @@ final class PlaybackService {
         bind(commands.playCommand) { [weak self] _ in self?.play() }
         bind(commands.pauseCommand) { [weak self] _ in self?.pause() }
         bind(commands.togglePlayPauseCommand) { [weak self] _ in
-            guard let self else { return }; self.isPlaying ? self.pause() : self.play()
+            self?.togglePlayback()
         }
         commands.skipBackwardCommand.preferredIntervals = [NSNumber(value: preferences.backwardSeconds)]
         commands.skipForwardCommand.preferredIntervals = [NSNumber(value: preferences.forwardSeconds)]
@@ -1175,6 +1549,7 @@ final class PlaybackService {
         bind(commands.changePlaybackPositionCommand) { [weak self] event in
             guard let event = event as? MPChangePlaybackPositionCommandEvent else { return }
             guard let self else { return }
+            if CarPlaySceneDelegate.seek(to: event.positionTime, player: self) { return }
             if self.bookPositionSeconds != nil { self.seekBook(to: event.positionTime) }
             else { self.seek(to: event.positionTime) }
         }
@@ -1182,7 +1557,8 @@ final class PlaybackService {
 
     private func installNotifications() {
         let center = NotificationCenter.default
-        for name in [UIApplication.significantTimeChangeNotification, Notification.Name.NSSystemTimeZoneDidChange] {
+        for name in [UIApplication.significantTimeChangeNotification, Notification.Name.NSSystemTimeZoneDidChange,
+                     UIDevice.batteryStateDidChangeNotification] {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 Task { @MainActor [weak self] in
                     guard let self else { return }
@@ -1237,7 +1613,7 @@ enum PlaybackError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .localFilesRequired:
-            return "Choose a downloaded or imported audio file. Streaming is not supported by this player yet."
+            return "Choose a downloaded or imported audio file. This import can’t play a remote link directly."
         case .emptyAudio:
             return "This file contains no playable audio."
         }

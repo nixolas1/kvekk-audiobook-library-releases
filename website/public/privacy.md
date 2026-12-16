@@ -13,7 +13,7 @@ The app has no ads, analytics or automatic crash reporting. Diagnostics are prev
 
 ## Connected services
 
-The app checks GitHub for updates only when you choose to check. It does not check automatically.
+You can check for updates manually. With Show app updates enabled, Kvekk also checks when you open Profile. This setting is on by default for direct Android downloads, which check GitHub. It’s off by default for the SideStore edition, which checks the public iPhone release list on kvekk.no. These requests send no account or library information.
 
 Browsing, searches, artwork and downloads make requests to their providers. Connected accounts send authentication and library requests to those services. Providers and file hosts receive normal connection information, including your network address, and apply their own privacy practices.
 
@@ -33,7 +33,7 @@ This website uses Vercel Web Analytics to measure page views and visits without 
 
 You can register interest without providing an email address. Anonymous registrations are counted separately using an opaque browser token to avoid counting retries twice. These are interest submissions, not a count of unique people.
 
-If you choose an iOS launch email, we store your email address and the time you gave consent in a private Upstash Redis database, for the launch notification only. Entries expire after one year. An opaque receipt is saved in this browser so you can reopen the form and choose Remove my email.
+If you opted in to an iOS launch email, we store your email address and the time you gave consent in a private Upstash Redis database, for the launch notification only. Entries expire after one year. An opaque receipt is saved in this browser so you can reopen the iOS interest form on the home page and choose Remove my email.
 
 Short-lived, hashed network identifiers help prevent abuse and repeated download counts. The website code does not log your email or raw network address. The hosting and storage providers process the information needed to run these services.
 

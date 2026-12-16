@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct DownloadLinkView: View {
+    @Environment(\.listenerPalette) private var palette
     @Bindable var store: LibraryStore
     @Bindable var player: PlaybackService
     @Environment(DownloadStore.self) private var downloads
@@ -17,7 +18,7 @@ struct DownloadLinkView: View {
     @State private var lookupTask: Task<Void, Never>?
     @State private var lookupGeneration = UUID()
     var body: some View {
-        Form {
+        ListenerFlow {
             Section("Book") { TextField("Book Title (Optional)", text: $title).textInputAutocapitalization(.words) }
             Section {
                 TextField("Audio or Torrent Link", text: $locator, axis: .vertical).lineLimit(3...6).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled().privacySensitive()
@@ -30,7 +31,7 @@ struct DownloadLinkView: View {
                 } else {
                     Button("Download", systemImage: "arrow.down") { terminalToken = terminal.begin(); lookupGeneration = UUID(); let token = lookupGeneration; lookupTask = Task { await enqueue(generation: token) } }.frame(minHeight: 44).disabled(locator.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                if let error { Text(error).foregroundStyle(.secondary).accessibilityLabel("Download error. \(error)") }
+                if let error { Text(error).foregroundStyle(palette.onSurfaceVariant).accessibilityLabel("Download error. \(error)") }
             }
         }.navigationTitle("Download from a Link").navigationBarTitleDisplayMode(.inline)
             .navigationDestination(isPresented: $queued) { DownloadsView(store: store, player: player) }

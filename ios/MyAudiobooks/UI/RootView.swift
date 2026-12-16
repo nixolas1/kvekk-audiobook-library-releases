@@ -10,78 +10,83 @@ struct RootView: View {
     let welcome: WelcomeState
     var setupSuspended = false
     @Binding var showPlayer: Bool
+    var onDestinationSelected: () -> Void = {}
     @Environment(ReleaseAgendaStore.self) private var releaseAgenda
     @State private var showReleaseRoute = false
     @State private var releaseRouteKey: String?
     @State private var outputControls = PlayerOutputControls()
-    @Namespace private var playerTransition
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(ListenerAppearance.key) private var appearance = ListenerAppearance.system
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var selectedTab = "library"
     @State private var showImport = false
     @State private var replayWelcome = false
     @State private var savedAccountBooks: [String: LibraryBook] = [:]
     @State private var libraryQuery = ""
     @State private var discoveryQuery = ""
-    @State private var discoverySearch = false
-    private let palette = ListenerPalette.adaptive
+    private func searchAllSources(_ query: String) {
+        discoveryQuery = query
+        catalog.search(query)
+        selectedTab = "search"
+    }
+    // PlaybackService already owns the optional, foreground-aware night check.
+    private var resolvedAppearance: ListenerAppearance { appearance.resolved(nighttimeBlackActive: player.nighttimeBlackActive) }
+    private var palette: ListenerPalette { resolvedAppearance.palette(system: colorScheme, contrast: contrast) }
     var body: some View {
         TabView(selection: $selectedTab) {
             Tab("Library", systemImage: "books.vertical.fill", value: "library") {
                 NavigationStack {
-                    LibraryBrowserView(store: store, player: player, catalog: catalog, showPlayer: $showPlayer, query: $libraryQuery, discover: { selectedTab = "discover"; discoverySearch = false }, browseSeries: { discoveryQuery = $0; selectedTab = "search"; catalog.search($0) }, importAudio: { showImport = true }, searchExplore: { query in discoveryQuery = query; selectedTab = "search"; catalog.search(query) })
+                    LibraryBrowserView(store: store, player: player, catalog: catalog, showPlayer: $showPlayer, query: $libraryQuery, discover: { selectedTab = "discover" }, browseSeries: searchAllSources, importAudio: { showImport = true }, searchExplore: searchAllSources)
                     .navigationDestination(isPresented: bookPresented(in: "library")) { bookDestination(in: "library") }
                 }
             }
             Tab("Discover", systemImage: "safari.fill", value: "discover") {
                 NavigationStack {
-                    DiscoverView(store: store, player: player, catalog: catalog, showPlayer: $showPlayer, preferences: preferences, searchOpen: $discoverySearch, query: $discoveryQuery) { query in discoveryQuery = query; discoverySearch = true }
+                    DiscoverView(store: store, player: player, catalog: catalog, showPlayer: $showPlayer, preferences: preferences)
                     .navigationDestination(isPresented: bookPresented(in: "discover")) { bookDestination(in: "discover") }
                     .navigationDestination(isPresented: $showReleaseRoute) { ReleaseAgendaView(catalog: catalog, library: store, initialKey: releaseRouteKey) }
                 }
             }
             Tab("Search", systemImage: "magnifyingglass", value: "search", role: .search) {
                 NavigationStack { CatalogSearchView(catalog: catalog, store: store, player: player, showPlayer: $showPlayer, query: $discoveryQuery)
+                    .listenerPage()
                     .navigationDestination(isPresented: bookPresented(in: "search")) { bookDestination(in: "search") }
                 }
             }
             Tab("Profile", image: selectedTab == "profile" ? "ProfileFrogFilled" : "ProfileFrogOutline", value: "profile") {
-                NavigationStack { ProfileView(catalog: catalog, store: store, player: player, preferences: preferences, replaySetup: { replayWelcome = true }, importAudio: { showImport = true }, showPlayer: $showPlayer).navigationDestination(isPresented: bookPresented(in: "profile")) { bookDestination(in: "profile") } }
+                NavigationStack { ProfileView(catalog: catalog, store: store, player: player, preferences: preferences, replaySetup: { replayWelcome = true }, importAudio: { showImport = true }, showPlayer: $showPlayer).listenerPage().navigationDestination(isPresented: bookPresented(in: "profile")) { bookDestination(in: "profile") } }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in releaseAgenda.updateReveal(); releaseAgenda.reconcileScheduling() }
         .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in releaseAgenda.updateReveal(); releaseAgenda.reconcileScheduling() }
         .onChange(of: releaseAgenda.pendingRoute, initial: true) { _, key in
             guard let key else { return }
+            onDestinationSelected()
             showPlayer = false; selectedTab = "discover"; releaseRouteKey = key; showReleaseRoute = true; releaseAgenda.clearRoute()
         }
-        .onChange(of: discoverySearch) { _, searching in if searching { selectedTab = "search"; discoverySearch = false } }
-        .modifier(ListenerPlayerAccessory(player: player, store: store, showPlayer: $showPlayer, transition: playerTransition))
+        .onChange(of: selectedTab) { _, _ in onDestinationSelected() }
+        .modifier(PlayerSheetPresenter(player: player, store: store, showPlayer: $showPlayer, interactionAllowed: !automaticWelcome))
         .allowsHitTesting(!automaticWelcome)
         .accessibilityHidden(automaticWelcome)
         .overlay {
             if automaticWelcome {
                 WelcomeView(state: welcome, catalog: catalog, store: store, player: player, preferences: preferences) { browse in
-                    if browse { selectedTab = "discover"; discoverySearch = false }
+                    if browse { selectedTab = "discover" }
                 }.zIndex(10)
             }
         }
         .fullScreenCover(isPresented: $replayWelcome) {
             WelcomeView(state: welcome, catalog: catalog, store: store, player: player, preferences: preferences, replay: true) { _ in replayWelcome = false }
         }
-        // Keep the tab controller in place while its accessory is the zoom source.
-        .sheet(isPresented: $showPlayer) {
-            if reduceMotion {
-                PlayerView(player: player, store: store, onClose: { showPlayer = false })
-                    .environment(\.listenerPalette, palette)
-                    .presentationDetents([.large])
-                    .navigationTransition(.automatic)
-            } else {
-                PlayerView(player: player, store: store, onClose: { showPlayer = false })
-                    .environment(\.listenerPalette, palette)
-                    .presentationDetents([.large])
-                    .navigationTransition(.zoom(sourceID: "now-playing", in: playerTransition))
-            }
+        .background {
+            palette.background.ignoresSafeArea()
+            ListenerWindowAppearance(scheme: resolvedAppearance.scheme)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
+        .tint(palette.primary)
+        .environment(\.colorScheme, resolvedAppearance.scheme ?? colorScheme)
         .environment(\.listenerPalette, palette)
         .environment(\.listenerPreferences, preferences)
         .environment(\.playerOutputControls, outputControls)
@@ -96,6 +101,7 @@ struct RootView: View {
         }
         .overlay { if store.isImporting { ProgressView("Importing audio…").padding(24).background(palette.surface, in: RoundedRectangle(cornerRadius: 12)) } }
         .onChange(of: player.completedBookID) { _, id in if id != nil { showPlayer = false; presentCompletedBook() } }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { presentCompletedBook() } }
         .onChange(of: player.presentedPlayerCount) { _, _ in presentCompletedBook() }
         .alert("Library", isPresented: Binding(get: { store.errorMessage != nil }, set: { if !$0 { store.errorMessage = nil } })) { Button("OK") { store.errorMessage = nil } } message: { Text(store.errorMessage ?? "") }
     }
@@ -108,9 +114,58 @@ struct RootView: View {
     }
     private func openPlayer() { showPlayer = true }
     private func presentCompletedBook() {
-        guard player.presentedPlayerCount == 0, let id = player.consumeCompletedBook(),
+        guard scenePhase == .active, player.presentedPlayerCount == 0, let id = player.consumeCompletedBook(),
               player.currentBookID == id, let book = store.books.first(where: { $0.id == id }), book.finished else { return }
         savedAccountBooks[selectedTab] = book
+    }
+}
+
+/// The tab bar and its native player accessory take their glass appearance
+/// from the window. Update just the listener scene and keep its stacks alive.
+private struct ListenerWindowAppearance: UIViewRepresentable {
+    let scheme: ColorScheme?
+
+    func makeUIView(context: Context) -> Anchor { Anchor() }
+    func updateUIView(_ view: Anchor, context: Context) {
+        view.style = scheme.map { $0 == .dark ? .dark : .light } ?? .unspecified
+    }
+    static func dismantleUIView(_ view: Anchor, coordinator: ()) { view.restore() }
+
+    final class Anchor: UIView {
+        private weak var host: UIWindow?
+        private var inherited: UIUserInterfaceStyle = .unspecified
+        private var applied: UIUserInterfaceStyle?
+        var style: UIUserInterfaceStyle = .unspecified {
+            didSet {
+                guard oldValue != style else { return }
+                // Let SwiftUI finish updating before UIKit propagates new traits.
+                DispatchQueue.main.async { [weak self] in self?.apply() }
+            }
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard host !== window else { return }
+            restore()
+            host = window
+            inherited = window?.overrideUserInterfaceStyle ?? .unspecified
+            apply()
+        }
+
+        private func apply() {
+            guard let host else { return }
+            let desired = style == .unspecified ? inherited : style
+            if host.overrideUserInterfaceStyle != desired { host.overrideUserInterfaceStyle = desired }
+            applied = desired
+        }
+
+        func restore() {
+            if let host, let applied, host.overrideUserInterfaceStyle == applied {
+                host.overrideUserInterfaceStyle = inherited
+            }
+            host = nil
+            applied = nil
+        }
     }
 }
 
@@ -139,24 +194,4 @@ func durationLabel(_ seconds: Double) -> String {
 func clockLabel(_ seconds: Double) -> String {
     let total = displaySeconds(seconds)
     return total >= 3600 ? String(format: "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60) : String(format: "%d:%02d", total / 60, total % 60)
-}
-
-private struct ListenerPlayerAccessory: ViewModifier {
-    let player: PlaybackService
-    let store: LibraryStore
-    @Binding var showPlayer: Bool
-    let transition: Namespace.ID
-    @ViewBuilder func body(content: Content) -> some View {
-        if #available(iOS 26.1, *) {
-            content.tabViewBottomAccessory(isEnabled: player.currentBookID != nil) {
-                CompactPlayerView(player: player, store: store, showPlayer: $showPlayer)
-                    .matchedTransitionSource(id: "now-playing", in: transition)
-            }
-        } else if player.currentBookID != nil {
-            content.tabViewBottomAccessory {
-                CompactPlayerView(player: player, store: store, showPlayer: $showPlayer)
-                    .matchedTransitionSource(id: "now-playing", in: transition)
-            }
-        } else { content }
-    }
 }

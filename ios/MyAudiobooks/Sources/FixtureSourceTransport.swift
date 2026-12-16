@@ -4,6 +4,7 @@ import Foundation
 /// Deterministic public response fixtures for isolated UI tests; never enabled implicitly.
 struct FixtureSourceTransport: SourceTransport {
     let bundle: Bundle
+    static let classics = SourceTopicReference(sourceID: "org.archive.librivox", value: "classics", label: "Classics", kind: "subject")
     func fetch(_ url: URL, hosts: Set<String>) async throws -> Data {
         _ = try SourceURLPolicy.validate(url, hosts: hosts)
         if AudibleCatalog.apiHosts.contains(url.host ?? "") { return Data("{\"products\":[],\"total_results\":0}".utf8) }
@@ -21,6 +22,20 @@ struct FixtureSourceTransport: SourceTransport {
         if SourceFixturePolicy.localTorrentAllowed, url.host == "openlibrary.org" {
             // Metadata-origin book exercises acquisition through a different enabled provider.
             return Data("{\"docs\":[{\"key\":\"/works/QA_ORIGINAL_TONES\",\"title\":\"Original tones\",\"author_name\":[\"QA Author\"]}]}".utf8)
+        }
+        if url.host == "librivox.org" {
+            // The 2.0 declaration starts at LibriVox. Build its response from
+            // the same recording whose original chapter files we serve below.
+            guard let file = bundle.url(forResource: "archive-metadata-pride-and-prejudice", withExtension: "json"),
+                  let record = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any],
+                  let metadata = record["metadata"] as? [String: Any],
+                  let id = metadata["identifier"] as? String, let title = metadata["title"] as? String else {
+                throw SourceError.invalid("Missing recording fixture.")
+            }
+            let book: [String: Any] = ["title": title, "url_iarchive": "https://archive.org/details/" + id,
+                                       "authors": [["first_name": "Jane", "last_name": "Austen"]],
+                                       "language": "English", "genres": [["name": Self.classics.label]]]
+            return try JSONSerialization.data(withJSONObject: ["books": [book]])
         }
         if url.host == "archive.org", !url.path.hasPrefix("/metadata/") {
             // Join two existing Android fixtures into a coherent cross-request UI journey.

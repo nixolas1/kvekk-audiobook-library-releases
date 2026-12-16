@@ -4,13 +4,17 @@ Canonical page: [https://kvekk.no/](https://kvekk.no/)
 
 # Your audiobook library
 
-Find, download and listen on Android.
+Find, download and listen on Android and iPhone.
 
 ## The first chapter of a small app
 
 Open Beta · Suggestions and feedback welcome :)
 
-[Download APK](https://kvekk.no/api/download) [Add to Obtainium](obtainium://add/https://github.com/nixolas1/kvekk-audiobook-library-releases) [Release notes](https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/latest) [Send feedback](https://github.com/nixolas1/kvekk-audiobook-library-releases/issues/new/choose) [Source code](https://github.com/nixolas1/kvekk-audiobook-library-releases) Interested in iOS?
+Android 8.0 or later [Download APK](https://kvekk.no/api/download) [Add to Obtainium](obtainium://add/https://github.com/nixolas1/kvekk-audiobook-library-releases)
+
+[Install on iPhone with SideStore](https://kvekk.no/ios/)
+
+[Android release notes](https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/latest) [Send feedback](https://github.com/nixolas1/kvekk-audiobook-library-releases/issues/new/choose) [Source code](https://github.com/nixolas1/kvekk-audiobook-library-releases)  iOS interest
 
 ## In the app
 
@@ -236,7 +240,7 @@ A few practical answers about the Android beta.
 
 ### Which devices can I use?
 
-The public beta is for Android 8.0 or later. Download the APK above, or add Kvekk to Obtainium for updates. The iPhone app is not released; you can register interest through the iOS link above.
+The public beta is for Android 8.0 or later. Download the APK above, or add Kvekk to Obtainium for updates. For iOS 26 or later, see the iPhone guide for SideStore setup and download availability.
 
 ### Is Kvekk free? Are audiobooks included?
 
@@ -287,13 +291,71 @@ You choose this setting on your phone; Kvekk cannot change it. Phone, Android Au
 Google’s instructions: [trusted installers and unknown sources](https://developer.android.com/training/cars/testing#real-vehicles)  · [opening Android Auto developer settings](https://support.google.com/androidauto/answer/15203775?hl=en) .
 
 
+# Kvekk for iPhone · SideStore setup
+
+Canonical page: [https://kvekk.no/ios/](https://kvekk.no/ios/)
+
+# Kvekk for iPhone
+
+Requires iOS 26 or later and SideStore.
+
+Kvekk is available as an IPA for SideStore. It isn’t listed on the App Store.
+
+[Download IPA](https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/ios-v0.7.0/Kvekk-iOS-0.7.0-27.ipa)  [Add to SideStore](sidestore://source?url=https%3A%2F%2Fkvekk.no%2Fios%2Fsource.json)
+
+Kvekk 0.7.0 (build 27) · 22.0 MB
+
+### Release notes and file details
+
+Kvekk 0.7.0 (27) for iPhone Import audiobooks from Files, browse your library, listen by chapter and customize your frog. Requires iOS 26 or later. Open the IPA in SideStore to sign and install it. Back up your library first. Keep the same Apple Account and app ID when updating. Tested on iPhone simulators. Physical devices and live service accounts are still unverified. CarPlay requires separate Apple approval. The source ZIP includes the app code, FFmpeg source, third-party notices and instructions for rebuilding and relinking. Android users should use the Android release. This release contains no APK. Kvekk source and relinking instructions https://github.com/nixolas1/kvekk-audiobook-library-releases/tree/a8f7a525979dd57fa57b91a05adc9d25fef03406 Unmodified FFmpeg source https://github.com/FFmpeg/FFmpeg/archive/946fcce07b6dcd0331c8cc609192aeff5e1924f8.tar.gz
+
+SHA-256 54f927076b3224507c6fe386172e1efeef963f3bfb327fe6d549d23258c576eb
+
+SideStore source
+[https://kvekk.no/ios/source.json](https://kvekk.no/ios/source.json)
+
+[Already have SideStore? Skip to installation](https://kvekk.no/ios/#install)
+
+## Set up SideStore
+
+You’ll need Wi-Fi, an Apple Account, a computer and a USB cable for the first setup.
+
+Follow [SideStore’s prerequisites](https://docs.sidestore.io/docs/installation/prerequisites)  to get iloader on your computer and LocalDevVPN on your iPhone.
+
+Use the [official installation guide](https://docs.sidestore.io/docs/installation/install)  to install SideStore, trust your developer profile and enable Developer Mode. Connect LocalDevVPN, then refresh SideStore once in My Apps.
+
+Only sign in through iloader and SideStore. Kvekk never needs your Apple Account password or pairing file.
+
+## Install Kvekk
+
+With SideStore installed, tap Add to SideStore, review the source and install Kvekk from it. Or use the IPA directly.
+
+Save the Kvekk .ipa in Files on your iPhone. You can transfer it from a computer with AirDrop or iCloud Drive.
+
+On Wi-Fi with LocalDevVPN connected, open SideStore, go to My Apps and tap +. Choose Files if prompted, select the IPA and let SideStore sign and install it.
+
+## Keep it running
+
+With a free Apple Account, apps expire after seven days. In My Apps, check the days left for both Kvekk and SideStore. Connect to Wi-Fi and LocalDevVPN and tap each countdown to refresh before it reaches zero.
+
+Refreshing renews the signature. To update Kvekk, install the newer version with the same account and app ID. Keep the existing app and back up your library first.
+
+### What changes when I use SideStore?
+
+A free Apple Account allows three active apps, including SideStore. See the [SideStore FAQ](https://docs.sidestore.io/docs/faq)  for limits and help.
+
+SideStore signs Kvekk for your account and may change its app ID. If iOS can’t schedule transfers or weekly backups, keep Kvekk open to finish them.
+
+CarPlay requires Apple’s approval and a matching provisioning profile. Installing this IPA doesn’t grant CarPlay access.
+
+
 # About Kvekk Audiobook Library
 
 Canonical page: [https://kvekk.no/about/](https://kvekk.no/about/)
 
 # A little about Kvekk.
 
-Kvekk brings audiobook discovery, downloads and listening into one Android library. It is currently in open beta.
+Kvekk brings audiobook discovery, downloads and listening together on Android and [iPhone with SideStore](https://kvekk.no/ios/) .
 
 ## The name
 
@@ -315,7 +377,7 @@ Includes FFmpegKit under LGPL. [Corresponding source](https://github.com/nixolas
 
 ## Updates
 
-Check for updates manually in the app. The check contacts GitHub only when you request it. You can also add Kvekk to Obtainium for update checks.
+Direct Android installs check GitHub for updates when you open Profile unless you turn off Show app updates. You can also use Obtainium. The SideStore edition checks the public iPhone release list on kvekk.no when you ask or enable update notices.
 
 ## Feedback
 
@@ -343,7 +405,7 @@ The app has no ads, analytics or automatic crash reporting. Diagnostics are prev
 
 ## Connected services
 
-The app checks GitHub for updates only when you choose to check. It does not check automatically.
+You can check for updates manually. With Show app updates enabled, Kvekk also checks when you open Profile. This setting is on by default for direct Android downloads, which check GitHub. It’s off by default for the SideStore edition, which checks the public iPhone release list on kvekk.no. These requests send no account or library information.
 
 Browsing, searches, artwork and downloads make requests to their providers. Connected accounts send authentication and library requests to those services. Providers and file hosts receive normal connection information, including your network address, and apply their own privacy practices.
 
@@ -363,7 +425,7 @@ This website uses Vercel Web Analytics to measure page views and visits without 
 
 You can register interest without providing an email address. Anonymous registrations are counted separately using an opaque browser token to avoid counting retries twice. These are interest submissions, not a count of unique people.
 
-If you choose an iOS launch email, we store your email address and the time you gave consent in a private Upstash Redis database, for the launch notification only. Entries expire after one year. An opaque receipt is saved in this browser so you can reopen the form and choose Remove my email.
+If you opted in to an iOS launch email, we store your email address and the time you gave consent in a private Upstash Redis database, for the launch notification only. Entries expire after one year. An opaque receipt is saved in this browser so you can reopen the iOS interest form on the home page and choose Remove my email.
 
 Short-lived, hashed network identifiers help prevent abuse and repeated download counts. The website code does not log your email or raw network address. The hosting and storage providers process the information needed to run these services.
 
@@ -372,3 +434,71 @@ Short-lived, hashed network identifiers help prevent abuse and repeated download
 [Open a privacy question in the community repository](https://github.com/nixolas1/kvekk-audiobook-library-releases/issues/new/choose) , without including personal information, or use the private contact route supplied with your beta invitation.
 
 [Back to Kvekk](https://kvekk.no/)
+
+
+# Privacy policy — Kvekk Audiobook Library for Google Play
+
+Canonical page: [https://kvekk.no/play-privacy/](https://kvekk.no/play-privacy/)
+
+# Kvekk privacy policy
+
+Kvekk Audiobook Library · Google Play version
+Effective 9 December 2026
+
+Kvekk is developed by Nixo, an independent developer based in Oslo, Norway. This policy covers the Android app distributed through Google Play. You do not need a Kvekk account to import and listen to your own audio. [Contact Nixo about privacy](https://kvekk.no/play-privacy/#contact) .
+
+## Your library on this phone
+
+Kvekk stores your library records, listening progress and history, bookmarks, notes, ratings, lists and preferences on your device. Imported audio is read from the files or folders you choose through Android's file picker. Downloads are saved in your selected folder or in app-private storage, depending on the connected service.
+
+Credentials that Kvekk stores for optional connections, such as provider access tokens and API keys, are encrypted locally with a key held in Android Keystore. Sign-in pages can also store cookies in the browser or Android WebView; those cookies are managed by that browser or WebView. Kvekk does not operate an account server or receive a central copy of your library.
+
+## Catalogs, searches and downloads
+
+Browsing, searching, comparing recordings and loading artwork contact the catalog or service involved. Requests can include search words, a book title, an author or a provider's book identifier. Downloads contact the audio file host. These services receive ordinary connection information, including your network address, and apply their own privacy policies.
+
+Catalog browsing can work without an account. You can choose which bundled catalogs take part in discovery in Profile → Sources. Switching a catalog off does not remove your saved books or local audio.
+
+When you open a title in another app or your browser, that service handles what happens there. For example, a Libby loan can be opened in Libby or its website. Kvekk does not receive your browser's sign-in details from that handoff.
+
+## Optional account connections
+
+If you connect an audiobook or library service, Kvekk sends the authentication, account and library requests needed for the features you use. The service may return information about your purchases, loans, holds or shelves. Kvekk stores the relevant library records and session credentials on your device.
+
+Audible sign-in uses Amazon's sign-in page; Kvekk stores the resulting session credentials rather than your Amazon password. Other services use their own supported sign-in or connection flow. Signing out removes Kvekk's local session for that connection; it does not delete your account or records held by the provider.
+
+## Your Audiobookshelf server
+
+Audiobookshelf is optional. Connecting sends your server address and authentication requests to the server you specify. Browsing, streaming, downloading and progress synchronization exchange the corresponding book information and listening position with that server.
+
+If you choose an upload feature, the selected audio files and associated book metadata are sent to your server. The server operator controls access, retention and deletion there. Disconnecting Kvekk does not delete books already uploaded to that server.
+
+## Cast, Bluetooth and Android Auto
+
+If you choose a Cast device, Kvekk uses Google Cast services to discover and control the receiver. Book information, playback commands and playable media references are sent to the receiver. For supported local files, Kvekk temporarily serves the selected book's audio and artwork to that receiver on your local network while casting.
+
+Android media controls, Bluetooth devices and Android Auto can show the playing book's title, artwork and progress and send playback commands. Google, the receiver and your vehicle or device manufacturer handle their services under their own privacy practices. See [Google's privacy policy](https://policies.google.com/privacy)  for Google services.
+
+## Diagnostics you choose to share
+
+Kvekk does not run advertising, usage analytics or automatic crash-report uploads. About & Help lets you preview diagnostics before you copy or share them. The report can include the app and Android versions, device model, supported processor types, source connection states and a limited error summary.
+
+The recipient receives only what you choose to send. Review your message and attachments before sharing, and keep passwords, library-card details and account tokens out of support requests.
+
+## Backups, retention and deletion
+
+Local records remain until you remove them, clear the app's storage or uninstall the app. Removing a library entry and deleting its audio are separate actions. Audio and backup files in external folders can remain after uninstalling; delete those files separately when you no longer want them.
+
+Android automatic app backup is disabled. Backups you export or schedule to a folder contain library records, progress and selected preferences, but do not include audio or sign-in secrets. Exported backups are not encrypted by Kvekk, so store them somewhere you trust.
+
+For data held by a connected provider or your Audiobookshelf server, use that service's account and deletion controls or contact its operator. There is no separate Kvekk account to delete.
+
+## This policy page
+
+This page does not load advertising, analytics or tracking cookies. The hosting provider processes ordinary request information to deliver it. Following a link to another website brings that site's own privacy practices into effect.
+
+We update this policy when the app's data practices change. The effective date above identifies this version.
+
+## Privacy contact
+
+For questions or a privacy request, [contact Nixo](https://nixo.no/contact)  through the developer's contact page. Choose “Show email” there to reveal the address. Mention Kvekk Audiobook Library and the Google Play version so your request reaches the right project.

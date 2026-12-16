@@ -49,16 +49,21 @@ extension LibraryStore {
     }
     /// Independent saves/completion choices revoke the rating's removal/completion authority.
     func protectRatingRecord(_ book: LibraryBook, completion: Bool = false) throws {
-        var state = try readState(), local = try ratingLocal(state)
+        var state = try readState()
+        try protectRatingRecords([book.id], completion: completion, state: &state)
+        try writeState(state, save: false)
+    }
+    func protectRatingRecords(_ ids: Set<String>, completion: Bool = false, state: inout StoredLibraryState) throws {
+        guard !ids.isEmpty, state.discoveryLocal != nil else { return }
+        var local = try ratingLocal(state)
         for key in Array(local.origins.keys) {
             local.origins[key] = local.origins[key]?.map { origin in
                 var value = origin
-                if value.id == book.id { value.retain = true; if completion { value.ownsCompletion = false } }
+                if ids.contains(value.id) { value.retain = true; if completion { value.ownsCompletion = false } }
                 return value
             }
         }
         state.discoveryLocal = try JSONEncoder().encode(local)
-        try writeState(state, save: false)
     }
     func invalidateRatingAuthority(workKey: String, state: inout StoredLibraryState) throws {
         var local = try ratingLocal(state)
@@ -75,11 +80,28 @@ extension LibraryStore {
     }
     func retainForIndependentAction(bookID: String) throws {
         guard let book = books.first(where: { $0.id == bookID }) else { throw LibraryError.missingBook }
-        do { try protectRatingRecord(book); try context.save(); didPersistState() }
-        catch { context.rollback(); throw error }
+        do {
+            try protectRatingRecord(book)
+            book.promoteToLibrary()
+            try context.save()
+            didPersistState()
+        } catch { context.rollback(); throw error }
     }
+    /// A catalog detail can refer to a specific saved edition with a retained
+    /// metadata partner. Do not apply that action to other editions of the work.
+    private func catalogTargets(_ source: SourceBook, savedID: String?) throws -> [LibraryBook]? {
+        guard let savedID else { return nil }
+        guard let saved = books.first(where: { $0.id == savedID }),
+              source.matchesDetailOffer(saved.sourceSeed) ||
+                libraryCompanions[savedID].map({ source.matchesDetailOffer($0.sourceSeed) }) == true
+        else { throw LibraryError.staleAttachment }
+        if let partner = libraryCompanions[savedID] { return [saved, partner] }
+        return [saved]
+    }
+
     @discardableResult
-    func rateFinishedBook(_ source: SourceBook, verdict: String?) throws -> RatingUndo {
+    func rateFinishedBook(_ source: SourceBook, verdict: String?, explicitCompletion: Bool = false,
+                          savedID: String? = nil) throws -> RatingUndo {
         guard verdict == nil || ["liked", "disliked"].contains(verdict!) else { throw SourceError.invalid("Choose liked or disliked.") }
         guard !source.sourceID.isEmpty, !source.bookID.isEmpty, !source.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw SourceError.invalid("This book has no discovery identity.") }
         let key = source.workKey
@@ -91,18 +113,20 @@ extension LibraryStore {
         var undo = RatingUndo(workKey: key, event: event, priorFeedback: previous, priorOrigin: previousOrigins, priorVerdict: previous?.text("verdict"))
         do {
             if let verdict {
-                // Imported/legacy active feedback without origin must remain conservative.
-                if previous == nil || !["liked", "disliked"].contains(previous!.text("verdict")) {
-                    var matched = books.filter { $0.sourceSeed.workKey == key && source.matchesDetailOffer($0.sourceSeed) }
+                // An existing ordinary thumb is not a read mark. Only an explicit
+                // completion can promote it. Imported ratings keep their old behavior.
+                if explicitCompletion || previous == nil || !["liked", "disliked"].contains(previous!.text("verdict")) {
+                    var matched = try catalogTargets(source, savedID: savedID) ??
+                        books.filter { $0.sourceSeed.workKey == key && source.matchesDetailOffer($0.sourceSeed) }
                     var added = false
                     if matched.isEmpty {
-                        let book = LibraryBook(title: source.title, author: source.author)
-                        book.sourceID = source.sourceID; book.sourceBookID = source.bookID
-                        book.summary = source.summary; book.coverURL = source.coverURL; book.series = source.series
-                        book.sourceMarketplace = source.recordingMarketplace
+                        let book = Self.readStatusBook(source)
                         context.insert(book); matched = [book]; added = true
                     }
                     local.origins[key] = try matched.map { book in
+                        if !added, book.finished, let prior = previousOrigins?.first(where: {
+                            $0.id == book.id && $0.record == String(book.addedAt.timeIntervalSinceReferenceDate)
+                        }) { return prior }
                         let before: Bool? = added ? nil : book.finished
                         let snapshot = added ? nil : RatingBookSnapshot(book)
                         book.finished = true
@@ -117,11 +141,13 @@ extension LibraryStore {
                     guard let book = books.first(where: { $0.id == origin.id }), String(book.addedAt.timeIntervalSinceReferenceDate) == origin.record else { continue }
                     let untouched = book.trackIndex == origin.track && book.positionSeconds == origin.position && book.lastPlayedAt == origin.played
                     let fingerprint = try ratingFingerprint(book)
-                    let pristine = untouched && !origin.retain && origin.priorFinished == nil && book.tracks.isEmpty && book.audioDirectory == nil && bookmarks(for: book.id).isEmpty && history(for: book.id).isEmpty && fingerprint == origin.fingerprint
+                    let pristine = untouched && !origin.retain && origin.priorFinished == nil &&
+                        canRemoveStatus(book, state: state) && fingerprint == origin.fingerprint
                     let before = RatingBookSnapshot(book)
                     if pristine { context.delete(book); undo.changes.append(RatingBookChange(before: before, after: nil)) }
                     else if untouched && origin.ownsCompletion && book.finished {
                         book.finished = origin.priorFinished ?? false
+                        if !book.finished { book.promoteToLibrary() }
                         undo.changes.append(RatingBookChange(before: before, after: RatingBookSnapshot(book)))
                     }
                 }
@@ -136,32 +162,59 @@ extension LibraryStore {
         } catch { context.rollback(); throw error }
     }
     func markSeriesReadWithUndo(_ selected: [SourceBook]) throws -> RatingUndo {
-        var state = try readState(), local = try ratingLocal(state)
+        try updateCatalogRead(selected, finished: true, scopedToSeries: true)
+    }
+    func setCatalogReadWithUndo(_ source: SourceBook, finished: Bool, savedID: String? = nil) throws -> RatingUndo {
+        try updateCatalogRead([source], finished: finished, scopedToSeries: false, savedID: savedID)
+    }
+    private func canRemoveStatus(_ book: LibraryBook, state: StoredLibraryState) -> Bool {
+        book.isReadStatusOnly && book.tracks.isEmpty && book.audioDirectory == nil &&
+        book.lastPlayedAt == nil && book.positionSeconds == 0 && book.trackIndex == 0 &&
+        (state.ownedAudioDirectories[book.id] ?? []).isEmpty && !state.pendingAudioImports.values.contains(book.id) &&
+        listIDs(for: book.id).isEmpty && !state.history.contains { $0.bookID == book.id } &&
+        !(state.portable["bookmarks"]?.array ?? []).contains { $0.object?.text("bookId") == book.id }
+    }
+    private func updateCatalogRead(_ selected: [SourceBook], finished: Bool, scopedToSeries: Bool, savedID: String? = nil) throws -> RatingUndo {
+        guard selected.allSatisfy({ !$0.sourceID.isEmpty && !$0.bookID.isEmpty && !$0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) else {
+            throw BackupError.invalid("Selected books need a source, book ID and title.")
+        }
+        var state = try readState()
         let key = "series-read:" + UUID().uuidString, event = UUID()
         var undo = RatingUndo(workKey: key, event: event, priorFeedback: nil, priorOrigin: nil, priorVerdict: nil)
         var origins: [RatingOrigin] = []
+        var touched = Set<String>()
         do {
-            var known = books
+            var known = Dictionary(grouping: books, by: { $0.sourceSeed.workKey })
             for source in selected {
-                var matched = known.filter { $0.sourceSeed.workKey == source.workKey && LibraryPresentation.seriesKey($0.sourceSeed) == LibraryPresentation.seriesKey(source) && source.matchesDetailOffer($0.sourceSeed) }
-                let added = matched.isEmpty
-                if added {
-                    let book = LibraryBook(title: source.title, author: source.author)
-                    book.sourceID = source.sourceID; book.sourceBookID = source.bookID; book.summary = source.summary
-                    book.series = source.series; book.coverURL = source.coverURL; book.sourceMarketplace = source.recordingMarketplace
-                    context.insert(book); known.append(book); matched = [book]
+                let work = source.workKey
+                var matched = try catalogTargets(source, savedID: savedID) ?? (known[work] ?? []).filter { book in
+                    let saved = book.sourceSeed
+                    if scopedToSeries {
+                        let a = LibraryPresentation.seriesKey(saved), b = LibraryPresentation.seriesKey(source)
+                        if !a.isEmpty && !b.isEmpty && a != b { return false }
+                    }
+                    return source.matchesDetailOffer(saved)
                 }
-                for book in matched {
+                let added = matched.isEmpty
+                if added && finished {
+                    let book = Self.readStatusBook(source)
+                    context.insert(book); known[work, default: []].append(book); matched = [book]
+                }
+                for book in matched where touched.insert(book.id).inserted {
                     let before = added ? nil : RatingBookSnapshot(book)
-                    // Independent series-read supersedes an older rating's completion contribution.
-                    try protectRatingRecord(book, completion: true)
-                    book.finished = true
+                    if !finished && canRemoveStatus(book, state: state) {
+                        undo.changes.append(RatingBookChange(before: before, after: nil))
+                        context.delete(book)
+                        continue
+                    }
+                    if !finished { book.promoteToLibrary() }
+                    book.finished = finished
                     undo.changes.append(RatingBookChange(before: before, after: RatingBookSnapshot(book)))
                     origins.append(RatingOrigin(id: book.id, record: String(book.addedAt.timeIntervalSinceReferenceDate), priorFinished: before?.finished, track: book.trackIndex, position: book.positionSeconds, played: book.lastPlayedAt, fingerprint: try ratingFingerprint(book)))
                 }
             }
-            // Re-read staged independent fences before adding this operation's origins.
-            state = try readState(); local = try ratingLocal(state)
+            try protectRatingRecords(touched, completion: true, state: &state)
+            var local = try ratingLocal(state)
             local.origins[key] = origins; local.events[key] = event
             state.discoveryLocal = try JSONEncoder().encode(local)
             try writeState(state, save: false); try context.save(); try reload(); didPersistState()
@@ -183,11 +236,11 @@ extension LibraryStore {
                 if let current, let after = change.after {
                     guard current.addedAt == after.addedAt else { continue }
                     let unchanged = current.trackIndex == after.track && current.positionSeconds == after.position && current.lastPlayedAt == after.played
-                    if change.before == nil, let origin, unchanged, !origin.retain, current.tracks.isEmpty, current.audioDirectory == nil,
-                       bookmarks(for: current.id).isEmpty, history(for: current.id).isEmpty,
+                    if change.before == nil, let origin, unchanged, !origin.retain, canRemoveStatus(current, state: state),
                        try ratingFingerprint(current) == origin.fingerprint { context.delete(current) }
                     else if unchanged, origin?.ownsCompletion != false, current.finished == after.finished {
                         current.finished = change.before?.finished ?? false
+                        if !current.finished { current.promoteToLibrary() }
                     }
                 } else if current == nil, change.after == nil, let before = change.before, origin?.retain != true,
                           !books.contains(where: { $0.sourceSeed.workKey == undo.workKey }) {
@@ -195,6 +248,8 @@ extension LibraryStore {
                     restored.addedAt = before.addedAt; restored.portableData = before.portableData
                     restored.finished = before.finished; restored.trackIndex = before.track
                     restored.positionSeconds = before.position; restored.lastPlayedAt = before.played
+                    guard !books.contains(where: { $0.sourceSeed.workKey == restored.sourceSeed.workKey &&
+                        $0.sourceSeed.matchesDetailOffer(restored.sourceSeed) }) else { continue }
                     context.insert(restored)
                 }
             }
@@ -216,20 +271,5 @@ extension LibraryStore {
             state.discoveryLocal = try JSONEncoder().encode(local)
             try writeState(state, save: false); try context.save(); try reload(); didPersistState()
         } catch { context.rollback(); throw error }
-    }
-}
-
-extension LibraryStore {
-    static func portableRatingFeedback(_ rows: [JSONValue]) -> [JSONValue] {
-        rows.map { value in
-            guard var row = value.object, let raw = row["bookJson"]?.string,
-                  let data = raw.data(using: .utf8),
-                  var nested = try? JSONDecoder().decode([String: JSONValue].self, from: data) else { return value }
-            nested.removeValue(forKey: "_kvekkFinishedRatingOrigin")
-            nested.removeValue(forKey: "_kvekkRatingEvent")
-            guard let encoded = try? JSONEncoder().encode(nested) else { return value }
-            row["bookJson"] = .string(String(decoding: encoded, as: UTF8.self))
-            return .object(row)
-        }
     }
 }

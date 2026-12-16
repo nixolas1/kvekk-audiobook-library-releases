@@ -37,6 +37,29 @@ private actor ArtworkFixture: BookArtworkFetching {
         let calls = await fetcher.calls
         XCTAssertEqual(calls, [url])
     }
+    func testCacheOnlyLookupUsesBothCachesWithoutFetchingOnMissOrCorruptData() async throws {
+        let fetcher = ArtworkFixture(fixture())
+        let local = URLCache(memoryCapacity: 1_048_576, diskCapacity: 0)
+        let loader = BookArtworkLoader(fetcher: fetcher, cache: local)
+        let url = try XCTUnwrap(URL(string: "https://covers.example/\(UUID().uuidString).png"))
+        let request = URLRequest(url: url)
+        defer { URLCache.shared.removeCachedResponse(for: request) }
+        let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+        let miss = await loader.cachedImage(for: url)
+        XCTAssertNil(miss)
+        let cached = CachedURLResponse(response: response, data: fixture())
+        local.storeCachedResponse(cached, for: request)
+        let localHit = await loader.cachedImage(for: url)
+        XCTAssertEqual(localHit?.image.size, CGSize(width: 12, height: 16))
+        local.storeCachedResponse(CachedURLResponse(response: response, data: Data([0])), for: request)
+        let corrupt = await loader.cachedImage(for: url)
+        XCTAssertNil(corrupt)
+        URLCache.shared.storeCachedResponse(cached, for: request)
+        let sharedHit = await loader.cachedImage(for: url)
+        XCTAssertEqual(sharedHit?.image.size, CGSize(width: 12, height: 16))
+        let calls = await fetcher.calls
+        XCTAssertTrue(calls.isEmpty)
+    }
     func testChangedCoverURLFetchesNewImageRatherThanPreviousBookCache() async throws {
         let fetcher = ArtworkFixture(fixture())
         let loader = BookArtworkLoader(fetcher: fetcher, cache: URLCache(memoryCapacity: 1024 * 1024, diskCapacity: 0))

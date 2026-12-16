@@ -66,6 +66,7 @@ protocol NativeTorrentEngineProtocol: Sendable {
 }
 enum NativeTorrentError: Error, LocalizedError {
     case invalidMagnet, invalidMetadata, unsafePath, unavailable, metadataTimeout, cancelled, failed, storage, staleBook
+    case conflictingDestination, audioAlreadyAttached
     var errorDescription: String? {
         switch self {
         case .invalidMagnet: "Choose a magnet with a valid BitTorrent info hash."
@@ -76,7 +77,9 @@ enum NativeTorrentError: Error, LocalizedError {
         case .cancelled: "The torrent was paused. Completed pieces have been kept."
         case .failed: "The torrent could not finish. Existing library audio was kept."
         case .storage: "The torrent record could not be saved. Existing files were kept."
-        case .staleBook: "This library record was removed. The torrent cannot attach audio."
+        case .staleBook: "This library record was removed or changed. The torrent cannot attach audio."
+        case .conflictingDestination: "This torrent already has a transfer for another book or recording. Review it in Torrent Downloads."
+        case .audioAlreadyAttached: "This book already has audio or file references. Check its files before downloading again."
         }
     }
 }
@@ -110,6 +113,9 @@ struct NativeTorrentJob: Codable, Identifiable, Sendable {
     var state: NativeTorrentState
     var metadata: NativeTorrentMetadata?
     var acquisitionBook: SourceBook? = nil
+    // Optional for transfers admitted by previous app versions.
+    var targetRecordingID: String? = nil
+    var savedAudioDirectory: String? = nil
     var selectedIndices: Set<Int> = []
     var totalBytes: Int64 = 0
     var selectedBytes: Int64 = 0

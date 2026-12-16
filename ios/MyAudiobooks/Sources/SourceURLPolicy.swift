@@ -4,11 +4,11 @@ struct SourceURLPolicy {
     static func validate(_ url: URL, hosts: Set<String>) throws -> URL {
         guard url.scheme?.lowercased() == "https", let host = url.host?.lowercased(), hosts.contains(host), validateHost(host),
               url.user == nil, url.password == nil, url.fragment == nil, url.port == nil || url.port == 443,
-              url.absoluteString.count <= 4096 else { throw SourceError.invalid("The source requested an undeclared or unsafe URL.") }
+              url.absoluteString.count <= 4096, !NativeSourceProviders.isHiddenArtwork(url) else { throw SourceError.invalid("The source requested an undeclared or unsafe URL.") }
         return url
     }
     static func validateHost(_ host: String) -> Bool {
-        host == host.lowercased() && host.count <= 253 && host.range(of: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$", options: .regularExpression) != nil &&
+        !NativeSourceProviders.isHiddenHost(host) && host == host.lowercased() && host.count <= 253 && host.range(of: "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$", options: .regularExpression) != nil &&
         !host.contains("..") && host.range(of: "\\.([0-9]+|0x[0-9a-f]+)$", options: .regularExpression) == nil && !["localhost", "local", "internal", "lan", "home", "onion", "arpa"].contains(String(host.split(separator: ".").last ?? ""))
     }
 }

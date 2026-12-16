@@ -16,7 +16,7 @@ struct AudibleLoginView: View {
                 } else {
                     AudibleLoginWebView(attempt: attempt, onReturn: onReturn, onFailure: { failed = true })
                 }
-            }.navigationTitle("Sign in to Audible").navigationBarTitleDisplayMode(.inline).navigationBarTitleDisplayMode(.inline)
+            }.navigationTitle("Sign in to Audible").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: onCancel) } }
         }.interactiveDismissDisabled()
     }
