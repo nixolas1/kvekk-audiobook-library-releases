@@ -2,6 +2,33 @@ import SwiftUI
 import SharedCore
 import UniformTypeIdentifiers
 
+/// The fitted jacket and the fixed shelf slot can have different bounds.
+/// Read the jacket's anchor outside Open so Play stays a separate button.
+private struct LibraryJacketBounds: PreferenceKey {
+    static var defaultValue: Anchor<CGRect>? { nil }
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
+    }
+}
+
+private struct LibraryJacketPlayStyle: ButtonStyle {
+    @Environment(\.listenerPalette) private var palette
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(palette.onPrimary)
+            .tint(palette.onPrimary)
+            .background {
+                Circle().fill(palette.primary)
+                    .overlay { Circle().strokeBorder(palette.onPrimary, lineWidth: 1) }
+                    .frame(width: 36, height: 36)
+                    .scaleEffect(configuration.isPressed ? 0.92 : 1)
+            }
+            .contentShape(Rectangle())
+    }
+}
+
 /// Keep hidden Library inputs stable without reading observed model progress.
 enum LibraryProjectionInput {
     static func select(isActive: Bool, cached: LibraryProjectionRequest?,
@@ -183,8 +210,8 @@ struct LibraryBrowserView: View {
     @ViewBuilder private func libraryContent(_ books: [LibraryBook], lookup: [String: LibraryBook]) -> some View {
         if !books.isEmpty && (display == "list" || (dynamicTypeSize.isAccessibilitySize && display != "bookshelf")) {
             List {
-                continueShelf.listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
-                libraryControls.listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
+                continueShelf.listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Color.clear)
+                libraryControls.listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Color.clear)
                 ForEach(books.filter { !$0.isReadStatusOnly }) { row($0) }
                 let previous = books.filter(\.isReadStatusOnly)
                 if !previous.isEmpty {
@@ -193,6 +220,7 @@ struct LibraryBrowserView: View {
                 if !store.follows.isEmpty {
                     Section("Following") {
                         ForEach(store.follows, id: \.id) { follow in Button(follow.name) { browseSeries(follow.name) } }
+                            .listRowBackground(Color.clear)
                     }
                 }
             }.listStyle(.plain)
@@ -322,9 +350,9 @@ struct LibraryBrowserView: View {
     }
     private var continueView: some View {
         List {
-            if continuing.isEmpty { ContentUnavailableView("Nothing in progress", systemImage: "headphones") }
-            ForEach(continuing) { row($0).listRowInsets(EdgeInsets()) }
-        }.listStyle(.plain).navigationTitle("Continue listening").navigationBarTitleDisplayMode(.inline)
+            if continuing.isEmpty { ContentUnavailableView("Nothing in progress", systemImage: "headphones").listRowBackground(Color.clear) }
+            ForEach(continuing) { row($0) }
+        }.listStyle(.plain).listenerPage().navigationTitle("Continue listening").navigationBarTitleDisplayMode(.inline)
             .onDisappear { playback.cancel() }
     }
 
@@ -586,35 +614,47 @@ struct LibraryBrowserView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 16) {
                     ForEach(books) { book in
-                        ZStack(alignment: .topTrailing) {
-                            Button { openBook(book) } label: {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    BookArtwork(title: book.title, coverURL: store.libraryCoverURL(book), sourceID: book.sourceID, bookID: book.id, preservesAspect: true).frame(width: 132, height: 176)
-                                        .overlay(alignment: .topLeading) {
-                                            if inCloud(book) { LibraryCloudBadge() }
-                                            else if !hasAudio(book) && !book.isReadStatusOnly { Image(systemName: book.tracks.isEmpty ? "bookmark" : "exclamationmark.triangle").font(.body).padding(6).background(palette.surfaceContainerHigh, in: Circle()).padding(4).accessibilityHidden(true) }
-                                        }
-                                        .overlay(alignment: .topTrailing) {
-                                            if store.libraryFinished(book) { Image(systemName: "checkmark").font(.body).padding(6).background(palette.primaryContainer, in: Circle()).padding(4).accessibilityHidden(true) }
-                                        }
-                                    Text(book.title).font(.headline).lineLimit(2, reservesSpace: true)
-                                    if (key == "standalone" || key == "read-status"), let author = displayedAuthor(book) {
-                                        Text(author).font(.subheadline).foregroundStyle(palette.onSurfaceVariant).lineLimit(2)
-                                    }
-                                }.frame(width: 132, alignment: .leading).contentShape(Rectangle())
-                            }.buttonStyle(.borderless).accessibilityLabel("Open " + book.title).accessibilityValue(bookStatus(book))
-                            if canPlay(book) {
-                                playButton(book)
-                                    .listenerProminent().buttonBorderShape(.circle).padding(.trailing, 4).padding(.top, 124)
-                            }
-                        }.contextMenu { actionButtons(books: [book], context: true) }
+                        shelfCard(book, showAuthor: key == "standalone" || key == "read-status")
                     }
                 }.padding(.horizontal, 24).padding(.bottom, 4)
             }
         }.padding(.top, 8)
     }
+    private func shelfCard(_ book: LibraryBook, showAuthor: Bool) -> some View {
+        Button { openBook(book) } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                BookArtwork(title: book.title, coverURL: store.libraryCoverURL(book), sourceID: book.sourceID, bookID: book.id, preservesAspect: true)
+                    .anchorPreference(key: LibraryJacketBounds.self, value: .bounds) { $0 }
+                    .overlay(alignment: .topLeading) {
+                        if inCloud(book) { LibraryCloudBadge() }
+                        else if !hasAudio(book) && !book.isReadStatusOnly { Image(systemName: book.tracks.isEmpty ? "bookmark" : "exclamationmark.triangle").font(.body).padding(6).background(palette.surfaceContainerHigh, in: Circle()).padding(4).accessibilityHidden(true) }
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if store.libraryFinished(book) { Image(systemName: "checkmark").font(.body).padding(6).background(palette.primaryContainer, in: Circle()).padding(4).accessibilityHidden(true) }
+                    }
+                    .frame(width: 132, height: 176)
+                Text(book.title).font(.headline).lineLimit(2, reservesSpace: true)
+                if showAuthor, let author = displayedAuthor(book) {
+                    Text(author).font(.subheadline).foregroundStyle(palette.onSurfaceVariant).lineLimit(2)
+                }
+            }.frame(width: 132, alignment: .leading).contentShape(Rectangle())
+        }.buttonStyle(.borderless).accessibilityLabel("Open " + book.title).accessibilityValue(bookStatus(book))
+        .overlayPreferenceValue(LibraryJacketBounds.self) { anchor in
+            if let anchor, canPlay(book) {
+                GeometryReader { viewport in
+                    let jacket = viewport[anchor]
+                    playButton(book)
+                        .buttonStyle(LibraryJacketPlayStyle())
+                        .frame(width: max(44, jacket.width), height: max(44, jacket.height),
+                               alignment: .bottomTrailing)
+                        .position(x: jacket.midX, y: jacket.midY)
+                }
+            }
+        }
+        .contextMenu { actionButtons(books: [book], context: true) }
+    }
     private func row(_ book: LibraryBook) -> some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 4) {
             NavigationLink { BookDetailView(book: book, store: store, player: player, showPlayer: $showPlayer, catalog: catalog) } label: {
                 HStack(spacing: 16) {
                     BookArtwork(title: book.title, coverURL: store.libraryCoverURL(book), sourceID: book.sourceID, bookID: book.id).frame(width: 60, height: 80)
@@ -631,8 +671,10 @@ struct LibraryBrowserView: View {
                 }.frame(maxWidth: .infinity, minHeight: 80, alignment: .leading).contentShape(Rectangle())
             }
             Menu { actionButtons(books: [book]) } label: { Image(systemName: "ellipsis").frame(width: 24, height: 24).frame(width: 44, height: 48).contentShape(Rectangle()).foregroundStyle(palette.onSurfaceVariant) }.accessibilityLabel("Options for " + book.title)
-            if canPlay(book) { playButton(book).buttonStyle(.borderless) }
-        }.padding(.horizontal, 24).padding(.vertical, 8).frame(minHeight: 96).contextMenu { actionButtons(books: [book], context: true) }
+            if canPlay(book) { playButton(book).buttonStyle(.borderless).foregroundStyle(palette.primary).tint(palette.primary) }
+        }.padding(.horizontal, 24).padding(.vertical, 8).frame(minHeight: 96)
+            .contextMenu { actionButtons(books: [book], context: true) }
+            .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
     }
     private func inCloud(_ book: LibraryBook) -> Bool { projection?.cloudIDs.contains(book.id) == true }
     private func displayedAuthor(_ book: LibraryBook) -> String? {

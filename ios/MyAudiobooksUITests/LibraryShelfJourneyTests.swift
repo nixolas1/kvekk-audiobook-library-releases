@@ -56,6 +56,28 @@ extension XCTestCase {
 
 /// Uses the app's synthetic local recording and an isolated library. No accounts or network.
 final class LibraryShelfJourneyTests: XCTestCase {
+    @MainActor func testSeriesShelfPlayAndBookDetailsHaveSeparateTargets() {
+        let app = launchListeningFixture(seed: "-seed-fixture")
+        defer { app.terminate() }
+        let open = app.buttons["Open Listening fixture"].firstMatch
+        let play = app.buttons["Play Listening fixture"].firstMatch
+        journeyReady(open)
+        journeyReady(play)
+        // The generated placeholder fills the 132 × 176 pt jacket slot.
+        XCTAssertEqual(play.frame.width, 44, accuracy: 1)
+        XCTAssertEqual(play.frame.height, 44, accuracy: 1)
+        XCTAssertEqual(play.frame.maxX, open.frame.maxX, accuracy: 1)
+        XCTAssertEqual(play.frame.maxY, open.frame.minY + 176, accuracy: 1)
+        journeyTap(open)
+        journeyReady(app.buttons["Book options"])
+        XCTAssertFalse(app.buttons["player-toggle"].exists)
+        journeyTap(app.navigationBars.buttons.firstMatch)
+        journeyTap(play)
+        journeyReady(app.buttons["player-toggle"])
+        journeyAwaitTime(app.sliders["playback-position"], minimum: 1)
+        journeyTap(app.buttons["player-toggle"])
+    }
+
     @MainActor func testMoveIntoEmptyShelfCancelDragAndReturnToDefault() throws {
         let app = launchListeningFixture(seed: "-seed-fixture")
         defer { app.terminate() }
