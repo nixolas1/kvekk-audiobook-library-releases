@@ -1,15 +1,16 @@
 # Kvekk Audiobook Library
 
-> Kvekk is an early-access Android audiobook library for finding, downloading and listening to audiobooks. See the iPhone guide for iOS 26 requirements, SideStore setup and current IPA availability.
+> Kvekk is an audiobook library for finding, downloading and listening to audiobooks. Android uses an APK. The iPhone guide lists current IPA availability and SideStore installation steps for iOS 26 or later.
 
-Series shelves, source search, chapters, playback speed, sleep timer and output-specific sound settings are described with screenshots on the homepage. The native screenshot gallery uses a disclosed sample library and staged source availability, listening activity, release dates and reminders. Provider availability, sign-in and download support vary; a listing does not guarantee playable audio. App source is private under source-available noncommercial terms; public releases, feedback and standalone plugin documentation are available on GitHub.
+Series shelves, source search, chapters, playback speed, sleep timer and output-specific sound settings are described with screenshots on the homepage. The native screenshot gallery uses a disclosed sample library and staged source availability, listening activity, release dates and reminders. Provider availability, sign-in and download support vary; a listing does not guarantee playable audio. The original app code is public under GPL-3.0. The Kvekk name, logos and artwork remain reserved.
 
 ## Website
 
-- [Home](https://kvekk.no/): app overview, screenshots, current Android release and iOS interest form.
-- [iPhone guide](https://kvekk.no/ios/) for installing Kvekk with SideStore and refreshing it.
+- [Home](https://kvekk.no/): app overview, screenshots, Android download, iPhone guide and iOS interest form.
+- [iPhone guide](https://kvekk.no/ios/) for the iPhone IPA, SideStore source and refresh instructions.
 - [About](https://kvekk.no/about/): project, licensing, updates and contribution information.
 - [Privacy](https://kvekk.no/privacy/): app storage, provider requests and website interest/download-count privacy.
+- [Google Play privacy](https://kvekk.no/play-privacy/): the Play app policy and developer privacy contact.
 
 ## Markdown mirrors
 
@@ -17,14 +18,15 @@ These mirror rendered page content and are marked noindex for search engines. Th
 
 - [Features](https://kvekk.no/features.md): grouped Android feature catalog from the homepage.
 - [FAQ](https://kvekk.no/faq.md): practical Android beta questions and answers from the homepage.
-- [Full website text](https://kvekk.no/llms-full.txt): combined Home, iPhone, About and Privacy content.
+- [Full website text](https://kvekk.no/llms-full.txt): combined Home, iPhone, About and both privacy policies.
 - [Home Markdown](https://kvekk.no/index.md)
 - [iPhone Markdown](https://kvekk.no/ios.md)
 - [About Markdown](https://kvekk.no/about.md)
 - [Privacy Markdown](https://kvekk.no/privacy.md)
+- [Google Play privacy Markdown](https://kvekk.no/play-privacy.md)
 
 ## Releases and plugins
 
 - [Android releases](https://github.com/nixolas1/kvekk-audiobook-library-releases/releases): signed APKs, release notes and checksums.
-- [Community](https://github.com/nixolas1/kvekk-audiobook-library-releases): feedback and contribution guidance; this is not the Android source repository.
+- [Community](https://github.com/nixolas1/kvekk-audiobook-library-releases): public app source, feedback and contribution guidance.
 - [Plugin guide](https://github.com/nixolas1/kvekk-audiobook-library-releases/blob/main/docs/plugins.md): declarative source-plugin example and validation limits.

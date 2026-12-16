@@ -33,7 +33,7 @@ This website uses Vercel Web Analytics to measure page views and visits without 
 
 You can register interest without providing an email address. Anonymous registrations are counted separately using an opaque browser token to avoid counting retries twice. These are interest submissions, not a count of unique people.
 
-If you choose an iOS launch email, we store your email address and the time you gave consent in a private Upstash Redis database, for the launch notification only. Entries expire after one year. An opaque receipt is saved in this browser so you can reopen the form and choose Remove my email.
+If you opted in to an iOS launch email, we store your email address and the time you gave consent in a private Upstash Redis database, for the launch notification only. Entries expire after one year. An opaque receipt is saved in this browser so you can reopen the iOS interest form on the home page and choose Remove my email.
 
 Short-lived, hashed network identifiers help prevent abuse and repeated download counts. The website code does not log your email or raw network address. The hosting and storage providers process the information needed to run these services.
 
