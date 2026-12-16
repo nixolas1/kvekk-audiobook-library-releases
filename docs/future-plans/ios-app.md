@@ -1,14 +1,16 @@
 # Native iPhone app plan
 
-Status: approved direction; the initial foundation has local simulator test and unsigned generic iPhone build evidence. Broader parity and personal iPhone deployment remain under development. The [iOS parity backlog](../development/ios-parity-backlog.md) owns implementation status and acceptance evidence.
+See the [current iOS status](../development/ios-parity-backlog.md#current-ios-status) for implemented features, outstanding checks and native differences. This plan describes the approved architecture and scope.
 
-## Current foundation gate
+<a id="current-foundation-gate"></a>
 
-Source at Android baseline `e585285` plus the current uncommitted working tree now contains an initial SwiftUI vertical slice: Files import into managed audio, a versioned SwiftData library, local title/author search through SharedCore, book/file details, native player controls and paused restoration of the last unfinished book. Startup failures show an error without deleting or replacing the database. Import copying/probing runs on a separate worker actor; deleting managed audio retains library metadata and progress, and removing a library record keeps audio files. The initial slice has passed local simulator checks; see the [dated foundation verification](../../ios/verification-2026-10-23.md) for tested source identity, commands, artifacts, actual results and limitations. This does not establish broad parity or physical-device behavior.
+## Original foundation checks
+
+Source at Android baseline `e585285` plus the uncommitted changes at that time included an initial SwiftUI vertical slice covering Files import into managed audio, a versioned SwiftData library, local title/author search through SharedCore, book/file details, native player controls and paused restoration of the last unfinished book. Startup failures show an error without deleting or replacing the database. Import copying/probing runs on a separate worker actor; deleting managed audio retains library metadata and progress, and removing a library record keeps audio files. The initial slice passed local simulator checks. See the [dated foundation verification](https://github.com/nixolas1/kvekk-audiobook-library-releases/blob/6d339154a93e158e5faaedae97b492cbe2bbebb6/ios/verification-2026-10-23.md) for tested source identity, commands, artifacts, actual results and limitations. This does not establish broad parity or physical-device behavior.
 
 The initial `shared-core` module extracts catalog models, normalization, ranking and work identity for Android and the iOS `SharedCore` framework. The extracted rules and Android/iOS consumers passed the bounded checks recorded in the dated verification. Native data, playback and UI tests passed on that identified working tree. Later edits need their own proportionate checks; these results do not complete the remaining parity groups.
 
-Backup/restore, remote catalogs, accounts/provider acquisition, recommendations and broad Android parity are not implemented in this slice. Basic sound controls are implemented and have bounded service checks; settings persistence across launches and physical output effects remain gaps. A simulator build does not verify personal iPhone signing, installation, background sound, interruptions or Bluetooth behavior.
+At this checkpoint, backup, remote catalogs, account downloads and recommendations were outside the initial slice. Sound checks covered basic controls. See [current sound and format support](../development/ios-parity-backlog.md#sound-and-file-formats) for later work. A simulator build does not verify personal iPhone signing, installation, background sound, interruptions or Bluetooth behavior.
 
 ## Scope and product direction
 
