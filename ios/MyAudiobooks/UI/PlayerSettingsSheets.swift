@@ -87,9 +87,13 @@ struct SleepTimerPanel: View {
         let options = player.sleepChapterOptions
         ListeningSettingsSheet(title: "Sleep Timer", onClose: onClose, nativeControlColors: true) {
             if player.sleepTarget != nil {
-                Section("Current Timer") {
+                Section {
                     if let remaining = player.sleepRemainingSeconds {
-                        LabeledContent(runningLabel(options), value: clockLabel(Double(remaining))).monospacedDigit()
+                        LabeledContent {
+                            Text(clockLabel(Double(remaining))).monospacedDigit().foregroundStyle(palette.onSurfaceVariant)
+                        } label: {
+                            Text(runningLabel(options)).foregroundStyle(palette.onSurface)
+                        }
                     } else if player.sleepExpired { Text("Sleep timer finished") }
                     if player.canSnooze {
                         Button("Snooze") { player.snoozeSleep() }.foregroundStyle(palette.primary).frame(minHeight: 44)
@@ -100,6 +104,8 @@ struct SleepTimerPanel: View {
                     Button(player.sleepExpired ? "Dismiss Timer" : "Cancel Timer") {
                         player.setSleep(minutes: nil)
                     }.foregroundStyle(palette.primary).frame(minHeight: 44)
+                } header: {
+                    Text("Current Timer").foregroundStyle(palette.onSurfaceVariant)
                 }
             }
             Section {
@@ -128,6 +134,7 @@ struct SleepTimerPanel: View {
                 Text(player.chargingSleepActive
                      ? "This charging timer uses Sleep Mode for this session. Your saved choice applies to manual timers."
                      : "Use a separate speed and pitch while a sleep timer runs. Normal settings return afterwards.")
+                    .foregroundStyle(palette.onSurfaceVariant)
             }
         }.onAppear {
             guard !initialized else { return }

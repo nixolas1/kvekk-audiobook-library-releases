@@ -118,7 +118,6 @@ struct PlayerSheetMotion {
 /// A display link exists only for an active settle. The model holds the exact
 /// last drawn fraction, so reversing a gesture never jumps to a logical endpoint.
 @MainActor @Observable final class PlayerSheetController: NSObject {
-    nonisolated static let coverSpace = "NowPlayingCover"
     nonisolated static let miniSpace = "NowPlayingAccessory"
     private(set) var phase = PlayerSheetMotion().phase
     private(set) var motion = PlayerSheetMotion() {

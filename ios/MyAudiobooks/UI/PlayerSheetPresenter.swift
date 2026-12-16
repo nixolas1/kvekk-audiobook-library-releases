@@ -109,6 +109,51 @@ struct PlayerSheetPresenter: ViewModifier {
     }
 }
 
+/// The player moves with the sheet, but the artwork interpolates between two
+/// stationary endpoints. Keep both endpoints in the stage's local coordinates.
+struct PlayerSheetPlacement: Equatable, Sendable {
+    let origin: CGPoint
+    let offsetY: CGFloat
+
+    init(bounds: CGRect, mini: CGRect, expansion: CGFloat) {
+        origin = bounds.origin
+        offsetY = (mini.minY - bounds.minY) * (1 - expansion)
+    }
+
+    func coverDestination(for displayedFrame: CGRect) -> CGRect {
+        displayedFrame.offsetBy(dx: -origin.x, dy: -origin.y - offsetY)
+    }
+}
+
+private struct PlayerSheetPlacementKey: EnvironmentKey {
+    static let defaultValue: PlayerSheetPlacement? = nil
+}
+
+private extension EnvironmentValues {
+    var playerSheetPlacement: PlayerSheetPlacement? {
+        get { self[PlayerSheetPlacementKey.self] }
+        set { self[PlayerSheetPlacementKey.self] = newValue }
+    }
+}
+
+/// NavigationStack can resolve a named coordinate space outside its host
+/// as global. Use the actual window frame and the same offset as the player.
+struct PlayerSheetCoverMeasurement: ViewModifier {
+    let sheet: PlayerSheetController?
+    @Environment(\.playerSheetPlacement) private var placement
+
+    func body(content: Content) -> some View {
+        let placement = self.placement
+        content.onGeometryChange(for: CGRect.self) { geometry in
+            placement?.coverDestination(for: geometry.frame(in: .global)) ?? .zero
+        } action: { frame in
+            if let sheet, !frame.isEmpty, sheet.fullCover != frame {
+                sheet.fullCover = frame
+            }
+        }
+    }
+}
+
 private struct PlayerSheetStage: View {
     let player: PlaybackService
     let store: LibraryStore
@@ -120,19 +165,19 @@ private struct PlayerSheetStage: View {
         GeometryReader { viewport in
             let bounds = viewport.frame(in: .global)
             let motion = sheet.motion
-            let offset = (sheet.miniFrame.minY - bounds.minY) * (1 - motion.expansion)
+            let placement = PlayerSheetPlacement(bounds: bounds, mini: sheet.miniFrame, expansion: motion.expansion)
             ZStack(alignment: .topLeading) {
                 // Block tab content while the window's pan follows the original touch.
                 Color.clear.contentShape(Rectangle())
                 PlayerView(player: player, store: store, onClose: { showPlayer = false }, sheet: sheet)
-                    .coordinateSpace(name: PlayerSheetController.coverSpace)
+                    .environment(\.playerSheetPlacement, placement)
                     .opacity(motion.controlsOpacity)
-                    .offset(y: offset)
+                    .offset(y: placement.offsetY)
                     .allowsHitTesting(motion.acceptsControls)
                     .accessibilityHidden(!motion.acceptsControls)
                     .accessibilityAddTraits(.isModal)
                 if motion.expansion < 1 {
-                    ZStack(alignment: .topLeading) { movingArtwork(in: bounds) }
+                    ZStack(alignment: .topLeading) { movingArtwork(at: placement) }
                         .frame(width: bounds.width, height: bounds.height, alignment: .topLeading)
                         .mask { surface { Color.white } }
                         .allowsHitTesting(false)
@@ -161,10 +206,10 @@ private struct PlayerSheetStage: View {
         }.ignoresSafeArea(.container)
     }
 
-    @ViewBuilder private func movingArtwork(in bounds: CGRect) -> some View {
+    @ViewBuilder private func movingArtwork(at placement: PlayerSheetPlacement) -> some View {
         let motion = sheet.motion
-        let slot = sheet.miniCoverSlot.offsetBy(dx: sheet.miniFrame.minX - bounds.minX,
-                                               dy: sheet.miniFrame.minY - bounds.minY)
+        let slot = sheet.miniCoverSlot.offsetBy(dx: sheet.miniFrame.minX - placement.origin.x,
+                                               dy: sheet.miniFrame.minY - placement.origin.y)
         let mini = artwork.fitted(in: slot)
         let full = sheet.fullCover.isEmpty ? mini : sheet.fullCover
         let frame = motion.coverFrame(from: mini, to: full)
@@ -172,8 +217,7 @@ private struct PlayerSheetStage: View {
         if labelOpacity > 0 {
             CompactPlayerRow(player: player, artwork: artwork)
                 .frame(width: sheet.miniFrame.width)
-                .offset(x: sheet.miniFrame.minX - bounds.minX,
-                        y: (sheet.miniFrame.minY - bounds.minY) * (1 - motion.expansion))
+                .offset(x: sheet.miniFrame.minX - placement.origin.x, y: placement.offsetY)
                 .opacity(labelOpacity)
         }
         if !frame.isEmpty {

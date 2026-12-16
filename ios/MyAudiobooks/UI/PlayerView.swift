@@ -231,11 +231,7 @@ struct PlayerView: View {
                                         expansion: 1, progress: player.coverProgress)
                     }
                 }
-                .onGeometryChange(for: CGRect.self) { geometry in
-                    geometry.frame(in: .named(PlayerSheetController.coverSpace))
-                } action: { frame in
-                    if !frame.isEmpty { sheet?.fullCover = frame }
-                }
+                .modifier(PlayerSheetCoverMeasurement(sheet: sheet))
         } else {
             PlayerCoverArtwork(title: player.title, url: book?.coverURL, bookID: book?.id,
                 maximumHeight: textSize.isAccessibilitySize ? 180 : min(300, max(100, viewport.height * 0.35)),

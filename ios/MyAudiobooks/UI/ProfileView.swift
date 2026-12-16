@@ -15,20 +15,17 @@ struct ProfileView: View {
     @AppStorage(SideStoreUpdates.preferenceKey) private var showUpdates = false
     @State private var update: SideStoreRelease?
     var body: some View {
-        GeometryReader { viewport in
-            profileList
-                .frame(width: viewport.size.width, height: viewport.size.height, alignment: .top)
-                .clipped()
-        }
-        .listenerPage()
-        .navigationTitle("Profile")
-        .navigationBarTitleDisplayMode(.inline)
-        .task(id: showUpdates && scenePhase == .active) {
-            let result = await SideStoreUpdates.check(manual: false, enabled: showUpdates,
-                                                      active: scenePhase == .active, defaults: preferences)
-            if !Task.isCancelled { update = result.release }
-        }
-        .fullScreenCover(isPresented: $showGame) { FrogGameView(avatar: player.listeningActivity.frogRewards.avatar) }
+        profileList
+            .padding(.bottom, 8)
+            .listenerPage()
+            .navigationTitle("Profile")
+            .navigationBarTitleDisplayMode(.inline)
+            .task(id: showUpdates && scenePhase == .active) {
+                let result = await SideStoreUpdates.check(manual: false, enabled: showUpdates,
+                                                          active: scenePhase == .active, defaults: preferences)
+                if !Task.isCancelled { update = result.release }
+            }
+            .fullScreenCover(isPresented: $showGame) { FrogGameView(avatar: player.listeningActivity.frogRewards.avatar) }
     }
 
     private var profileList: some View {
@@ -65,7 +62,8 @@ struct ProfileView: View {
                     .listRowBackground(Color.clear).listRowSeparator(.hidden)
             }
         }.listStyle(.insetGrouped)
-            .scrollEdgeEffectStyle(.hard, for: .bottom)
+            .contentMargins(.top, 12, for: .scrollContent)
+            .scrollEdgeEffectHidden(for: .bottom)
     }
 }
 
@@ -160,8 +158,8 @@ struct AppearanceStorageView: View {
             if service.isWorking { ProgressView("Reading folder…") }
             if let error = service.errorMessage { Text(error).foregroundStyle(.red) }
         }.navigationTitle("Storage and Display").navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.visible, for: .navigationBar, .tabBar)
-            .toolbarColorScheme(barScheme, for: .navigationBar, .tabBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarColorScheme(barScheme, for: .navigationBar)
             .tint(palette.primary)
             .scrollEdgeEffectStyle(.hard, for: .vertical)
             .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { result in
@@ -204,7 +202,9 @@ struct DownloadPreferencesView: View {
                         Text(mode == .any ? "Any network" : "Unmetered only").tag(mode)
                     }
                 }
-            } footer: { Text("Applies to file, Audible, TorBox and torrent downloads.") }
+            } footer: {
+                Text("Applies to file, Audible, TorBox and torrent downloads.").foregroundStyle(palette.onSurfaceVariant)
+            }
             Section {
                 if torBox.isSignedIn {
                     Toggle("Use TorBox", isOn: Binding(get: { torBox.torrentProvider == .torBox },
@@ -214,8 +214,9 @@ struct DownloadPreferencesView: View {
                 NavigationLink { TorBoxAccountView(service: torBox) } label: {
                     Label(torBox.isSignedIn ? "Manage TorBox" : "Connect TorBox", systemImage: "cloud")
                 }
-            } header: { Text("Torrent downloads") } footer: {
+            } header: { Text("Torrent downloads").foregroundStyle(palette.onSurfaceVariant) } footer: {
                 Text("New source downloads can use torrent peers on this phone or your TorBox account. Existing transfers keep their downloader.")
+                    .foregroundStyle(palette.onSurfaceVariant)
             }
             Section {
                 Stepper(value: Binding(get: { torrents.maximumConcurrentDownloads }, set: { torrents.setMaximumConcurrentDownloads($0) }), in: 1...3) {
@@ -225,8 +226,9 @@ struct DownloadPreferencesView: View {
                 .accessibilityLabel("Simultaneous Torrent Downloads")
                 .accessibilityValue("\(torrents.maximumConcurrentDownloads)")
                 .accessibilityIdentifier("downloads-concurrency")
-            } header: { Text("Simultaneous Downloads") } footer: {
+            } header: { Text("Simultaneous Downloads").foregroundStyle(palette.onSurfaceVariant) } footer: {
                 Text("Applies to direct torrent downloads. File downloads use a separate queue. Lowering this limit lets current transfers finish.")
+                    .foregroundStyle(palette.onSurfaceVariant)
             }
             NavigationLink { NativeTorrentJobsView() } label: { Label("Torrent downloads", systemImage: "network") }
             if let error { Text(error).foregroundStyle(.red) }

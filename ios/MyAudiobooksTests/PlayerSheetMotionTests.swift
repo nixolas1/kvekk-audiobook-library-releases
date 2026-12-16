@@ -60,6 +60,49 @@ final class PlayerSheetMotionTests: XCTestCase {
         XCTAssertEqual(motion.coverFrame(from: mini, to: full), frame)
     }
 
+    func testArtworkDoesNotFollowThePlayersSafeAreaOrTranslationTwice() {
+        let bounds = CGRect(x: 17, y: 59, width: 402, height: 815)
+        let mini = CGRect(x: 33, y: 737, width: 240, height: 44)
+        let miniCover = CGRect(x: 20, y: 680, width: 32, height: 40) // local to the stage
+        let expanded = CGRect(x: 100, y: 167, width: 202, height: 254) // window coordinates
+        var motion = PlayerSheetMotion()
+        motion.settle(open: true, now: 0, animated: false)
+        // A short drag, followed by the return to the expanded player.
+        for distance: CGFloat in [0, 18, 74, 111, 146, 160, 109, 75, 51, 0] {
+            motion.drag(translation: distance, travel: 737, reduceMotion: false)
+            let placement = PlayerSheetPlacement(bounds: bounds, mini: mini, expansion: motion.expansion)
+            let displayed = expanded.offsetBy(dx: 0, dy: distance * 678 / 737)
+            let destination = placement.coverDestination(for: displayed)
+            XCTAssertEqual(destination.minX, 83, accuracy: 0.001)
+            XCTAssertEqual(destination.minY, 108, accuracy: 0.001)
+            let cover = motion.coverFrame(from: miniCover, to: destination)
+            XCTAssertEqual(cover.minY + bounds.minY, 167 + distance * 572 / 737, accuracy: 0.001)
+        }
+    }
+
+    func testCoverDestinationSurvivesRelayoutAndAnInterruptedSettle() {
+        var motion = PlayerSheetMotion()
+        motion.settle(open: true, now: 0, animated: true)
+        motion.advance(to: PlayerSheetMotion.settlingDuration * 0.5)
+        let portrait = PlayerSheetPlacement(bounds: CGRect(x: 0, y: 59, width: 402, height: 815),
+                                            mini: CGRect(x: 16, y: 737, width: 370, height: 44),
+                                            expansion: motion.expansion)
+        let before = CGRect(x: 100, y: 167 + 678 * (1 - motion.expansion), width: 202, height: 254)
+        XCTAssertEqual(portrait.coverDestination(for: before).minY, 108, accuracy: 0.001)
+        let landscape = CGRect(x: 54, y: 0, width: 744, height: 402)
+        let mini = CGRect(x: 64, y: 310, width: 724, height: 44)
+        let displayed = CGRect(x: 320, y: 96, width: 120, height: 150)
+        for drag: CGFloat in [0, 60, -20] {
+            motion.drag(translation: drag, travel: 310, reduceMotion: false)
+            let placement = PlayerSheetPlacement(bounds: landscape, mini: mini, expansion: motion.expansion)
+            let moving = displayed.offsetBy(dx: 0, dy: 310 * (1 - motion.expansion))
+            let target = placement.coverDestination(for: moving)
+            XCTAssertEqual(target.minX, 266, accuracy: 0.001)
+            XCTAssertEqual(target.minY, 96, accuracy: 0.001)
+            XCTAssertEqual(target.size, displayed.size)
+        }
+    }
+
     func testControlsAreNotActionableDuringDragOrBeforeTheLateFade() {
         var motion = PlayerSheetMotion()
         motion.drag(translation: -780, travel: 1_000, reduceMotion: false)

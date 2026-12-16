@@ -595,7 +595,14 @@ final class ParityJourneyTests: XCTestCase {
         XCTAssertLessThanOrEqual(position.frame.maxY, toggle.frame.minY)
         capture("player-expanded-light", app)
         let expand = app.buttons["player-expand"]
-        cover.swipeDown()
+        // A default element swipe scales to the cover's height. Use the same
+        // full-screen gesture before and after reading, beyond the snap threshold.
+        func swipeFromCover() {
+            let start = cover.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            let end = start.withOffset(CGVector(dx: 0, dy: app.frame.height * 0.35))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
+        swipeFromCover()
         ready(expand)
         XCTAssertTrue(toggle.waitForNonExistence(timeout: 5))
         XCTAssertEqual(expand.label, "Open Now Playing, Listening fixture")
@@ -633,7 +640,7 @@ final class ParityJourneyTests: XCTestCase {
         ready(toggle)
         XCTAssertEqual(toggle.label, "Play")
         XCTAssertEqual(try XCTUnwrap(elapsed(position)), paused)
-        cover.swipeDown()
+        swipeFromCover()
         ready(expand)
         ready(app.buttons["Open Listening fixture"])
         XCTAssertTrue(toggle.waitForNonExistence(timeout: 5))
@@ -808,6 +815,11 @@ final class ParityJourneyTests: XCTestCase {
         ready(app.navigationBars["Storage and Display"])
         assertOLED(appearance)
         assertValue("0", of: metadata)
+        tap(app.navigationBars["Storage and Display"].buttons.firstMatch)
+        ready(app.navigationBars["Profile"])
+        ready(app.buttons["player-expand"])
+        waitForSettledBars(app)
+        try checkTabBar(app, dark: true, name: "profile-accessory-after-pure-black")
 
         relaunch(app)
         ready(app.buttons["player-toggle"], timeout: 15)
@@ -819,6 +831,33 @@ final class ParityJourneyTests: XCTestCase {
         assertOLED(appearance)
         assertValue("0", of: metadata)
         assertValue("1", of: gradient)
+        for choice in ["Light", "System"] {
+            reveal(appearance, in: app)
+            tap(appearance)
+            tap(app.buttons[choice])
+            assertValue(choice, of: appearance)
+            ready(app.navigationBars["Storage and Display"])
+            ready(app.buttons["player-expand"])
+            waitForSettledBars(app)
+            if choice == "Light" { try checkTabBar(app, dark: false, name: "display-light-after-pure-black") }
+            else { capture("display-system-after-light", app) }
+        }
+    }
+
+    /// Sample the inactive Library tab away from the glyph and label. The glass
+    /// should follow the app's chosen appearance even when the OS uses another.
+    @MainActor private func checkTabBar(_ app: XCUIApplication, dark: Bool, name: String) throws {
+        let tab = app.tabBars.buttons["Library"]
+        ready(tab)
+        let screen = app.frame
+        let rect = tab.frame
+        XCTAssertTrue(screen.contains(rect))
+        let shot = capture(name, app)
+        let image = try XCTUnwrap(shot.image.cgImage)
+        let patch = try swatch(image, x: (rect.minX + rect.width * 0.22 - screen.minX) / screen.width,
+                              y: (rect.midY - screen.minY) / screen.height)
+        XCTAssertTrue(dark ? patch.allSatisfy { $0 < 130 } : patch.allSatisfy { $0 > 135 },
+                      "Unexpected inactive tab backdrop \(patch) in \(name)")
     }
 
     @MainActor private func openDisplay(_ app: XCUIApplication) {

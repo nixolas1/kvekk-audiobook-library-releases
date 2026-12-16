@@ -79,9 +79,13 @@ struct RootView: View {
         .fullScreenCover(isPresented: $replayWelcome) {
             WelcomeView(state: welcome, catalog: catalog, store: store, player: player, preferences: preferences, replay: true) { _ in replayWelcome = false }
         }
-        .background { palette.background.ignoresSafeArea() }
+        .background {
+            palette.background.ignoresSafeArea()
+            ListenerWindowAppearance(scheme: resolvedAppearance.scheme)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
         .tint(palette.primary)
-        .preferredColorScheme(resolvedAppearance.scheme)
         .environment(\.colorScheme, resolvedAppearance.scheme ?? colorScheme)
         .environment(\.listenerPalette, palette)
         .environment(\.listenerPreferences, preferences)
@@ -113,6 +117,55 @@ struct RootView: View {
         guard scenePhase == .active, player.presentedPlayerCount == 0, let id = player.consumeCompletedBook(),
               player.currentBookID == id, let book = store.books.first(where: { $0.id == id }), book.finished else { return }
         savedAccountBooks[selectedTab] = book
+    }
+}
+
+/// The tab bar and its native player accessory take their glass appearance
+/// from the window. Update just the listener scene and keep its stacks alive.
+private struct ListenerWindowAppearance: UIViewRepresentable {
+    let scheme: ColorScheme?
+
+    func makeUIView(context: Context) -> Anchor { Anchor() }
+    func updateUIView(_ view: Anchor, context: Context) {
+        view.style = scheme.map { $0 == .dark ? .dark : .light } ?? .unspecified
+    }
+    static func dismantleUIView(_ view: Anchor, coordinator: ()) { view.restore() }
+
+    final class Anchor: UIView {
+        private weak var host: UIWindow?
+        private var inherited: UIUserInterfaceStyle = .unspecified
+        private var applied: UIUserInterfaceStyle?
+        var style: UIUserInterfaceStyle = .unspecified {
+            didSet {
+                guard oldValue != style else { return }
+                // Let SwiftUI finish updating before UIKit propagates new traits.
+                DispatchQueue.main.async { [weak self] in self?.apply() }
+            }
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard host !== window else { return }
+            restore()
+            host = window
+            inherited = window?.overrideUserInterfaceStyle ?? .unspecified
+            apply()
+        }
+
+        private func apply() {
+            guard let host else { return }
+            let desired = style == .unspecified ? inherited : style
+            if host.overrideUserInterfaceStyle != desired { host.overrideUserInterfaceStyle = desired }
+            applied = desired
+        }
+
+        func restore() {
+            if let host, let applied, host.overrideUserInterfaceStyle == applied {
+                host.overrideUserInterfaceStyle = inherited
+            }
+            host = nil
+            applied = nil
+        }
     }
 }
 
