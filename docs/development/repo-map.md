@@ -89,7 +89,7 @@ All paths below live under `app/src/main/java/app/mybooks/` unless noted otherwi
 |---|---|
 | `website/src/config.ts` | Site metadata, release version, and public download URLs |
 | `website/api/download.js` | Vercel download redirect endpoint |
-| `website/api/ios-interest.js` | Vercel iOS interest signup endpoint |
+| `website/api/ios-interest.js` | Vercel iOS registration removal endpoint (signup closed) |
 | `website/src/pages/` | Astro routes and landing pages |
 | `website/src/components/` | Reusable site UI components |
 | `website/backend/generate-discovery.py` | Generates discovery feed data for the site build |

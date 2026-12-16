@@ -6,6 +6,8 @@ Canonical page: [https://kvekk.no/ios/](https://kvekk.no/ios/)
 
 Requires iOS 26 or later and SideStore.
 
+Plan on about 45 minutes for the first setup. After that, refreshing takes a few minutes a week.
+
 Kvekk is available as an IPA for SideStore. It isn’t listed on the App Store.
 
 [Download IPA](https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/ios-v0.7.0/Kvekk-iOS-0.7.0-27.ipa)  [Add to SideStore](sidestore://source?url=https%3A%2F%2Fkvekk.no%2Fios%2Fsource.json)
@@ -25,6 +27,8 @@ SideStore source
 
 ## Set up SideStore
 
+About 30–45 minutes the first time
+
 You’ll need Wi-Fi, an Apple Account, a computer and a USB cable for the first setup.
 
 Follow [SideStore’s prerequisites](https://docs.sidestore.io/docs/installation/prerequisites)  to get iloader on your computer and LocalDevVPN on your iPhone.
@@ -35,6 +39,8 @@ Only sign in through iloader and SideStore. Kvekk never needs your Apple Account
 
 ## Install Kvekk
 
+About 5 minutes
+
 With SideStore installed, tap Add to SideStore, review the source and install Kvekk from it. Or use the IPA directly.
 
 Save the Kvekk .ipa in Files on your iPhone. You can transfer it from a computer with AirDrop or iCloud Drive.
@@ -42,6 +48,8 @@ Save the Kvekk .ipa in Files on your iPhone. You can transfer it from a computer
 On Wi-Fi with LocalDevVPN connected, open SideStore, go to My Apps and tap +. Choose Files if prompted, select the IPA and let SideStore sign and install it.
 
 ## Keep it running
+
+About 2 minutes a week
 
 With a free Apple Account, apps expire after seven days. In My Apps, check the days left for both Kvekk and SideStore. Connect to Wi-Fi and LocalDevVPN and tap each countdown to refresh before it reaches zero.
 

@@ -27,13 +27,13 @@ Removing a library entry and deleting audio are separate actions. Uninstalling r
 
 ## This website
 
-This website uses Vercel Web Analytics to measure page views and visits without tracking cookies. It also records an aggregate count when its APK download link is used. It counts link requests, not completed downloads or installations. It uses no advertising trackers or tracking cookies. Your theme choice and opaque interest status/retry tokens are saved in this browser’s local storage. The website’s hosting provider may process ordinary request information to serve the page. Following an external link takes you to that service’s own privacy practices.
+This website uses Vercel Web Analytics to measure page views and visits without tracking cookies. It also records an aggregate count when its APK download link is used. It counts link requests, not completed downloads or installations. It uses no advertising trackers or tracking cookies. Your theme choice is saved in this browser. Previous iOS registrations may have left a receipt or retry token in local storage. The website’s hosting provider may process ordinary request information to serve the page. Following an external link takes you to that service’s own privacy practices.
 
-## iOS interest and optional launch notification
+## Earlier iOS registrations
 
-You can register interest without providing an email address. Anonymous registrations are counted separately using an opaque browser token to avoid counting retries twice. These are interest submissions, not a count of unique people.
+Signups are closed. If you opted in to a launch email, we keep your address and consent time in a private Upstash Redis database for that notification only. The record expires after one year. Anonymous registrations were counted separately.
 
-If you opted in to an iOS launch email, we store your email address and the time you gave consent in a private Upstash Redis database, for the launch notification only. Entries expire after one year. An opaque receipt is saved in this browser so you can reopen the iOS interest form on the home page and choose Remove my email.
+In the browser where you registered, choose Remove my iOS launch email on the [home page](https://kvekk.no/#beta) . This option appears only if that browser still has your receipt. If the receipt is gone, [contact Nixo privately](https://nixo.no/contact)  to request removal.
 
 Short-lived, hashed network identifiers help prevent abuse and repeated download counts. The website code does not log your email or raw network address. The hosting and storage providers process the information needed to run these services.
 

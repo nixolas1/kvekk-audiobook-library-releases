@@ -1,9 +1,14 @@
 ---
 import ScreenshotRail from "./ScreenshotRail.astro";
-import {galleryScreens,gallerySampleNote} from "../lib/gallery-screens";
+import {galleryScreens,gallerySampleNote,iosGalleryScreens} from "../lib/gallery-screens";
 ---
 <section class="gallery" aria-labelledby="app-screenshots-title">
- <ScreenshotRail screens={galleryScreens} id="app-screenshots" title="In the app" description="A library for the books you love, the series you’re working through and what’s coming next." note={gallerySampleNote} />
+ <ScreenshotRail screens={galleryScreens} id="app-screenshots" platform="android" title="In the app" description="A library for the books you love, the series you’re working through and what’s coming next." note={gallerySampleNote} />
+ <ScreenshotRail screens={iosGalleryScreens} id="ios-screenshots" platform="ios" hidden title="In the app" description="A library for the books you love, the series you’re working through and what’s coming next." note={gallerySampleNote} frame={{width:1080,height:2348}} />
+ <script is:inline>
+ // iPhone visitors start on the iPhone captures. Inline so it runs before the gallery paints.
+ if(/iPhone|iPod/.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform))){const android=document.querySelector('.screenshot-rail[data-platform=android]'),ios=document.querySelector('.screenshot-rail[data-platform=ios]');if(android&&ios){android.hidden=true;ios.hidden=false}}
+ </script>
  <figure class="car-screenshot">
   <img src="/screenshots/android-auto.webp" width="800" height="480" alt="Kvekk on Android Auto with the current chapter, chapter progress, and rewind and forward controls." loading="lazy" decoding="async" />
   <figcaption><h3>In the car</h3><p>Continue downloaded books on Android Auto, with chapter controls and the same listening progress.</p></figcaption>
@@ -18,7 +23,16 @@ import {galleryScreens,gallerySampleNote} from "../lib/gallery-screens";
 </style>
 <dialog class="screenshot-dialog" aria-label="App screenshot" aria-describedby="screenshot-sample-note"><button class="close-screenshot" type="button" autofocus>Close</button><p class="screenshot-sample-note" id="screenshot-sample-note">{gallerySampleNote}</p><div class="enlarged-frame"><img id="enlarged-screenshot" alt="" width="1080" height="2400"/></div></dialog>
 <script>
-for(const rail of document.querySelectorAll<HTMLElement>('.screenshot-rail')){
+const rails=[...document.querySelectorAll<HTMLElement>('.screenshot-rail')];
+for(const rail of rails){
+ for(const button of rail.querySelectorAll<HTMLButtonElement>('.platform-toggle [data-platform]')) button.addEventListener('click',()=>{
+  const target=rails.find(other=>other.dataset.platform===button.dataset.platform);
+  if(!target||target===rail)return;
+  rail.hidden=true;target.hidden=false;
+  target.querySelector<HTMLButtonElement>(`.platform-toggle [data-platform="${button.dataset.platform}"]`)?.focus();
+ });
+}
+for(const rail of rails){
 const track=rail.querySelector<HTMLElement>('.screens');
 const previous=rail.querySelector<HTMLButtonElement>('[data-previous]');
 const next=rail.querySelector<HTMLButtonElement>('[data-next]');

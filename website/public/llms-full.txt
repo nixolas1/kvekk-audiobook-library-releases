@@ -10,11 +10,7 @@ Find, download and listen on Android and iPhone.
 
 Open Beta · Suggestions and feedback welcome :)
 
-Android 8.0 or later [Download APK](https://kvekk.no/api/download) [Add to Obtainium](obtainium://add/https://github.com/nixolas1/kvekk-audiobook-library-releases)
-
-[Install on iPhone with SideStore](https://kvekk.no/ios/)
-
-[Android release notes](https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/latest) [Send feedback](https://github.com/nixolas1/kvekk-audiobook-library-releases/issues/new/choose) [Source code](https://github.com/nixolas1/kvekk-audiobook-library-releases)  iOS interest
+[Download APK](https://kvekk.no/api/download)  [Get on iOS](https://kvekk.no/ios/)    [  Add to Obtainium ](obtainium://add/https://github.com/nixolas1/kvekk-audiobook-library-releases)  [Android release notes](https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/latest) [Send feedback](https://github.com/nixolas1/kvekk-audiobook-library-releases/issues/new/choose) [Source code](https://github.com/nixolas1/kvekk-audiobook-library-releases)
 
 ## In the app
 
@@ -299,6 +295,8 @@ Canonical page: [https://kvekk.no/ios/](https://kvekk.no/ios/)
 
 Requires iOS 26 or later and SideStore.
 
+Plan on about 45 minutes for the first setup. After that, refreshing takes a few minutes a week.
+
 Kvekk is available as an IPA for SideStore. It isn’t listed on the App Store.
 
 [Download IPA](https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/download/ios-v0.7.0/Kvekk-iOS-0.7.0-27.ipa)  [Add to SideStore](sidestore://source?url=https%3A%2F%2Fkvekk.no%2Fios%2Fsource.json)
@@ -318,6 +316,8 @@ SideStore source
 
 ## Set up SideStore
 
+About 30–45 minutes the first time
+
 You’ll need Wi-Fi, an Apple Account, a computer and a USB cable for the first setup.
 
 Follow [SideStore’s prerequisites](https://docs.sidestore.io/docs/installation/prerequisites)  to get iloader on your computer and LocalDevVPN on your iPhone.
@@ -328,6 +328,8 @@ Only sign in through iloader and SideStore. Kvekk never needs your Apple Account
 
 ## Install Kvekk
 
+About 5 minutes
+
 With SideStore installed, tap Add to SideStore, review the source and install Kvekk from it. Or use the IPA directly.
 
 Save the Kvekk .ipa in Files on your iPhone. You can transfer it from a computer with AirDrop or iCloud Drive.
@@ -335,6 +337,8 @@ Save the Kvekk .ipa in Files on your iPhone. You can transfer it from a computer
 On Wi-Fi with LocalDevVPN connected, open SideStore, go to My Apps and tap +. Choose Files if prompted, select the IPA and let SideStore sign and install it.
 
 ## Keep it running
+
+About 2 minutes a week
 
 With a free Apple Account, apps expire after seven days. In My Apps, check the days left for both Kvekk and SideStore. Connect to Wi-Fi and LocalDevVPN and tap each countdown to refresh before it reaches zero.
 
@@ -419,13 +423,13 @@ Removing a library entry and deleting audio are separate actions. Uninstalling r
 
 ## This website
 
-This website uses Vercel Web Analytics to measure page views and visits without tracking cookies. It also records an aggregate count when its APK download link is used. It counts link requests, not completed downloads or installations. It uses no advertising trackers or tracking cookies. Your theme choice and opaque interest status/retry tokens are saved in this browser’s local storage. The website’s hosting provider may process ordinary request information to serve the page. Following an external link takes you to that service’s own privacy practices.
+This website uses Vercel Web Analytics to measure page views and visits without tracking cookies. It also records an aggregate count when its APK download link is used. It counts link requests, not completed downloads or installations. It uses no advertising trackers or tracking cookies. Your theme choice is saved in this browser. Previous iOS registrations may have left a receipt or retry token in local storage. The website’s hosting provider may process ordinary request information to serve the page. Following an external link takes you to that service’s own privacy practices.
 
-## iOS interest and optional launch notification
+## Earlier iOS registrations
 
-You can register interest without providing an email address. Anonymous registrations are counted separately using an opaque browser token to avoid counting retries twice. These are interest submissions, not a count of unique people.
+Signups are closed. If you opted in to a launch email, we keep your address and consent time in a private Upstash Redis database for that notification only. The record expires after one year. Anonymous registrations were counted separately.
 
-If you opted in to an iOS launch email, we store your email address and the time you gave consent in a private Upstash Redis database, for the launch notification only. Entries expire after one year. An opaque receipt is saved in this browser so you can reopen the iOS interest form on the home page and choose Remove my email.
+In the browser where you registered, choose Remove my iOS launch email on the [home page](https://kvekk.no/#beta) . This option appears only if that browser still has your receipt. If the receipt is gone, [contact Nixo privately](https://nixo.no/contact)  to request removal.
 
 Short-lived, hashed network identifiers help prevent abuse and repeated download counts. The website code does not log your email or raw network address. The hosting and storage providers process the information needed to run these services.
 

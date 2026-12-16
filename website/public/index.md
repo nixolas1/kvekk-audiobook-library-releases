@@ -10,11 +10,7 @@ Find, download and listen on Android and iPhone.
 
 Open Beta · Suggestions and feedback welcome :)
 
-Android 8.0 or later [Download APK](https://kvekk.no/api/download) [Add to Obtainium](obtainium://add/https://github.com/nixolas1/kvekk-audiobook-library-releases)
-
-[Install on iPhone with SideStore](https://kvekk.no/ios/)
-
-[Android release notes](https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/latest) [Send feedback](https://github.com/nixolas1/kvekk-audiobook-library-releases/issues/new/choose) [Source code](https://github.com/nixolas1/kvekk-audiobook-library-releases)  iOS interest
+[Download APK](https://kvekk.no/api/download)  [Get on iOS](https://kvekk.no/ios/)    [  Add to Obtainium ](obtainium://add/https://github.com/nixolas1/kvekk-audiobook-library-releases)  [Android release notes](https://github.com/nixolas1/kvekk-audiobook-library-releases/releases/latest) [Send feedback](https://github.com/nixolas1/kvekk-audiobook-library-releases/issues/new/choose) [Source code](https://github.com/nixolas1/kvekk-audiobook-library-releases)
 
 ## In the app
 
