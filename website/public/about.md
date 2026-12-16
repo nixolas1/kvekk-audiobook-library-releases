@@ -4,7 +4,7 @@ Canonical page: [https://kvekk.no/about/](https://kvekk.no/about/)
 
 # A little about Kvekk.
 
-Kvekk brings audiobook discovery, downloads and listening into one Android library. It is currently in open beta.
+Kvekk brings audiobook discovery, downloads and listening together on Android and [iPhone with SideStore](https://kvekk.no/ios/) .
 
 ## The name
 
