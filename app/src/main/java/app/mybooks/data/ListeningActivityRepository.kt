@@ -93,6 +93,8 @@ class ListeningActivityRepository private constructor(context: Context) {
     private val app = context.applicationContext as AudiobookApp
     private val mutable = MutableStateFlow(ListeningActivityState())
     val state: StateFlow<ListeningActivityState> = mutable
+    private val rewardProgress = MutableStateFlow(FrogProgress())
+    internal val frogProgress: StateFlow<FrogProgress> = rewardProgress
     private sealed interface Event {
         data class Interval(val bookId: String, val duration: Long, val startedAt: Long, val zone: ZoneId) : Event
         data class Complete(val id: String, val book: Book, val at: Long, val automatic: Boolean, val zone: ZoneId) : Event
@@ -119,9 +121,32 @@ class ListeningActivityRepository private constructor(context: Context) {
             var cachedBook: Book? = null
             var lastEnd = 0L
             val pending = mutableListOf<Slice>()
-            fun publish() { mutable.value = readState(db) }
+            val rewards = FrogRewards(app)
+            var tally = FrogListeningTally()
+            fun updateRewards() {
+                rewards.credit(tally.progress)
+                rewardProgress.value = tally.progress
+            }
+            fun publish(reloadTally: Boolean = false) {
+                val snapshot = readState(db)
+                if (reloadTally) {
+                    tally = FrogListeningTally(snapshot)
+                    updateRewards()
+                }
+                mutable.value = snapshot
+            }
+            // Capture milestones even when Profile is closed. Rebuild only at a retention
+            // boundary or clear, otherwise use the writer's already committed changes.
+            fun committed(previousDay: LocalDate?, update: () -> Unit) {
+                if (previousDay != lastPrunedDay) return publish(reloadTally = true)
+                val before = tally.progress
+                update()
+                if (before != tally.progress) updateRewards()
+                if (mutable.subscriptionCount.value > 0) publish()
+            }
             fun flush(closeSession: Boolean = false) {
                 if (pending.isNotEmpty()) {
+                    val previousDay = lastPrunedDay
                     db.beginTransaction()
                     try {
                         pending.forEach { slice ->
@@ -136,12 +161,12 @@ class ListeningActivityRepository private constructor(context: Context) {
                         prune(db)
                         db.setTransactionSuccessful()
                     } finally { db.endTransaction() }
+                    committed(previousDay) { pending.forEach { tally.add(it.day, it.duration) } }
                     pending.clear()
-                    if (mutable.subscriptionCount.value > 0) publish()
                 }
                 if (closeSession) { lastBook = null; session = UUID.randomUUID().toString() }
             }
-            prune(db); publish()
+            prune(db); publish(reloadTally = true)
             for (event in events) when (event) {
                 is Event.Interval -> if (enabled && event.duration > 0) {
                     if (cachedBook?.id != event.bookId) cachedBook = app.library.dao.book(event.bookId)
@@ -162,15 +187,19 @@ class ListeningActivityRepository private constructor(context: Context) {
                     val day = Instant.ofEpochMilli(event.at).atZone(event.zone).toLocalDate().toString()
                     // Automatic callbacks for the same session are idempotent. Manual changes are distinct dated acts.
                     val id = if (event.automatic) "automatic:$session:${event.book.id}" else event.id
-                    db.insertWithOnConflict("activity_completions", null, ContentValues().apply {
-                        put("id", id); put("workKey", activityWorkKey(event.book)); put("day", day)
-                        put("kind", if (event.automatic) "playback" else "manual")
+                    val work = activityWorkKey(event.book)
+                    val kind = if (event.automatic) "playback" else "manual"
+                    val inserted = db.insertWithOnConflict("activity_completions", null, ContentValues().apply {
+                        put("id", id); put("workKey", work); put("day", day)
+                        put("kind", kind)
                         put("bookId", event.book.id); put("title", event.book.title)
                         put("completedAt", event.at); put("sessionId", session)
                     }, SQLiteDatabase.CONFLICT_IGNORE)
                     // Keep callback idempotency; the next interval starts a fresh replay session.
                     if (event.automatic && lastBook == event.book.id) lastBook = null
-                    prune(db); if (mutable.subscriptionCount.value > 0) publish()
+                    val previousDay = lastPrunedDay
+                    prune(db)
+                    committed(previousDay) { if (inserted != -1L) tally.finish(work, kind) }
                 }
                 is Event.RemoveCompletion -> { event.ids.forEach { db.delete("activity_completions", "id=? AND kind='manual'", arrayOf(it)) }; publish() }
                 Event.Refresh -> publish()
@@ -183,7 +212,7 @@ class ListeningActivityRepository private constructor(context: Context) {
                     try { db.delete("activity_slices", null, null); db.delete("activity_completions", null, null)
                         db.execSQL("UPDATE activity_meta SET startedAt=?, startedDay=? WHERE id=1", arrayOf(event.at, LocalDate.now().toString())); db.setTransactionSuccessful()
                     } finally { db.endTransaction() }
-                    publish(); event.done.complete(Unit); awaiting = null
+                    publish(reloadTally = true); event.done.complete(Unit); awaiting = null
                 }
                 is Event.Enable -> { flush(true); enabled = event.enabled
                     db.execSQL("UPDATE activity_meta SET enabled=? WHERE id=1", arrayOf(if (enabled) 1 else 0)); publish() }

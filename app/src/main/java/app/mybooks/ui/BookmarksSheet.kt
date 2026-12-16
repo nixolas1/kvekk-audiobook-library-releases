@@ -55,6 +55,8 @@ import app.mybooks.AudiobookApp
 import app.mybooks.R
 import app.mybooks.data.Book
 import app.mybooks.data.Bookmark
+import app.mybooks.data.FrogReward
+import app.mybooks.data.FrogRewards
 import app.mybooks.playback.PlaybackConnection
 import app.mybooks.playback.PlaybackState
 import kotlinx.coroutines.CoroutineStart
@@ -125,7 +127,13 @@ internal fun BookmarksSheet(book: Book, playback: PlaybackConnection, onDismiss:
                         error = null
                         // Start before a same-frame dismissal and finish this bounded Room write even if the sheet closes.
                         scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                            try { withContext(NonCancellable) { dao.saveBookmark(saved) }; lastAdded = saved }
+                            try {
+                                withContext(NonCancellable) {
+                                    dao.saveBookmark(saved)
+                                    FrogRewards(context).earn(FrogReward.FIRST_BOOKMARK)
+                                }
+                                lastAdded = saved
+                            }
                             catch (e: Exception) { error = "Could not save this bookmark. Please try again." }
                             finally { adding = false }
                         }

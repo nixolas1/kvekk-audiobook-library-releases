@@ -39,7 +39,7 @@ internal object DesignCapture {
             .also { require(it.isNotEmpty()) { "captureTheme must be LIGHT, DARK or BLACK" } }
     }
     fun launchListener(rule: ComposeContentTestRule, app: AudiobookApp, playback: PlaybackConnection) {
-        check(app.packageName in setOf("app.mybooks.redesignqa", "app.mybooks.libbydesignqa", "app.mybooks.dialqa", "app.mybooks.coverqa", "app.mybooks.workshopqa"))
+        check(app.packageName in setOf("app.mybooks.redesignqa", "app.mybooks.libbydesignqa", "app.mybooks.dialqa", "app.mybooks.coverqa", "app.mybooks.workshopqa", "app.mybooks.frogqa"))
         app.welcome.finish(skipped = true)
         rule.setContent { MyAudiobooks(app, playback) }
     }
@@ -71,7 +71,7 @@ internal object DesignCapture {
         theme: ThemeMode, fixtureCase: String = "component", captureScope: String = "full-screen") {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
-        check(context.packageName in setOf("app.mybooks.redesignqa", "app.mybooks.libbydesignqa", "app.mybooks.dialqa", "app.mybooks.coverqa", "app.mybooks.workshopqa"))
+        check(context.packageName in setOf("app.mybooks.redesignqa", "app.mybooks.libbydesignqa", "app.mybooks.dialqa", "app.mybooks.coverqa", "app.mybooks.workshopqa", "app.mybooks.frogqa"))
         check(context.resources.configuration.fontScale == 1f) { "Design checks require normal text size." }
         awaitDisplayed(rule, ready)
         rule.waitForIdle()
