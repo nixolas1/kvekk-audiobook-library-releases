@@ -803,7 +803,7 @@ final class ParityJourneyTests: XCTestCase {
         let profile = app.tabBars.buttons["Profile"]
         XCTAssertTrue(profile.isSelected || profile.wait(for: \.isSelected, toEqual: true, timeout: 5))
         waitForSettledBars(app)
-        capture("display-pure-black", app)
+        try checkTabBar(app, dark: true, name: "display-pure-black")
         try checkDisplayTitle(app, choice: "Pure black (OLED)")
         tap(app.buttons["player-expand"])
         ready(cover)
