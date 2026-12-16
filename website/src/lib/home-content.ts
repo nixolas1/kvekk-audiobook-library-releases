@@ -56,7 +56,7 @@ export const featureGroups = [
 
 // One source supplies the visible answers and FAQPage structured data.
 export const faqs = [
-  {id:'android', question:'Which devices can I use?', answer:'The public beta is for Android 8.0 or later. Download the APK above, or add Kvekk to Obtainium for updates. The iPhone app is not released; you can register interest through the iOS link above.'},
+  {id:'android', question:'Which devices can I use?', answer:'The public beta is for Android 8.0 or later. Download the APK above, or add Kvekk to Obtainium for updates. For iOS 26 or later, see the iPhone guide for SideStore setup and download availability.'},
   {id:'cost', question:'Is Kvekk free? Are audiobooks included?', answer:'The current Android beta is free to download. Kvekk does not include a paid audiobook subscription or give access to books you do not own or have permission to borrow. Purchases, library cards and provider subscriptions have their own terms.'},
   {id:'account', question:'Do I need a Kvekk account or a server?', answer:'No Kvekk account or home server is required for local listening. Your library lives on your phone. Sign in separately to sources that need an account, or connect an Audiobookshelf server if you already use one.'},
   {id:'providers', question:'Can I use Audible, Libby, Kobo or my own files?', answer:'You can import local audio and connect supported source accounts. Audible, Kobo and active Libby audiobook loans have download flows for supported titles. Downpour support depends on the edition and delivery method. Account, title, region and provider restrictions can affect access; a catalog listing alone does not mean it can be downloaded.'},

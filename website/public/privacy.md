@@ -13,7 +13,7 @@ The app has no ads, analytics or automatic crash reporting. Diagnostics are prev
 
 ## Connected services
 
-The app checks GitHub for updates only when you choose to check. It does not check automatically.
+You can check for updates manually. With Show app updates enabled, Kvekk also checks when you open Profile. This setting is on by default for direct Android downloads, which check GitHub. It’s off by default for the SideStore edition, which checks the public iPhone release list on kvekk.no. These requests send no account or library information.
 
 Browsing, searches, artwork and downloads make requests to their providers. Connected accounts send authentication and library requests to those services. Providers and file hosts receive normal connection information, including your network address, and apply their own privacy practices.
 
