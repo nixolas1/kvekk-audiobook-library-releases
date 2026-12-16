@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct AudibleAccountView: View {
+    @Environment(\.listenerPalette) private var palette
     @Bindable var service: AudibleAccountService
     @Bindable var catalog: SourceCatalog
     @Bindable var store: LibraryStore
@@ -15,16 +16,16 @@ struct AudibleAccountView: View {
         }
     }
     var body: some View {
-        Form {
+        ListenerFlow {
             Section("Account") {
                 Picker("Marketplace", selection: Binding(get: { service.market.id }, set: { id in
                     guard let market = AudibleMarket.all.first(where: { $0.id == id }) else { return }
                     do { try service.selectMarket(market); query = ""; localError = nil } catch { localError = "The saved account could not be opened." }
                 })) {
                     ForEach(AudibleMarket.all) { market in Text(market.label).tag(market.id) }
-                }.disabled(service.isWorking)
+                }.pickerStyle(.navigationLink).disabled(service.isWorking)
                 Text(service.isSignedIn ? "Signed in on this iPhone" : "Not signed in")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(palette.onSurfaceVariant)
                 Button(service.isSignedIn ? "Sign in again" : "Sign in to Audible") {
                     do { localError = nil; presentedLogin = try service.beginLogin() }
                     catch { localError = (error as? AudibleError)?.localizedDescription ?? "Sign-in could not start." }
@@ -35,20 +36,20 @@ struct AudibleAccountView: View {
                     }.disabled(service.isWorking).accessibilityIdentifier("audible-refresh-library")
                     Button("Sign out", role: .destructive) {
                         confirmSignOut = true
-                    }.disabled(service.isWorking)
+                    }.foregroundStyle(.red).disabled(service.isWorking)
                 }
             }
             if service.isWorking { ProgressView("Connecting to Audible…") }
             if let message = localError ?? service.errorMessage { Text(message).foregroundStyle(.red).accessibilityIdentifier("audible-error") }
-            if let notice = service.notice { Text(notice).foregroundStyle(.secondary) }
+            if let notice = service.notice { Text(notice).foregroundStyle(palette.onSurfaceVariant) }
             Section {
                 Text("Sign-in takes place on Amazon’s website. This app stores device credentials in this iPhone’s Keychain, not your Amazon password. Sign-out preserves books already saved in your library.")
                 Text("Some Audible titles aren’t supported yet. The app checks availability when you download.")
-            }.font(.footnote).foregroundStyle(.secondary)
+            }.font(.footnote).foregroundStyle(palette.onSurfaceVariant)
             if service.isSignedIn {
                 Section("Audible library · \(service.library.count)") {
                     if service.library.isEmpty {
-                        Text("Refresh to load this marketplace’s library. Existing books are preserved if a refresh fails.").foregroundStyle(.secondary)
+                        Text("Refresh to load this marketplace’s library. Existing books are preserved if a refresh fails.").foregroundStyle(palette.onSurfaceVariant)
                     }
                     ForEach(visibleItems) { item in
                         NavigationLink {
@@ -57,8 +58,8 @@ struct AudibleAccountView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(item.title).font(.headline)
-                                Text(item.author).font(.subheadline).foregroundStyle(.secondary)
-                                if item.isPlayable == false { Text("Audible reports this title is not playable").font(.footnote).foregroundStyle(.secondary) }
+                                Text(item.author).font(.subheadline).foregroundStyle(palette.onSurfaceVariant)
+                                if item.isPlayable == false { Text("Audible reports this title is not playable").font(.footnote).foregroundStyle(palette.onSurfaceVariant) }
                             }.padding(.vertical, 4)
                         }
                     }

@@ -3,9 +3,9 @@ import SharedCore
 
 /// Immutable ranking snapshot; never bridge/rank the catalog from a SwiftUI body.
 enum SourceCatalogProjection {
-    static func make(books: [SourceBook], query: String, metadata: Set<String>, browsing: Bool = false) -> [SourceGroup] {
+    static func make(books: [SourceBook], query: String, metadata: Set<String>, browsing: Bool = false, order: SourceOrder = SourceOrder()) -> [SourceGroup] {
         var unique: [String: SourceBook] = [:]
-        for book in books where unique[book.id] == nil { unique[book.id] = book }
+        for book in books where !NativeSourceProviders.isHidden(book.sourceID) && unique[book.id] == nil { unique[book.id] = book }
         var seen = Set<String>()
         let ranked = browsing ? books.filter { seen.insert($0.id).inserted }.map(\.shared) : CatalogRules().rank(query: query, books: unique.values.map(\.shared))
         var keys: [String] = []; var grouped: [String: [SourceBook]] = [:]
@@ -16,7 +16,7 @@ enum SourceCatalogProjection {
             grouped[key, default: []].append(book)
         }
         return keys.flatMap { key -> [SourceGroup] in
-            let offers = grouped[key]!.sorted { (metadata.contains($0.sourceID) ? 1 : 0) < (metadata.contains($1.sourceID) ? 1 : 0) }
+            let offers = order.sorted(grouped[key]!, id: { $0.sourceID }, metadata: { metadata.contains($0.sourceID) })
             let positions = Set(offers.compactMap { SearchRanking.shared.seriesPosition(series: $0.series)?.doubleValue })
             guard positions.count > 1 else { return [SourceGroup(id: key, offers: offers)] }
             let partitioned = Dictionary(grouping: offers, by: { SearchRanking.shared.seriesPosition(series: $0.series)?.doubleValue })

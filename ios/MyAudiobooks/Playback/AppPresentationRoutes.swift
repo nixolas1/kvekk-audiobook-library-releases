@@ -22,3 +22,22 @@ struct MarketplaceRoute: Identifiable {
     let id = UUID()
     let url: URL
 }
+
+/// Details belong to the Player's own stack. Keep the recording ID that was
+/// selected, even if another recording becomes active before Back is tapped.
+struct PlayerNavigation {
+    enum Destination: Hashable {
+        case details(bookID: String)
+        case bookmarks
+        case history
+    }
+
+    var path: [Destination] = []
+
+    mutating func details(for bookID: String) {
+        let route = Destination.details(bookID: bookID)
+        if path.last != route { path.append(route) }
+    }
+
+    mutating func returnToPlayer() { path.removeAll() }
+}

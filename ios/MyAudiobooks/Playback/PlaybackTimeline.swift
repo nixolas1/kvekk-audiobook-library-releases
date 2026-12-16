@@ -63,9 +63,12 @@ enum PlaybackTimeline {
             ?? chapters.indices.first { chapters[$0].trackIndex == track }
     }
 
-    static func rewindSeconds(pauseSeconds: Double, enabled: Bool, maximum: Int) -> Double {
-        guard enabled, pauseSeconds.isFinite, pauseSeconds >= 10 else { return 0 }
-        return (Double(min(max(0, maximum), 60)) * log(1 + min(pauseSeconds, 86400) / 3600) / log(25)).rounded()
+    static func rewindSeconds(pauseSeconds: Double, enabled: Bool, maximum: Int, maxPauseMinutes: Int = 60) -> Double {
+        guard enabled, maximum > 0, pauseSeconds.isFinite, pauseSeconds >= 10 else { return 0 }
+        let cap = Double(min(maximum, 60))
+        let threshold = Double(PlaybackPreferences.snappedPauseMinutes(maxPauseMinutes) * 60)
+        let fraction = min(pauseSeconds, threshold) / threshold
+        return min(cap, max(1, (cap * log(1 + 24 * fraction) / log(25)).rounded()))
     }
 
     static func fadeGain(remaining: Double, fadeSeconds: Int) -> Float {

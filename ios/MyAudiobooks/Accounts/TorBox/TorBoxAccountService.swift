@@ -1,23 +1,31 @@
 import Foundation
 import Observation
 
+enum TorrentProviderChoice: String {
+    case native, torBox
+}
+
 @MainActor @Observable
 final class TorBoxAccountService {
     private(set) var isSignedIn = false
     private(set) var accountScope: UUID?
+    private(set) var torrentProvider: TorrentProviderChoice?
     var onAccountChanged: (() -> Void)?
+    @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let secrets: any AccountSecretStore
     @ObservationIgnored private let api: any TorBoxServing
     @ObservationIgnored private var secret: TorBoxSecret?
     @ObservationIgnored private var generation = UUID()
     private static let key = "torbox.api.v1"
+    private static let providerKey = "torrent.provider.v1"
     private struct StoredCredential: Codable {
         let apiKey: String
         let scope: UUID
     }
 
     init(secrets: any AccountSecretStore, defaults: UserDefaults, api: any TorBoxServing) {
-        self.secrets = secrets; self.api = api
+        self.secrets = secrets; self.api = api; self.defaults = defaults
+        torrentProvider = defaults.string(forKey: Self.providerKey).flatMap(TorrentProviderChoice.init(rawValue:))
         // One Keychain record binds key + scope atomically; an interrupted replacement
         // cannot accidentally authorize an old account's remote transfer IDs with a new key.
         if let data = try? secrets.read(account: Self.key),
@@ -25,6 +33,11 @@ final class TorBoxAccountService {
            let token = try? TorBoxSecret(stored.apiKey) {
             secret = token; isSignedIn = true; accountScope = stored.scope
         }
+    }
+    func chooseProvider(_ provider: TorrentProviderChoice) {
+        guard provider != .torBox || isSignedIn else { return }
+        torrentProvider = provider
+        defaults.set(provider.rawValue, forKey: Self.providerKey)
     }
     func signIn(apiKey: String) async throws {
         let token = try TorBoxSecret(apiKey.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -36,12 +49,14 @@ final class TorBoxAccountService {
         do { try secrets.write(JSONEncoder().encode(StoredCredential(apiKey: token.value, scope: scope)), account: Self.key) }
         catch { throw TorBoxError.storage }
         secret = token; accountScope = scope; isSignedIn = true
+        chooseProvider(.torBox)
         generation = UUID()
         if changed { onAccountChanged?() }
     }
     func signOut() throws {
         do { try secrets.remove(account: Self.key) } catch { throw TorBoxError.storage }
         generation = UUID(); secret = nil; accountScope = nil; isSignedIn = false
+        chooseProvider(.native)
         onAccountChanged?()
     }
     func create(magnet: String) async throws -> TorBoxRemoteReference {

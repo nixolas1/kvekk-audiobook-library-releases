@@ -68,11 +68,17 @@ import UIKit
                 guard bytes.count <= 32 * 1024 * 1024 else { throw DownloadFailure.invalid("The downloads record is too large to open safely.") }
                 jobs = try JSONDecoder().decode([DownloadJob].self, from: bytes)
                 try validateLedger()
-                for index in jobs.indices where jobs[index].state.isActive || jobs[index].state == .queued {
+                for index in jobs.indices {
+                    jobs[index].sanitizeProviderReference()
+                    let invalidReference = jobs[index].invalidProviderReference
+                    guard jobs[index].state.isActive || jobs[index].state == .queued ||
+                            (invalidReference != nil && jobs[index].state != .ready) else { continue }
                     jobs[index].generation = UUID().uuidString
                     jobs[index].state = .paused
                     jobs[index].receivedBytes = 0
-                    jobs[index].errorMessage = "Interrupted. Resume to refresh links; finished chapter files are kept."
+                    jobs[index].expectedBytes = nil
+                    jobs[index].preparationProgress = nil
+                    jobs[index].errorMessage = invalidReference ?? "Interrupted. Resume to refresh the download links."
                 }
                 try persist()
             }
@@ -108,41 +114,63 @@ import UIKit
         guard let job = jobs.first(where: { $0.id == id }), job.state == .downloading, (job.expectedBytes ?? 0) > 0 else { return nil }
         return transferTiming[id]?.remainingSeconds
     }
+    func measuredBytesPerSecond(id: String) -> Int64? {
+        guard jobs.first(where: { $0.id == id })?.state == .downloading else { return nil }
+        return transferTiming[id]?.bytesPerSecond
+    }
     func continuationStatus(id: String) -> DownloadContinuationStatus? { continuation?.statuses[id] }
 
     @discardableResult
-    func enqueue(bookID: String, title: String, files: [DownloadFile], allowedHosts: Set<String>, acquisitionBook: SourceBook? = nil, manualLocatorID: String? = nil, streamFormat: ManualStreamFormat? = nil, directAcquisition: DirectDownloadAcquisition? = nil) throws -> String {
+    func enqueue(bookID: String, title: String, files: [DownloadFile], allowedHosts: Set<String>,
+                 acquisitionBook: SourceBook? = nil, redirectPolicy: DownloadRedirectPolicy? = nil,
+                 manualLocatorID: String? = nil, streamFormat: ManualStreamFormat? = nil,
+                 directAcquisition: DirectDownloadAcquisition? = nil) throws -> String {
         guard persistenceAvailable else { throw DownloadFailure.invalid("Downloads are unavailable until their saved record can be opened.") }
         guard let book = library.books.first(where: { $0.id == bookID }) else { throw LibraryError.missingBook }
         if let manualLocatorID {
             guard UUID(uuidString: manualLocatorID) != nil, acquisitionBook == nil, directAcquisition == nil else { throw DownloadFailure.invalid("The private audio link has an invalid recording identity.") }
         }
-        if let acquisitionBook { _ = try library.acquisitionTarget(for: acquisitionBook, targetBookID: bookID) }
+        let sourceID = manualLocatorID == nil ? acquisitionBook?.sourceID ?? book.sourceID ?? "" : ManualAudioStore.sourceID
+        let provider = manualLocatorID != nil ? ManualAudioStore.provider : (directAcquisition == nil ? nil : "direct")
+        let native = DownloadJob.requiresProviderRefresh(sourceID: sourceID, acquisitionProvider: provider)
+        guard !native || acquisitionBook != nil else {
+            throw DownloadFailure.invalid("Choose a recording from this source to download it.")
+        }
+        let files = try DownloadFile.authorized(files, sourceID: acquisitionBook?.sourceID, policy: redirectPolicy)
+        if let acquisitionBook {
+            guard directAcquisition == nil else { throw DownloadFailure.invalid("Choose one download source for this recording.") }
+            _ = try library.acquisitionTarget(for: acquisitionBook, targetBookID: bookID)
+        }
         if let existing = jobs.first(where: { job in
             guard job.bookID == bookID, job.libraryRecordID == book.persistentModelID else { return false }
-            if let acquisitionBook, let prior = job.acquisitionBook {
+            if let acquisitionBook {
+                guard let prior = job.acquisitionBook, job.state != .ready || library.hasAudio(book) else { return false }
                 return AcquisitionStatusIndex.identity(acquisitionBook) == AcquisitionStatusIndex.identity(prior)
             }
             return job.state.isActive || job.state == .queued
         }) { return existing.id }
         guard streamFormat == nil || manualLocatorID != nil else { throw DownloadFailure.invalid("Stream downloads require a private manual locator.") }
-        let descriptors = try Self.descriptors(files, hosts: allowedHosts, streamFormat: streamFormat)
+        let descriptors = try Self.descriptors(files, hosts: allowedHosts, allowStableIdentity: native, streamFormat: streamFormat)
         if jobs.contains(where: { $0.bookID == bookID && $0.libraryRecordID == book.persistentModelID && ($0.state.isActive || $0.state == .queued) }) {
             throw DownloadFailure.invalid("Another recording is downloading to this book. Open Downloads to manage it first.")
         }
         guard jobs.count < 1_000 else { throw DownloadFailure.invalid("Remove old download records before adding more.") }
         let id = UUID().uuidString
         var job = DownloadJob(id: id, bookID: bookID, libraryRecordID: book.persistentModelID,
-            sourceID: manualLocatorID == nil ? acquisitionBook?.sourceID ?? book.sourceID ?? "" : ManualAudioStore.sourceID, sourceBookID: manualLocatorID ?? acquisitionBook?.bookID ?? book.sourceBookID ?? "", title: title,
+            sourceID: sourceID, sourceBookID: manualLocatorID ?? acquisitionBook?.bookID ?? book.sourceBookID ?? "", title: title,
             createdAt: Date(), generation: UUID().uuidString, state: .queued, descriptors: descriptors,
             currentFile: 0, receivedBytes: 0, expectedBytes: nil, errorMessage: nil)
         job.acquisitionBook = acquisitionBook
+        job.acquisitionProvider = provider
+        if native {
+            job.targetRecordingIdentity = book.sourceSeed.recordingID
+            job.sanitizeProviderReference(excluding: files)
+            if let problem = attachmentProblem(for: job) { throw DownloadFailure.invalid(problem) }
+        }
         job.streamFormat = streamFormat
-        if manualLocatorID != nil { job.acquisitionProvider = ManualAudioStore.provider }
         if let directAcquisition {
             _ = try directAcquisition.plan()
             try directSecrets.write(JSONEncoder().encode(directAcquisition), account: id)
-            job.acquisitionProvider = "direct"
         }
         jobs.insert(job, at: 0)
         plans[id] = DownloadPlan(files: files, allowedHosts: allowedHosts, streamFormat: streamFormat)
@@ -156,6 +184,12 @@ import UIKit
     func enqueueStream(bookID: String, title: String, acquisition: StreamAcquisition, allowedHosts: Set<String>, acquisitionBook: SourceBook? = nil, directAcquisition: DirectDownloadAcquisition? = nil) throws -> String {
         guard persistenceAvailable else { throw DownloadFailure.invalid("Downloads are unavailable until their saved record can be opened.") }
         guard let book = library.books.first(where: { $0.id == bookID }) else { throw LibraryError.missingBook }
+        guard directAcquisition == nil || acquisitionBook == nil else { throw DownloadFailure.invalid("Choose one download source for this recording.") }
+        let sourceID = acquisitionBook?.sourceID ?? book.sourceID ?? ""
+        let provider = directAcquisition == nil ? nil : "direct"
+        guard !DownloadJob.requiresProviderRefresh(sourceID: sourceID, acquisitionProvider: provider) else {
+            throw DownloadFailure.invalid("Request a new file download for this recording.")
+        }
         if let acquisitionBook { _ = try library.acquisitionTarget(for: acquisitionBook, targetBookID: bookID) }
         try DownloadURLPolicy.initial(acquisition.manifestURL, allowedHosts: allowedHosts)
         if let existing = jobs.first(where: { job in
@@ -171,16 +205,16 @@ import UIKit
         guard jobs.count < 1000 else { throw DownloadFailure.invalid("Remove old download records before adding more.") }
         let id = UUID().uuidString
         var job = DownloadJob(id: id, bookID: bookID, libraryRecordID: book.persistentModelID,
-            sourceID: acquisitionBook?.sourceID ?? book.sourceID ?? "", sourceBookID: acquisitionBook?.bookID ?? book.sourceBookID ?? "", title: title,
+            sourceID: sourceID, sourceBookID: acquisitionBook?.bookID ?? book.sourceBookID ?? "", title: title,
             createdAt: Date(), generation: UUID().uuidString, state: .queued,
             descriptors: [Self.streamDescriptor(acquisition.kind, title: title)], currentFile: 0,
             receivedBytes: 0, expectedBytes: nil, errorMessage: nil)
         job.streamKind = acquisition.kind
         job.acquisitionBook = acquisitionBook
+        job.acquisitionProvider = provider
         if let directAcquisition {
             _ = try directAcquisition.plan()
             try directSecrets.write(JSONEncoder().encode(directAcquisition), account: id)
-            job.acquisitionProvider = "direct"
         }
         jobs.insert(job, at: 0)
         plans[id] = DownloadPlan(allowedHosts: allowedHosts, stream: acquisition)
@@ -217,16 +251,21 @@ import UIKit
     }
 
     @discardableResult
-    func enqueueAcquisition(bookID: String, title: String, reference: TorBoxAcquisitionReference, requestID: String) throws -> String {
+    func enqueueAcquisition(bookID: String, title: String, reference: TorBoxAcquisitionReference, requestID: String,
+                            acquisitionBook: SourceBook? = nil) throws -> String {
         guard persistenceAvailable else { throw DownloadFailure.invalid("Downloads are unavailable until their saved record can be opened.") }
         try reference.validateStructure()
         guard UUID(uuidString: requestID) != nil else { throw TorBoxError.invalidInput }
         guard let book = library.books.first(where: { $0.id == bookID }) else { throw LibraryError.missingBook }
         if let existing = jobs.first(where: { $0.acquisitionRequestID == requestID }) {
             guard existing.bookID == bookID, existing.libraryRecordID == book.persistentModelID,
-                  existing.acquisitionProvider == "torbox", existing.torBoxAcquisition == reference else { throw TorBoxError.invalidInput }
+                  existing.acquisitionProvider == "torbox", existing.torBoxAcquisition == reference,
+                  existing.acquisitionBook?.recordingID == acquisitionBook?.recordingID,
+                  existing.targetRecordingIdentity.map({ $0 == book.sourceSeed.recordingID }) ?? true else { throw TorBoxError.invalidInput }
             return existing.id
         }
+        guard book.canReceiveNewAudio else { throw NativeTorrentError.audioAlreadyAttached }
+        if let acquisitionBook, !book.matchesTorrentOffer(acquisitionBook) { throw NativeTorrentError.staleBook }
         guard jobs.count < 1_000 else { throw DownloadFailure.invalid("Remove old download records before adding more.") }
         let descriptors = try reference.selected.map { file in
             let filename = file.sourcePath.split(separator: "/").last.map(String.init) ?? ""
@@ -236,9 +275,11 @@ import UIKit
         }
         let id = UUID().uuidString, generation = UUID().uuidString
         jobs.insert(DownloadJob(id: id, bookID: bookID, libraryRecordID: book.persistentModelID,
-            sourceID: book.sourceID ?? "", sourceBookID: book.sourceBookID ?? "", title: title, createdAt: Date(),
+            sourceID: acquisitionBook?.sourceID ?? book.sourceID ?? "", sourceBookID: acquisitionBook?.bookID ?? book.sourceBookID ?? "", title: title, createdAt: Date(),
             generation: generation, state: .paused, descriptors: descriptors, currentFile: 0, receivedBytes: 0,
-            expectedBytes: nil, errorMessage: nil, acquisitionProvider: "torbox", acquisitionRequestID: requestID, torBoxAcquisition: reference), at: 0)
+            expectedBytes: nil, errorMessage: nil, acquisitionBook: acquisitionBook?.torrentRecording,
+            targetRecordingIdentity: book.sourceSeed.recordingID, acquisitionProvider: "torbox",
+            acquisitionRequestID: requestID, torBoxAcquisition: reference), at: 0)
         do { try persist() } catch { jobs.removeAll { $0.id == id }; throw error }
         Task { @MainActor [weak self] in
             guard let self, let index = self.index(id), self.jobs[index].generation == generation, self.jobs[index].state == .paused else { return }
@@ -294,9 +335,10 @@ import UIKit
         }
     }
     func retry(id: String) async {
-        guard let index = self.index(id), !jobs[index].state.isActive, jobs[index].state != .ready else { return }
-        guard currentRecord(jobs[index]) else { fail(id, "This book was removed. The old download cannot attach audio."); return }
+        guard let index = self.index(id), [.paused, .failed, .cancelled].contains(jobs[index].state) else { return }
+        if let problem = retryBlockReason(for: jobs[index]) { fail(id, problem); return }
         if let reason = networkPolicy.blockReason { suspend(id: id, state: .paused, message: reason, startNext: false); return }
+        if jobs[index].requiresProviderRefresh { discardProviderPlan(id) }
         // Explicit pause may still be producing URLSession's native checkpoint.
         let pausedGeneration = jobs[index].generation
         if jobs[index].state == .paused, let pending = cancellationCheckpoints[id] {
@@ -341,6 +383,11 @@ import UIKit
             else if let retained = plans[id] { plan = retained }
             else { throw DownloadFailure.invalid("Open the source and retry to request fresh download links.") }
             guard let index = self.index(id), jobs[index].generation == generation, jobs[index].state == .resolving else { return }
+            if let problem = attachmentProblem(for: jobs[index]) { throw DownloadFailure.invalid(problem) }
+            if jobs[index].requiresProviderRefresh {
+                guard plan.stream == nil else { throw DownloadFailure.invalid("Request a new file download for this recording.") }
+                _ = try DownloadFile.authorized(plan.files, sourceID: jobs[index].sourceID)
+            }
             if let reference = jobs[index].torBoxAcquisition {
                 guard reference.selected.count == plan.files.count else { throw TorBoxError.malformedResponse }
                 for (selected, file) in zip(reference.selected, plan.files) {
@@ -357,7 +404,9 @@ import UIKit
                 descriptors = [Self.streamDescriptor(stream.kind, title: jobs[index].title)]
             } else {
                 guard jobs[index].streamKind == nil else { throw StreamFailure.invalid("This source no longer offers the same offline stream.") }
-                descriptors = try Self.descriptors(plan.files, hosts: plan.allowedHosts, allowStableIdentity: jobs[index].acquisitionProvider == "torbox", streamFormat: plan.streamFormat)
+                descriptors = try Self.descriptors(plan.files, hosts: plan.allowedHosts,
+                    allowStableIdentity: jobs[index].acquisitionProvider == "torbox" || jobs[index].requiresProviderRefresh,
+                    streamFormat: plan.streamFormat)
             }
             let oldDescriptors = jobs[index].descriptors
             let same = descriptors.count == oldDescriptors.count && zip(descriptors, oldDescriptors).allSatisfy { left, right in
@@ -367,6 +416,7 @@ import UIKit
             if !same {
                 try removeStaging(id)
                 jobs[index].descriptors = descriptors
+                jobs[index].currentFile = 0
             } else {
                 for fileIndex in jobs[index].descriptors.indices {
                     guard let name = jobs[index].descriptors[fileIndex].stagedName,
@@ -386,6 +436,7 @@ import UIKit
             guard let current = self.index(id), jobs[current].generation == generation else { return }
             resolutionTasks[id] = nil
             fail(id, Self.safeMessage(error))
+            kick()
         }
     }
     func delete(id: String) throws {
@@ -399,6 +450,49 @@ import UIKit
     private func index(_ id: String) -> Int? { jobs.firstIndex { $0.id == id } }
     private func currentRecord(_ job: DownloadJob) -> Bool {
         library.books.first(where: { $0.id == job.bookID })?.persistentModelID == job.libraryRecordID
+    }
+    func retryBlockReason(for job: DownloadJob) -> String? {
+        guard [.paused, .failed, .cancelled].contains(job.state) else { return nil }
+        return attachmentProblem(for: job)
+    }
+    /// LibraryStore asks again after its async copy/probe, immediately before committing.
+    /// An offer may target a different catalog's book. The selected record and its
+    /// original edition must still be there, with no competing recording attached.
+    private func attachmentProblem(for job: DownloadJob) -> String? {
+        guard let savedBook = library.books.first(where: { $0.id == job.bookID }),
+              savedBook.persistentModelID == job.libraryRecordID else {
+            return "This book was removed. Remove this transfer and choose a saved book again."
+        }
+        if job.acquisitionProvider == "torbox" {
+            guard savedBook.canReceiveNewAudio else { return NativeTorrentError.audioAlreadyAttached.localizedDescription }
+            guard job.targetRecordingIdentity.map({ $0 == savedBook.sourceSeed.recordingID }) ?? true,
+                  job.acquisitionBook.map({ $0.sourceID == job.sourceID && $0.bookID == job.sourceBookID && savedBook.matchesTorrentOffer($0) }) ?? true
+            else { return NativeTorrentError.staleBook.localizedDescription }
+            return nil
+        }
+        guard job.requiresProviderRefresh else { return nil }
+        if let problem = job.invalidProviderReference { return problem }
+        guard savedBook.canReceiveNewAudio else {
+            return library.hasAudio(savedBook)
+                ? "This book already has audio. Its files were kept. You can remove this transfer."
+                : "This book still has saved file references. Open it to review or relink the files."
+        }
+        let changed = "The saved recording changed. Open the book to choose a recording again."
+        let target = savedBook.sourceSeed
+        guard let offer = job.acquisitionBook, offer.sourceID == job.sourceID, offer.bookID == job.sourceBookID,
+              job.targetRecordingIdentity.map({ $0 == target.recordingID }) ?? true,
+              savedBook.matchesRedownload(offer) else { return changed }
+        if job.sourceID == "downpour" { return DownpourDelivery.matches(job, target: savedBook) ? nil : changed }
+        if job.sourceID == "librofm", savedBook.sourceID == job.sourceID, savedBook.sourceBookID != offer.bookID { return changed }
+        return target.matchesDetailOffer(offer) ? nil : changed
+    }
+    private func discardProviderPlan(_ id: String) {
+        plans[id] = nil
+        resumeData[id] = nil
+        resumeURLs[id] = nil
+        pausedTokens[id] = nil
+        cancellationCheckpoints[id] = nil
+        networkPaused.remove(id)
     }
     private func matches(_ token: DownloadToken) -> Bool {
         guard let index = self.index(token.jobID) else { return false }
@@ -424,7 +518,7 @@ import UIKit
         if networkPolicy.blockReason != nil { enforceNetworkPolicy(); return }
         guard !jobs.contains(where: { $0.state.isActive }) else { return }
         guard let job = jobs.filter({ $0.state == .queued }).min(by: { $0.createdAt < $1.createdAt }) else { return }
-        guard currentRecord(job) else { fail(job.id, "This book was removed. The old download cannot attach audio."); kick(); return }
+        if let problem = attachmentProblem(for: job) { fail(job.id, problem); kick(); return }
         guard let plan = plans[job.id] else {
             if let index = self.index(job.id) { jobs[index].state = .paused; jobs[index].errorMessage = "Resume to request fresh source links."; saveOrReport() }
             kick(); return
@@ -458,13 +552,13 @@ import UIKit
         jobs[index].expectedBytes = jobs[index].descriptors[fileIndex].expectedBytes
         jobs[index].state = .downloading; jobs[index].errorMessage = nil
         do { try persist() } catch { fail(id, "The download record could not be saved. Free storage and retry."); return }
-        let url = plan.files[fileIndex].url
-        let reusable = resumeURLs[id] == url ? resumeData[id] : nil
-        resumeData[id] = nil; pausedTokens[id] = nil; resumeURLs[id] = url
+        let file = plan.files[fileIndex]
+        let reusable = file.redirectPolicy.allowsResumeData && resumeURLs[id] == file.url ? resumeData[id] : nil
+        resumeData[id] = nil; pausedTokens[id] = nil; resumeURLs[id] = file.redirectPolicy.allowsResumeData ? file.url : nil
         if reusable != nil { jobs[index].receivedBytes = previousReceived }
         transport.setUnmeteredOnly(networkPolicy.mode == .unmetered)
         transferTiming[id] = DownloadRemainingTimeEstimator(clock: progressClock)
-        taskIDs[id] = transport.start(url: url, token: token, resumeData: reusable, policy: plan.files[fileIndex].redirectPolicy)
+        taskIDs[id] = transport.start(url: file.url, token: token, resumeData: reusable, policy: file.redirectPolicy)
     }
     private func receive(_ event: DownloadTransferEvent) {
         switch event {
@@ -482,10 +576,13 @@ import UIKit
             jobs[index].expectedBytes = jobs[index].descriptors[token.fileIndex].expectedBytes ?? expected
             if Date().timeIntervalSince(lastPersist) >= 1 { saveOrReport() }
         case .finished(let token, let file):
-            if matches(token) { transferTiming[token.jobID] = nil }
-            guard isOwnedInbox(file) else { fail(token.jobID, "A download returned an unsafe temporary file."); return }
-            guard matches(token), let index = self.index(token.jobID), jobs[index].state == .downloading else { try? FileManager.default.removeItem(at: file); return }
+            guard matches(token), let index = self.index(token.jobID), jobs[index].state == .downloading else {
+                if isOwnedInbox(file) { try? FileManager.default.removeItem(at: file) }
+                return
+            }
+            transferTiming[token.jobID] = nil
             taskIDs[token.jobID] = nil
+            guard isOwnedInbox(file) else { fail(token.jobID, "A download returned an unsafe temporary file."); kick(); return }
             jobs[index].state = plans[token.jobID]?.files[token.fileIndex].preparation == nil ? .checking : .preparing
             jobs[index].preparationProgress = nil
             saveOrReport()
@@ -493,12 +590,18 @@ import UIKit
         case .failed(let token, let cancelled, let data):
             if cancellationCheckpoints[token.jobID] == token { cancellationCheckpoints[token.jobID] = nil }
             if pausedTokens[token.jobID] == token, let index = self.index(token.jobID), [.paused, .cancelled].contains(jobs[index].state) {
-                if let data { resumeData[token.jobID] = data }
+                if let data, !jobs[index].requiresProviderRefresh { resumeData[token.jobID] = data }
                 return
             }
             guard matches(token), let index = self.index(token.jobID), jobs[index].state == .downloading else { return }
             taskIDs[token.jobID] = nil
-            fail(token.jobID, cancelled ? "The transfer was interrupted. Retry to continue." : "The transfer failed. Retry to request fresh download links.")
+            if cancelled {
+                fail(token.jobID, "The transfer was interrupted. Retry to continue.")
+            } else if jobs[index].requiresProviderRefresh, jobs[index].sourceID == "downpour" {
+                fail(token.jobID, DownpourDelivery.reverify)
+            } else {
+                fail(token.jobID, "Check your connection and retry to request fresh download links.")
+            }
             kick()
         }
     }
@@ -516,7 +619,8 @@ import UIKit
                 let prepared = try await protectedPreparer.prepare(input: file, preparation: preparation, chapters: input.chapters,
                     expectedBytes: descriptor.expectedBytes) { [weak self] fraction in
                     Task { @MainActor [weak self] in
-                        guard let self, self.matches(token), let index = self.index(token.jobID), self.jobs[index].state == .preparing else { return }
+                        guard let self, self.matches(token), let index = self.index(token.jobID),
+                              self.jobs[index].state == .preparing, fraction.isFinite, (0...1).contains(fraction) else { return }
                         self.jobs[index].preparationProgress = fraction
                         self.continuation?.update(self.jobs[index])
                     }
@@ -565,14 +669,17 @@ import UIKit
                 let workspace = try self.stagingDirectory(id).appending(path: "stream", directoryHint: .isDirectory)
                 let output = try await self.streamPreparer.prepare(acquisition: acquisition, allowedHosts: hosts, workspace: workspace, unmeteredOnly: self.networkPolicy.mode == .unmetered, cancelled: { false }, progress: { [weak self] fraction in
                     Task { @MainActor in
-                        guard let self, self.matches(token), let index = self.index(id),
+                        guard let self, self.matches(token), let index = self.index(id), fraction.isFinite, (0...1).contains(fraction),
                               [.downloading, .preparing].contains(self.jobs[index].state) else { return }
                         self.jobs[index].preparationProgress = fraction
                         self.jobs[index].state = fraction >= 0.9 ? .preparing : .downloading
                         if Date().timeIntervalSince(self.lastPersist) >= 1 { self.saveOrReport() }
                     }
                 })
-                guard self.matches(token), !Task.isCancelled else { try? FileManager.default.removeItem(at: output); return }
+                guard self.matches(token), let checking = self.index(id), !Task.isCancelled else { try? FileManager.default.removeItem(at: output); return }
+                self.jobs[checking].state = .checking
+                self.jobs[checking].preparationProgress = nil
+                self.saveOrReport()
                 let bytes = try await self.streamValidator(output)
                 guard self.matches(token), let index = self.index(id), !Task.isCancelled else { try? FileManager.default.removeItem(at: output); return }
                 let destination = try self.stagedFile(id: id, name: "0000.m4b")
@@ -596,17 +703,18 @@ import UIKit
         jobs[index].state = jobs[index].streamFormat == nil ? .saving : .preparing; jobs[index].errorMessage = nil; saveOrReport()
         let generation = jobs[index].generation
         work[id] = Task { [weak self] in
-            guard let self, let initial = self.index(id) else { return }
-            let targetBookID = self.jobs[initial].bookID
+            guard let self, let initial = self.index(id), self.jobs[initial].generation == generation else { return }
+            let job = self.jobs[initial]
             do {
-                var inputs = try self.jobs[initial].descriptors.map { descriptor -> DownloadedAudioFile in
+                if let problem = self.attachmentProblem(for: job) { throw DownloadFailure.invalid(problem) }
+                var inputs = try job.descriptors.map { descriptor -> DownloadedAudioFile in
                     guard let name = descriptor.stagedName else { throw DownloadFailure.invalid("A chapter is missing. Retry this download.") }
                     return DownloadedAudioFile(url: try self.stagedFile(id: id, name: name), title: descriptor.title, filename: descriptor.protectionKind == nil ? descriptor.filename : URL(fileURLWithPath: descriptor.filename).deletingPathExtension().lastPathComponent + ".m4b")
                 }
                 var assembled: URL?
                 defer { if let assembled { try? FileManager.default.removeItem(at: assembled) } }
-                if self.jobs[initial].streamFormat != nil {
-                    let parts = try self.jobs[initial].descriptors.map { descriptor -> (URL, StreamPartRole) in
+                if job.streamFormat != nil {
+                    let parts = try job.descriptors.map { descriptor -> (URL, StreamPartRole) in
                         guard let name = descriptor.stagedName, let role = descriptor.streamRole else { throw DownloadFailure.invalid("A stream part is missing.") }
                         return (try self.stagedFile(id: id, name: name), role)
                     }
@@ -619,11 +727,15 @@ import UIKit
                     self.jobs[current].state = .saving; self.saveOrReport()
                     inputs = [DownloadedAudioFile(url: destination, title: self.jobs[current].title, filename: "Stream.m4a")]
                 }
-                try await self.library.attachDownloadedAudio(inputs, to: targetBookID, acquisitionBook: self.jobs[initial].acquisitionBook) { [weak self] in
+                try await self.library.attachDownloadedAudio(inputs, to: job.bookID, acquisitionBook: job.acquisitionBook) { [weak self] in
                     guard let self, let index = self.index(id) else { return false }
-                    return self.jobs[index].generation == generation && self.jobs[index].state == .saving && self.currentRecord(self.jobs[index])
+                    return self.jobs[index].generation == generation && self.jobs[index].state == .saving &&
+                        self.attachmentProblem(for: self.jobs[index]) == nil
                 }
                 guard let index = self.index(id), self.jobs[index].generation == generation, self.jobs[index].state == .saving else { return }
+                if job.acquisitionProvider == "torbox" {
+                    self.jobs[index].torBoxAudioDirectory = self.library.books.first { $0.persistentModelID == job.libraryRecordID }?.audioDirectory
+                }
                 self.jobs[index].state = .ready; self.jobs[index].receivedBytes = 0; self.jobs[index].expectedBytes = nil
                 try self.persist()
                 if self.jobs[index].acquisitionProvider == "direct" { try? self.directSecrets.remove(account: id) }
@@ -633,7 +745,7 @@ import UIKit
                 self.onReady?(self.jobs[index].bookID)
             } catch {
                 guard let index = self.index(id), self.jobs[index].generation == generation else { return }
-                self.fail(id, Self.safeMessage(error))
+                self.fail(id, self.attachmentProblem(for: job) ?? Self.safeMessage(error))
             }
             self.work[id] = nil; self.kick()
         }
@@ -648,6 +760,11 @@ import UIKit
         resolutionTasks[id]?.cancel(); resolutionTasks[id] = nil
         work[id]?.cancel(); work[id] = nil
         if let task = taskIDs.removeValue(forKey: id) { cancellationCheckpoints[id] = old; transport.cancel(id: task) }
+        if jobs[index].requiresProviderRefresh {
+            discardProviderPlan(id)
+            jobs[index].receivedBytes = 0
+            jobs[index].expectedBytes = nil
+        }
         if state == .cancelled, plans[id]?.files.contains(where: { $0.preparation != nil }) == true { plans[id] = nil; resumeData[id] = nil; resumeURLs[id] = nil }
         if state == .cancelled, jobs[index].acquisitionProvider == "torbox" {
             plans[id] = nil; resumeData[id] = nil; resumeURLs[id] = nil; pausedTokens[id] = nil
@@ -659,6 +776,7 @@ import UIKit
         transferTiming[id] = nil
         guard let index = self.index(id) else { return }
         continuation?.finish(id: id, success: false)
+        if jobs[index].requiresProviderRefresh { discardProviderPlan(id) }
         jobs[index].state = .failed; jobs[index].errorMessage = message
         saveOrReport()
     }
@@ -734,7 +852,11 @@ import UIKit
         var urls = Set<URL>()
         return try files.map { file in
             try DownloadURLPolicy.initial(file.url, allowedHosts: hosts)
-            try file.redirectPolicy.validate(file.url)
+            if case .kobo(let authorization) = file.redirectPolicy {
+                _ = try authorization.request(file.url, redirects: 0)
+            } else {
+                try file.redirectPolicy.validate(file.url)
+            }
             guard file.stableIdentity == nil || ((allowStableIdentity || streamFormat != nil) && file.stableIdentity?.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil) else { throw TorBoxError.malformedResponse }
             try file.preparation?.validate()
             guard urls.insert(file.url).inserted, file.expectedBytes.map({ $0 > 0 && $0 <= 16 * 1024 * 1024 * 1024 }) ?? true,
@@ -782,7 +904,16 @@ import UIKit
     }
     private static func safeMessage(_ error: Error) -> String {
         if let failure = error as? TorBoxError { return failure.localizedDescription }
-        if let failure = error as? DownloadFailure { return failure.localizedDescription }
+        if let failure = error as? KoboError { return failure.localizedDescription }
+        if let failure = error as? LibroError { return failure.localizedDescription }
+        if error is DownloadAudioValidationError { return "This file couldn’t be verified as playable audio. Retry or choose another recording." }
+        if let failure = error as? DownloadFailure {
+            let message = failure.localizedDescription
+            guard !message.contains("://"), !message.localizedCaseInsensitiveContains("Bearer ") else {
+                return "The source couldn’t refresh this recording. Check your account in Sources and retry."
+            }
+            return message
+        }
         if let failure = error as? LibraryError { return failure.localizedDescription }
         if let failure = error as? ProtectedAudioError { return failure.localizedDescription }
         return "The download could not finish. Existing audio has been kept. Retry when ready."

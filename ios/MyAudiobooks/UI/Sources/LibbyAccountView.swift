@@ -1,98 +1,186 @@
 import SwiftUI
+import UIKit
+import UniformTypeIdentifiers
 
 struct LibbyAccountView: View {
+    @Environment(\.listenerPalette) private var palette
     @Environment(LibbyAccountService.self) private var account
-    @Environment(LibraryStore.self) private var library
-    @Environment(PlaybackService.self) private var player
-    @Environment(\.listenerOpenPlayer) private var openPlayer
-    @Environment(\.libbyDownloads) private var downloads
     @Environment(\.scenePhase) private var scenePhase
-    @State private var code = ""
     @State private var lookup: Task<Void, Never>?
-    @State private var disconnecting = false
+    @State private var disconnecting: LibbyAccountSummary?
     @State private var localError: String?
+
     var body: some View {
-        Form {
-            if account.isConnected {
-                Section("Connection") {
-                    Label("Libby connected", systemImage: "checkmark.circle")
-                    Button("Refresh Loans") { refresh() }.disabled(account.isBusy)
-                    Button("Disconnect Libby", role: .destructive) { disconnecting = true }
-                }
-                Section("Audiobook Loans") {
-                    if account.loans.isEmpty && !account.isBusy { Text("No audiobook loans were returned. Borrow a title in Libby, then refresh.") }
-                    ForEach(account.loans) { loan in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(loan.title).font(.headline)
-                            Text(loan.author).foregroundStyle(.secondary)
-                            if let library = loan.libraryName { Text(library).font(.subheadline) }
-                            if let due = loan.dueAt { Text("Due \(due.formatted(date: .abbreviated, time: .omitted))").font(.subheadline) }
-                            Button("Download and Listen") {
-                                do {
-                                    let book = try library.saveCatalogBook(sourceID: "libby", sourceBookID: loan.id, title: loan.title, author: loan.author,
-                                        summary: "", coverURL: loan.coverURL?.absoluteString, series: nil, narrator: nil, releaseDate: nil, durationSeconds: 0, sizeBytes: 0)
-                                    _ = try downloads?.start(loan: loan, bookID: book.id)
-                                } catch { localError = error.localizedDescription }
-                            }.disabled(downloads == nil || loan.dueAt.map { $0 <= Date() } == true)
-                            if let key = loan.libraryKey {
-                                Link("Open This Title in Libby", destination: URL(string: "https://libbyapp.com/library/\(key)/everything/page-1/\(loan.titleID)")!)
-                            }
-                        }.padding(.vertical, 4)
-                    }
+        ListenerFlow {
+            if account.connectionUnreadable {
+                Section {
+                    Text(account.errorMessage ?? LibbyError.connectionUnreadable.localizedDescription).foregroundStyle(.red)
+                    Button("Try again") { account.restoreConnections(); refresh() }
                 }
             } else {
-                Section("Connect Your Library Cards") {
-                    Text("Use an eight-digit setup code to connect your Libby cards and loans. Pairing codes are not saved.")
-                    SecureField("Eight-digit setup code", text: $code).keyboardType(.numberPad).textContentType(.oneTimeCode)
-                        .autocorrectionDisabled().textInputAutocapitalization(.never)
-                    Button("Connect Libby") {
-                        let submitted = code; code = ""; lookup?.cancel()
-                        lookup = Task { await account.pair(code: submitted) }
-                    }.disabled(account.isBusy || code.filter(\.isNumber).count != 8)
-                    Link("Libby Setup Instructions", destination: URL(string: "https://help.libbyapp.com/en-us/6070.htm")!)
-                    Link("Open Libby", destination: URL(string: "https://libbyapp.com/")!)
-                }
-            }
-            if let message = downloads?.recoveryError { Section("Transfer Recovery") { Text(message).foregroundStyle(.red) } }
-            if let downloads, !downloads.jobs.isEmpty {
-                Section("Libby Downloads") {
-                    ForEach(downloads.jobs) { job in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(job.title).font(.headline)
-                            Text(job.state.rawValue.capitalized)
-                            if job.totalParts > 0 { Text("Parts \(job.completedParts) of \(job.totalParts) · \(ByteCountFormatter.string(fromByteCount: job.receivedBytes, countStyle: .file)) received").font(.subheadline) }
-                            if let error = job.error { Text(error).foregroundStyle(.red) }
-                            if job.state == .ready, let book = library.books.first(where: { $0.id == job.bookID }), library.hasAudio(book) {
-                                Button("Play") {
-                                    do {
-                                        try player.load(bookID: book.id, title: book.title, urls: library.urls(for: book), trackIndex: book.trackIndex,
-                                            positionSeconds: book.positionSeconds, trackTitles: book.tracks.map(\.title))
-                                        player.play(); openPlayer()
-                                    } catch { localError = error.localizedDescription }
-                                }
-                            } else if [.paused, .failed].contains(job.state), let loan = account.loans.first(where: { $0.id == job.loanID }) {
-                                Button("Resume") { downloads.resume(id: job.id, loan: loan) }
-                            } else if ![.ready, .cancelled].contains(job.state) {
-                                Button("Pause") { downloads.pause(id: job.id) }
-                                Button("Cancel Transfer", role: .destructive) { downloads.pause(id: job.id, cancel: true) }
+                if account.isConnected {
+                    Section {
+                        HStack {
+                            if account.failedAccountIDs.isEmpty {
+                                Label("Libby connected", systemImage: "checkmark.circle")
+                            } else {
+                                Label("Refresh needed", systemImage: "exclamationmark.circle")
+                            }
+                            Spacer()
+                            Button("Refresh") { refresh() }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Refresh Libby loans")
+                                .disabled(account.isBusy)
+                        }
+                        if account.activity == .refreshing {
+                            HStack {
+                                ProgressView("Refreshing loans…")
+                                Spacer()
+                                Button("Cancel", role: .cancel) { cancel() }.buttonStyle(.borderless)
                             }
                         }
                     }
                 }
+                if let message = localError ?? account.errorMessage { Section { Text(message).foregroundStyle(.red) } }
+                if !account.isConnected || account.activity == .pairing { pairing }
+                if account.isConnected {
+                    LibbyLoanSection()
+                    if !account.holds.isEmpty { holdSection }
+                    connections
+                    if account.activity != .pairing { pairing }
+                }
             }
-            if account.isBusy { Section { ProgressView("Contacting Libby…"); Button("Cancel", role: .cancel) { lookup?.cancel(); account.cancelLookup() } } }
-            if let message = account.errorMessage ?? localError { Section { Text(message).foregroundStyle(.red) } }
+            LibbyDownloadsSection()
+            LibbyDownloadPreferencesView()
         }
         .navigationTitle("Libby")
-        .task { if account.isConnected { await account.refresh() } }
-        .onChange(of: scenePhase) { _, phase in if phase == .active, account.isConnected { refresh() } }
-        .onDisappear { lookup?.cancel(); account.cancelLookup() }
-        .confirmationDialog("Disconnect Libby?", isPresented: $disconnecting, titleVisibility: .visible) {
-            Button("Disconnect", role: .destructive) { lookup?.cancel(); do { try account.disconnect() } catch { localError = error.localizedDescription } }
+        .task { if account.isConnected, !account.isBusy { await account.refresh() } }
+        .onChange(of: scenePhase) { _, phase in if phase == .active { refresh() } }
+        .onDisappear { lookup?.cancel(); lookup = nil }
+        .confirmationDialog("Disconnect this Libby account?",
+                            isPresented: Binding(get: { disconnecting != nil }, set: { if !$0 { disconnecting = nil } }),
+                            titleVisibility: .visible, presenting: disconnecting) { selected in
+            Button("Disconnect", role: .destructive) {
+                do { try account.disconnect(accountID: selected.id); localError = nil }
+                catch { localError = "Couldn’t remove the saved connection. Try again." }
+            }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("This removes the connection from this installation. Saved library audio is kept.") }
+        } message: { selected in
+            let labels = selected.displayLabels.joined(separator: "\n")
+            Text([labels, "This removes the connection from this iPhone. Your loans and saved audio are kept."].filter { !$0.isEmpty }.joined(separator: "\n\n"))
+        }
     }
-    private func refresh() { lookup?.cancel(); lookup = Task { await account.refresh() } }
+
+    private var pairing: some View {
+        Section(account.isConnected ? "Add another account" : "Connect your library cards") {
+            if account.activity == .pairing {
+                if let code = account.pairingCode { LibbyPairingCodeRow(pairing: code).id(code.code) }
+                else { ProgressView("Connecting to Libby…") }
+                Button("Cancel", role: .cancel) { cancel() }
+            } else {
+                if !account.isConnected {
+                    Text("Get a setup code here, then enter it in Libby under Menu → Copy To Another Device.")
+                }
+                Button(account.isConnected ? "Connect another Libby account" : "Get setup code") {
+                    localError = nil
+                    lookup = Task { await account.pair() }
+                }.disabled(account.isBusy)
+            }
+            if !account.isConnected || account.activity == .pairing {
+                Link("Open Libby", destination: URL(string: "https://libbyapp.com/")!)
+                Link("Libby setup instructions", destination: URL(string: "https://help.libbyapp.com/en-us/6070.htm")!)
+            }
+        }
+    }
+
+    private var connections: some View {
+        ForEach(Array(account.accounts.enumerated()), id: \.element.id) { index, connection in
+            Section(account.accounts.count == 1 ? "Connected cards" : "Libby account \(index + 1)") {
+                if connection.refreshFailed {
+                    VStack(alignment: .leading, spacing: 4) {
+                        if !connection.displayLabels.isEmpty { Text(connection.displayLabels.joined(separator: ", ")) }
+                        Text("Couldn’t refresh this account. Refresh loans or connect it again.").foregroundStyle(palette.onSurfaceVariant)
+                    }
+                } else if connection.cards.isEmpty && !account.isBusy {
+                    Text("Libby shared no cards. Connect this account again.").foregroundStyle(palette.onSurfaceVariant)
+                }
+                ForEach(connection.cards) { card in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(card.libraryLabel).font(.headline)
+                        Text(cardDetails(card)).font(.subheadline).foregroundStyle(palette.onSurfaceVariant)
+                    }
+                }
+                Button("Disconnect account", role: .destructive) { disconnecting = connection }
+                    .foregroundStyle(.red)
+                    .disabled(account.isBusy)
+            }
+        }
+    }
+
+    private var holdSection: some View {
+        Section("Holds") {
+            ForEach(account.holds) { hold in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(hold.title).font(.headline)
+                    Text([hold.card.libraryLabel, hold.card.label, hold.position.map { "#\($0) in line" }]
+                        .compactMap { $0 }.joined(separator: " · ")).font(.subheadline).foregroundStyle(palette.onSurfaceVariant)
+                }
+            }
+        }
+    }
+
+    private func cardDetails(_ card: LibbyCard) -> String {
+        var parts = [account.cardLabel(card, among: account.cards)]
+        if let count = card.counts["loan"], let limit = card.limits["loan"] { parts.append("\(count)/\(limit) loans") }
+        if let count = card.counts["hold"], let limit = card.limits["hold"] { parts.append("\(count)/\(limit) holds") }
+        if card.isExpired { parts.append("Expired") }
+        if card.isSuspended { parts.append("Suspended") }
+        return parts.joined(separator: " · ")
+    }
+
+    private func refresh() {
+        guard account.isConnected, !account.isBusy else { return }
+        localError = nil
+        lookup = Task { await account.refresh() }
+    }
+
+    private func cancel() {
+        lookup?.cancel()
+        lookup = nil
+        account.cancelLookup()
+    }
+}
+
+private struct LibbyPairingCodeRow: View {
+    @Environment(\.listenerPalette) private var palette
+    let pairing: LibbyPairingCode
+    @State private var copied = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("In Libby, open Menu → Copy To Another Device and enter this code.")
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let seconds = Int(ceil(pairing.expiresAt.timeIntervalSince(context.date)))
+                if seconds > 0 {
+                    HStack(spacing: 12) {
+                        Text(String(pairing.code.prefix(4)) + " " + String(pairing.code.suffix(4)))
+                            .font(.title2.monospacedDigit().weight(.semibold))
+                            .privacySensitive()
+                            .accessibilityLabel(pairing.code.map(String.init).joined(separator: " "))
+                        Spacer()
+                        Button(copied ? "Copied" : "Copy code") {
+                            guard pairing.expiresAt > Date() else { return }
+                            UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: pairing.code]],
+                                                         options: [.localOnly: true, .expirationDate: pairing.expiresAt])
+                            copied = true
+                        }.buttonStyle(.bordered)
+                    }
+                    Text("Waiting for Libby · \(seconds)s left").font(.subheadline).foregroundStyle(palette.onSurfaceVariant)
+                } else {
+                    ProgressView("Getting a new code…")
+                }
+            }
+        }
+    }
 }
 
 private struct LibbyDownloadsKey: EnvironmentKey { static let defaultValue: LibbyDownloadCoordinator? = nil }

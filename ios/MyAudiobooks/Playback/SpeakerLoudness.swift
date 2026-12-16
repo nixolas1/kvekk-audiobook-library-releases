@@ -1,10 +1,14 @@
 import AVFoundation
 
-/// Saved globally, applied only to a positively identified built-in speaker.
+/// Saved globally for audio rendered through the local DSP graph.
 /// The memoryless Android curve lifts quiet samples without clipping peaks or AGC pumping.
 enum SpeakerLoudness {
     static func effectiveLevel(_ saved: Int, ports: [AVAudioSession.Port]) -> Int {
-        !ports.isEmpty && ports.allSatisfy { $0 == .builtInSpeaker } ? min(5, max(0, saved)) : 0
+        let local: Set<AVAudioSession.Port> = [
+            .builtInSpeaker, .builtInReceiver, .headphones, .lineOut, .usbAudio,
+            .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .carAudio, .HDMI, .displayPort
+        ]
+        return !ports.isEmpty && ports.allSatisfy(local.contains) ? min(5, max(0, saved)) : 0
     }
     static func gain(level: Int) -> Float { pow(10, Float(min(5, max(0, level))) * 2 / 20) }
     @inline(__always) static func shape(_ sample: Float, gain: Float) -> Float {

@@ -13,6 +13,7 @@ import UIKit
     @ObservationIgnored private let server=CastHTTPServer()
     @ObservationIgnored private var handoff=CastPlaybackHandoff()
     @ObservationIgnored private var pendingLoad:GCKRequest?
+    @ObservationIgnored private var pendingPlay: GCKRequest?
     @ObservationIgnored private var authorizedURL:URL?
     @ObservationIgnored private var loadGeneration=UUID()
     @ObservationIgnored private var work:Task<Void,Never>?
@@ -55,8 +56,17 @@ import UIKit
         active=true;_ = handoff.begin(point)
         seek(track:point.track,position:point.position,autoplay:point.playing)
     }
-    func play(){client?.play()}
-    func pause(){client?.pause()}
+    func play() {
+        guard let client else { player?.cancelPendingOutputPlayback(); return }
+        pendingPlay?.delegate = nil
+        pendingPlay = client.play()
+        pendingPlay?.delegate = self
+    }
+    func pause() {
+        pendingPlay?.delegate = nil
+        pendingPlay = nil
+        client?.pause()
+    }
     func setRate(_ rate:Float){client?.setPlaybackRate(min(2,max(0.5,rate)))}
     func setVolume(_ volume:Float){client?.setStreamVolume(min(1,max(0,volume)))}
     func seek(track:Int,position:Double,autoplay:Bool) {
@@ -67,7 +77,15 @@ import UIKit
                   return fields?["offlinePackage"]?.bool==true
               }) else {errorMessage=CastMediaError.unsupported.localizedDescription;revokeSelection();client?.stop();return}
         let files=library.urls(for:book)
-        guard files.indices.contains(track),!files[track].pathExtension.lowercased().hasPrefix("aax") else {errorMessage=CastMediaError.unsupported.localizedDescription;return}
+        guard files.indices.contains(track),!files[track].pathExtension.lowercased().hasPrefix("aax") else {
+            player.cancelPendingOutputPlayback()
+            errorMessage = CastMediaError.unsupported.localizedDescription
+            return
+        }
+        pendingLoad?.delegate = nil
+        pendingLoad = nil
+        pendingPlay?.delegate = nil
+        pendingPlay = nil
         let generation=UUID();loadGeneration=generation;work?.cancel();server.revoke()
         let point=CastPlaybackPoint(bookID:id,track:track,position:max(0,position),playing:autoplay)
         let token=handoff.begin(point)
@@ -82,9 +100,15 @@ import UIKit
                 let builder=GCKMediaInformationBuilder(contentURL:url);builder.contentType=media.mime;builder.streamType = .buffered;builder.streamDuration=book.tracks[track].duration;builder.metadata=metadata
                 let request=GCKMediaLoadRequestDataBuilder();request.mediaInformation=builder.build();request.autoplay=NSNumber(value:autoplay);request.startTime=point.position;request.playbackRate=min(2,max(0.5,player.effectiveRate))
                 self.pendingLoad = self.client?.loadMedia(with:request.build()); self.pendingLoad?.delegate = self
+                if self.pendingLoad == nil { player.cancelPendingOutputPlayback() }
                 _ = token // receiver status must match the newly authorized content URL.
                 self.errorMessage=nil
-            } catch is CancellationError {} catch {self.errorMessage=error.localizedDescription;self.server.stop()}
+            } catch is CancellationError {} catch {
+                guard self.active, self.loadGeneration == generation else { return }
+                player.cancelPendingOutputPlayback()
+                self.errorMessage = error.localizedDescription
+                self.server.stop()
+            }
         }
     }
     func remoteMediaClient(_ client:GCKRemoteMediaClient,didUpdate mediaStatus:GCKMediaStatus?) {
@@ -95,14 +119,41 @@ import UIKit
         player.receiveCastState(track:point.track,position:point.position,playing:point.playing,finished:status.playerState == .idle && status.idleReason == .finished)
     }
     func request(_ request:GCKRequest,didFailWithError error:GCKError) {
+        if pendingPlay === request {
+            pendingPlay = nil
+            player?.cancelPendingOutputPlayback()
+            errorMessage = "The receiver couldn’t resume playback. Try again or disconnect."
+            return
+        }
         guard active,pendingLoad === request else{return};pendingLoad=nil
+        player?.cancelPendingOutputPlayback()
         errorMessage="The receiver couldn’t play this recording. Its audio format may be unsupported. Your phone’s audio and position were kept."
         server.revoke();authorizedURL=nil;client?.pause()
     }
-    func requestDidComplete(_ request:GCKRequest) {if pendingLoad === request {pendingLoad=nil}}
-    func revokeSelection() { pendingLoad?.delegate=nil;pendingLoad=nil;work?.cancel(); loadGeneration=UUID(); server.revoke(); authorizedURL=nil; client?.pause() }
+    func requestDidComplete(_ request: GCKRequest) {
+        if pendingLoad === request { pendingLoad = nil }
+        if pendingPlay === request { pendingPlay = nil }
+    }
+    func request(_ request: GCKRequest, didAbortWith reason: GCKRequestAbortReason) {
+        guard pendingPlay === request || pendingLoad === request else { return }
+        requestDidComplete(request)
+        player?.cancelPendingOutputPlayback()
+    }
+    func revokeSelection() {
+        pendingLoad?.delegate = nil
+        pendingLoad = nil
+        work?.cancel()
+        loadGeneration = UUID()
+        server.revoke()
+        authorizedURL = nil
+        player?.cancelPendingOutputPlayback()
+        pause()
+    }
     func stop() { disconnect(restore:false); GCKCastContext.sharedInstance().sessionManager.endSessionAndStopCasting(true) }
     private func disconnect(restore:Bool=true) {
+        pendingPlay?.delegate = nil
+        pendingPlay = nil
+        if active { player?.cancelPendingOutputPlayback() }
         work?.cancel();pendingLoad?.delegate=nil;pendingLoad=nil;loadGeneration=UUID();server.stop();authorizedURL=nil
         client?.remove(self);client=nil
         guard active else{return};active=false

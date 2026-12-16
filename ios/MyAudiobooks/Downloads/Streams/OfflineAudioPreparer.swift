@@ -15,6 +15,17 @@ private let offlineCancellation: @convention(c) (UnsafeMutableRawPointer?) -> In
 }
 
 enum OfflineAudioPreparer {
+    enum PartMode: Sendable {
+        case automatic, forceAAC, libbyMP3Copy
+
+        var bridgeValue: Int32 {
+            switch self {
+            case .automatic: 0
+            case .forceAAC: 1
+            case .libbyMP3Copy: Int32(MA_OFFLINE_LIBBY_MP3_COPY)
+            }
+        }
+    }
     static func prepare(input: URL, output: URL, vorbis: Bool, maximumBytes: Int64,
                         cancelled: @escaping @Sendable () -> Bool = { false }) async throws -> URL {
         guard input.isFileURL, output.isFileURL, input != output,
@@ -37,7 +48,8 @@ enum OfflineAudioPreparer {
     }
 
     static func prepareParts(inputs: [URL], output: URL, maximumBytes: Int64,
-                             chapters: [ProtectedAudioChapter] = [], cancelled: @escaping @Sendable () -> Bool = { false }) async throws -> URL {
+                             chapters: [ProtectedAudioChapter] = [], mode: PartMode = .automatic,
+                             cancelled: @escaping @Sendable () -> Bool = { false }) async throws -> URL {
         guard !inputs.isEmpty, inputs.count <= 1000, output.isFileURL,
               output.standardizedFileURL == output.standardizedFileURL.resolvingSymlinksInPath(),
               !FileManager.default.fileExists(atPath: output.path) else { throw LibraryError.unsafePath }
@@ -68,7 +80,7 @@ enum OfflineAudioPreparer {
             let native = chapters.enumerated().map { index, chapter in MAOfflineChapter(title: UnsafePointer(titles[index]),
                 startMilliseconds: Int64((chapter.startSeconds * 1000).rounded()), endMilliseconds: Int64(((chapter.startSeconds + chapter.durationSeconds) * 1000).rounded())) }
             return paths.withUnsafeBufferPointer { paths in output.path.withCString { destination in native.withUnsafeBufferPointer { native in
-                MAPrepareOfflineAudioChapteredParts(paths.baseAddress, Int32(paths.count), destination, 0, maximumBytes,
+                MAPrepareOfflineAudioChapteredParts(paths.baseAddress, Int32(paths.count), destination, mode.bridgeValue, maximumBytes,
                     native.baseAddress, Int32(native.count), offlineCancellation, retained.toOpaque())
             } } }
         }

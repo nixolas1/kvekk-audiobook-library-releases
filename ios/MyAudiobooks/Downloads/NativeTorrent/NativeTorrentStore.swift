@@ -134,8 +134,60 @@ import UIKit
         guard let job = jobs.first(where: { $0.id == id }), job.state == .downloading, job.selectedBytes > 0 else { return nil }
         return transferTiming[id]?.remainingSeconds
     }
+    /// A hash identifies a payload, not the book the listener chose to save it to.
+    /// A finished job relinquishes the hash only after a verified detach. A missing
+    /// file on disk never authorizes a replacement or a second attachment.
+    private func retainedJob(infoHash: String, excluding id: String? = nil) -> NativeTorrentJob? {
+        let hash = infoHash.lowercased()
+        return jobs.first { job in
+            guard job.id != id, job.infoHash == hash, job.state != .cancelled,
+                  let book = record(for: job) else { return false }
+            return job.state != .ready || !book.canReceiveNewAudio
+        }
+    }
     func existingJob(infoHash: String) -> NativeTorrentJob? {
-        jobs.first { $0.infoHash == infoHash.lowercased() && validBook($0) }
+        guard let job = retainedJob(infoHash: infoHash), validBook(job),
+              job.state != .ready || attachedBook(for: job) != nil else { return nil }
+        return job
+    }
+    /// Check before creating a local placeholder or promoting a source result.
+    func reusableJob(infoHash: String, targetBookID: String?, acquisitionBook: SourceBook?) throws -> NativeTorrentJob? {
+        guard let job = retainedJob(infoHash: infoHash) else { return nil }
+        guard let book = record(for: job), validBook(job),
+              targetBookID.map({ $0 == job.bookID }) ?? (acquisitionBook != nil) else {
+            throw NativeTorrentError.conflictingDestination
+        }
+        if let offer = acquisitionBook {
+            guard job.acquisitionBook?.recordingID == offer.recordingID, book.matchesTorrentOffer(offer) else {
+                throw NativeTorrentError.conflictingDestination
+            }
+        }
+        guard job.state != .ready || attachedBook(for: job) != nil else { throw NativeTorrentError.audioAlreadyAttached }
+        return job
+    }
+    @discardableResult
+    func startManual(book: LibraryBook?, title: String, magnet: String) async throws -> String {
+        try Task.checkCancellation()
+        guard available else { throw NativeTorrentError.storage }
+        let hash = try NativeTorrentMagnet.infoHash(magnet)
+        if let book {
+            guard library.books.contains(where: { $0.persistentModelID == book.persistentModelID }) else { throw NativeTorrentError.staleBook }
+            return try await start(bookID: book.id, title: book.title, magnet: magnet, awaitMetadata: false)
+        }
+        // Without a selected destination an existing job is a conflict. Never
+        // create an empty book just to find out that the hash was already taken.
+        _ = try reusableJob(infoHash: hash, targetBookID: nil, acquisitionBook: nil)
+        guard jobs.count < 100 else { throw NativeTorrentError.storage }
+        let target = try library.createLocalBook(title: title)
+        do {
+            return try await start(bookID: target.id, title: target.title, magnet: magnet, awaitMetadata: false)
+        } catch {
+            if !jobs.contains(where: { $0.libraryRecordID == target.persistentModelID }),
+               library.books.contains(where: { $0.persistentModelID == target.persistentModelID }), target.canReceiveNewAudio {
+                try library.remove(target, deleteAudio: false)
+            }
+            throw error
+        }
     }
     @discardableResult
     func start(bookID: String, title: String, magnet: String, awaitMetadata: Bool = true, acquisitionBook: SourceBook? = nil) async throws -> String {
@@ -143,12 +195,14 @@ import UIKit
         guard available else { throw NativeTorrentError.storage }
         let hash = try NativeTorrentMagnet.infoHash(magnet)
         guard let book = library.books.first(where: { $0.id == bookID }) else { throw NativeTorrentError.staleBook }
-        if let existing = existingJob(infoHash: hash) { return existing.id }
+        if let existing = try reusableJob(infoHash: hash, targetBookID: bookID, acquisitionBook: acquisitionBook) { return existing.id }
+        if let acquisitionBook, !book.matchesTorrentOffer(acquisitionBook) { throw NativeTorrentError.staleBook }
         guard jobs.count < 100 else { throw NativeTorrentError.storage }
         let id = UUID().uuidString
         jobs.insert(NativeTorrentJob(id: id, bookID: bookID, libraryRecordID: book.persistentModelID, title: title,
             createdAt: Date(), magnet: magnet, infoHash: hash, generation: UUID(), state: .paused, metadata: nil, errorMessage: nil), at: 0)
-        jobs[0].acquisitionBook = acquisitionBook
+        jobs[0].acquisitionBook = acquisitionBook?.torrentRecording
+        jobs[0].targetRecordingID = book.sourceSeed.recordingID
         do { try persist() } catch { jobs.removeAll { $0.id == id }; throw error }
         await resume(id: id, awaitMetadata: awaitMetadata)
         return id
@@ -157,10 +211,12 @@ import UIKit
         guard let index = index(id), jobs[index].state == .choosing, let metadata = jobs[index].metadata,
               validBook(jobs[index]), !fileIndices.isEmpty,
               fileIndices.isSubset(of: Set(metadata.files.filter { $0.isAudio && $0.bytes > 0 }.map(\.index))) else { throw NativeTorrentError.invalidMetadata }
+        guard canReceiveAudio(for: jobs[index]) else { throw NativeTorrentError.audioAlreadyAttached }
         let generation = jobs[index].generation
         let bytes = metadata.files.filter { fileIndices.contains($0.index) }.reduce(Int64(0)) { $0 + $1.bytes }
         try await storageChecker.check(selectedBytes: bytes, stagingRoot: root, audioRoot: library.audioRoot, attachmentOnly: false)
         guard current(id, generation: generation), let index = self.index(id), jobs[index].state == .choosing else { throw NativeTorrentError.cancelled }
+        guard canReceiveAudio(for: jobs[index]) else { throw NativeTorrentError.audioAlreadyAttached }
         let previous = jobs[index]
         jobs[index].selectedIndices = fileIndices
         jobs[index].selectedBytes = metadata.files.filter { fileIndices.contains($0.index) }.reduce(0) { $0 + $1.bytes }
@@ -173,6 +229,9 @@ import UIKit
         guard let job = jobs.first(where: { $0.id == id }), validBook(job),
               [.paused, .failed, .ready, .queued].contains(job.state), job.metadata != nil,
               !job.selectedIndices.isEmpty, job.selectedBytes > 0 else { return false }
+        if job.state == .ready {
+            guard canReceiveAudio(for: job), FileManager.default.fileExists(atPath: root.appending(path: id + "/Payload").path) else { return false }
+        }
         return job.selectedCompletedBytes == job.selectedBytes
     }
     func willAutomaticallyFinalize(id: String) -> Bool {
@@ -235,10 +294,11 @@ import UIKit
     }
     func downloadAgain(id: String) async throws {
         guard let job = jobs.first(where: { $0.id == id }), validBook(job), !job.state.isActive,
-              let book = library.books.first(where: { $0.id == job.bookID }), !library.hasAudio(book) else { throw NativeTorrentError.invalidMetadata }
+              canReceiveAudio(for: job) else { throw NativeTorrentError.invalidMetadata }
         await stopping[id]?.value
-        guard current(id, generation: job.generation), let index = index(id) else { throw NativeTorrentError.staleBook }
+        guard current(id, generation: job.generation), let index = index(id), canReceiveAudio(for: jobs[index]) else { throw NativeTorrentError.staleBook }
         jobs[index].generation = UUID(); jobs[index].state = .paused
+        jobs[index].savedAudioDirectory = nil
         jobs[index].verifiedPayloadComplete = nil; jobs[index].selectedCompletedBytes = 0; jobs[index].errorMessage = nil
         try persist(); await resume(id: id)
     }
@@ -250,12 +310,13 @@ import UIKit
     }
     private func attachSavedPayload(id: String, generation: UUID) async throws {
         guard current(id, generation: generation), let job = jobs.first(where: { $0.id == id }), let metadata = job.metadata else { throw NativeTorrentError.staleBook }
-        if let book = library.books.first(where: { $0.id == job.bookID }), library.hasAudio(book) {
+        if attachedBook(for: job) != nil {
             jobs[index(id)!].state = .ready; jobs[index(id)!].errorMessage = nil
             try persist(); localPhase(id: id, title: "Audio saved to Library", completed: 10000)
             finishAdmission(id: id, token: admissions[id], success: true)
             onReady?(job.bookID); return
         }
+        guard canReceiveAudio(for: job) else { throw NativeTorrentError.audioAlreadyAttached }
         let directory = try jobDirectory(id), payload = directory.appending(path: "Payload")
         let selected = NativeTorrentOrdering.sorted(metadata.files.filter { job.selectedIndices.contains($0.index) })
         guard selected.count == job.selectedIndices.count,
@@ -296,15 +357,22 @@ import UIKit
                 continue
             }
             do {
+                guard canReceiveAudio(for: job) else { throw NativeTorrentError.audioAlreadyAttached }
                 localPhase(id: id, title: "Saving audio to Library", completed: 9000)
-                try await library.attachDownloadedAudio(attachments, to: job.bookID, acquisitionBook: job.acquisitionBook) { [weak self] in self?.current(id, generation: generation) == true }
+                try await library.attachDownloadedAudio(attachments, to: job.bookID, acquisitionBook: job.acquisitionBook) { [weak self] in
+                    guard let self else { return false }
+                    return self.current(id, generation: generation) && self.canReceiveAudio(for: job)
+                }
                 break
             } catch LibraryError.importBusy {
                 // Another import can claim the slot at an asynchronous call boundary.
                 try await Task.sleep(for: .milliseconds(100))
             }
         }
-        try Task.checkCancellation(); guard current(id, generation: generation), let index = self.index(id) else { throw NativeTorrentError.staleBook }
+        try Task.checkCancellation()
+        guard current(id, generation: generation), let index = self.index(id),
+              let directory = record(for: job)?.audioDirectory else { throw NativeTorrentError.staleBook }
+        jobs[index].savedAudioDirectory = directory
         jobs[index].state = .ready; jobs[index].selectedCompletedBytes = job.selectedBytes; jobs[index].errorMessage = nil
         try persist(); localPhase(id: id, title: "Audio saved to Library", completed: 10000)
         // The task's promised work is durably complete. Finish on this actor turn,
@@ -322,6 +390,14 @@ import UIKit
         await stopping[id]?.value
         guard !Task.isCancelled, let index = self.index(id), jobs[index].generation == generation else { return }
         guard validBook(jobs[index]) else { fail(id, NativeTorrentError.staleBook); return }
+        if retainedJob(infoHash: jobs[index].infoHash, excluding: id) != nil {
+            errorMessage = NativeTorrentError.conflictingDestination.localizedDescription
+            return
+        }
+        if !jobs[index].selectedIndices.isEmpty && !canReceiveAudio(for: jobs[index]) && attachedBook(for: jobs[index]) == nil {
+            fail(id, NativeTorrentError.audioAlreadyAttached)
+            return
+        }
         if canFinalizeLocally(id: id) {
             do { try await finalizeLocally(id: id) } catch { /* Failure is retained with explicit recovery/redownload actions. */ }
             return
@@ -390,7 +466,10 @@ import UIKit
                 let current = self.index(id)!
                 self.jobs[current].metadata = metadata; self.jobs[current].totalBytes = metadata.totalBytes; self.jobs[current].state = .choosing
                 try self.persist()
-            } catch { if self.current(id, generation: generation) { self.fail(id, error) } }
+            } catch {
+                if self.current(id, generation: generation) { self.fail(id, error) }
+                else if self.jobs.first(where: { $0.id == id })?.generation == generation { self.fail(id, NativeTorrentError.staleBook) }
+            }
             await engine.cancel()
             self.finishAdmission(id: id, token: admission, success: self.jobs.first(where: { $0.id == id })?.state == .choosing)
             if self.jobs.first(where: { $0.id == id })?.generation == generation { self.engines[id] = nil; self.work[id] = nil }
@@ -423,6 +502,7 @@ import UIKit
         } else { next = queued.min(by: { $0.createdAt < $1.createdAt }) }
         guard let job = next else { return }
         guard validBook(job) else { fail(job.id, NativeTorrentError.staleBook); kick(); return }
+        guard canReceiveAudio(for: job) else { fail(job.id, NativeTorrentError.audioAlreadyAttached); kick(); return }
         // Queued user intent is not a running task: request one system slot only
         // when the bounded queue can actually start this payload engine.
         if !isForeground() && continuation?.isAdmitted(id: job.id) != true { return }
@@ -458,6 +538,7 @@ import UIKit
                 }.value
                 try Task.checkCancellation()
                 guard self.current(id, generation: generation) else { throw CancellationError() }
+                guard self.canReceiveAudio(for: job) else { throw NativeTorrentError.audioAlreadyAttached }
                 let selected = NativeTorrentOrdering.sorted(metadata.files.filter { job.selectedIndices.contains($0.index) })
                 let result = try await engine.download(metadata: metadata, magnet: job.magnet, infoHash: job.infoHash, directory: payload,
                     resumeURL: directory.appending(path: "resume.bin"), selected: job.selectedIndices, generation: generation) { [weak self] progress in
@@ -479,7 +560,7 @@ import UIKit
                     if error is NativeTorrentStorageError, let index = self.index(id) {
                         self.jobs[index].state = .paused; self.jobs[index].pauseReason = .storage; self.jobs[index].errorMessage = error.localizedDescription; self.saveOrReport()
                     } else { self.fail(id, error) }
-                }
+                } else if self.jobs.first(where: { $0.id == id })?.generation == generation { self.fail(id, NativeTorrentError.staleBook) }
             }
             await engine.cancel()
             if self.payloadOwners[id] == generation { self.payloadOwners[id] = nil }
@@ -726,7 +807,7 @@ import UIKit
     /// Retain the ledger/metadata for history; paused data is never eligible.
     private func cleanupReadyPayload(id: String) async {
         guard let job = jobs.first(where: { $0.id == id }), job.state == .ready,
-              let book = library.books.first(where: { $0.id == job.bookID }), validBook(job), library.hasAudio(book) else { return }
+              attachedBook(for: job) != nil else { return }
         let ownedRoot = root
         do {
             try await Task.detached(priority: .utility) {
@@ -748,7 +829,44 @@ import UIKit
         }
     }
     private func index(_ id: String) -> Int? { jobs.firstIndex { $0.id == id } }
-    private func validBook(_ job: NativeTorrentJob) -> Bool { library.books.first(where: { $0.id == job.bookID })?.persistentModelID == job.libraryRecordID }
+    private func record(for job: NativeTorrentJob) -> LibraryBook? {
+        library.books.first { $0.id == job.bookID && $0.persistentModelID == job.libraryRecordID }
+    }
+    private func validBook(_ job: NativeTorrentJob) -> Bool {
+        guard let book = record(for: job) else { return false }
+        if let identity = job.targetRecordingID { return book.sourceSeed.recordingID == identity }
+        return job.acquisitionBook.map { book.matchesTorrentOffer($0) } ?? true
+    }
+    func canReceiveAudio(for job: NativeTorrentJob) -> Bool {
+        guard let book = record(for: job), validBook(job), book.canReceiveNewAudio,
+              retainedJob(infoHash: job.infoHash, excluding: job.id) == nil else { return false }
+        return job.acquisitionBook.map { book.matchesTorrentOffer($0) } ?? true
+    }
+    /// List projections check ownership here without doing file I/O. Playback and
+    /// staging cleanup also verify the referenced files via attachedBook(for:).
+    func isCurrentTransfer(_ job: NativeTorrentJob) -> Bool {
+        guard job.state != .cancelled, validBook(job), let book = record(for: job) else { return false }
+        return job.state != .ready || ownsAttachment(job, book: book)
+    }
+    func attachedBook(for job: NativeTorrentJob) -> LibraryBook? {
+        guard let book = record(for: job), validBook(job), ownsAttachment(job, book: book), library.hasAudio(book) else { return nil }
+        return book
+    }
+    private func ownsAttachment(_ job: NativeTorrentJob, book: LibraryBook) -> Bool {
+        if let directory = job.savedAudioDirectory {
+            return book.audioDirectory == directory
+        }
+        // Old ledgers did not store an attachment directory. Only a durable Ready
+        // entry with the complete, ordered original files can identify that audio.
+        guard job.state == .ready, job.targetRecordingID == nil, let metadata = job.metadata else { return false }
+        let files = NativeTorrentOrdering.sorted(metadata.files.filter { job.selectedIndices.contains($0.index) })
+        let tracks = book.tracks
+        guard !files.isEmpty, files.count == job.selectedIndices.count, tracks.count == files.count,
+              zip(files, tracks).allSatisfy({ file, track in
+                  !track.filename.isEmpty && track.originalFilename == URL(fileURLWithPath: file.path).lastPathComponent && track.sizeBytes == file.bytes
+              }) else { return false }
+        return true
+    }
     private func current(_ id: String, generation: UUID) -> Bool { guard let index = index(id) else { return false }; return jobs[index].generation == generation && validBook(jobs[index]) }
     private func fail(_ id: String, _ error: Error) {
         automaticFinalizationCandidates.remove(id)

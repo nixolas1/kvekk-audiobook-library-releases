@@ -14,7 +14,10 @@ enum PlayerTimePresentation {
         case .bookElapsed: return known(bookElapsed).map(clockLabel) ?? "--:--"
         case .bookDuration: return known(bookDuration).map(clockLabel) ?? "--:--"
         case .bookRemaining:
-            guard let total = known(bookDuration), let position = known(bookElapsed), let value = remaining(max(0, total - position)) else { return "--:--" }
+            guard let total = known(bookDuration), total > 0, let position = known(bookElapsed),
+                  let value = remaining(max(0, total - position)) else { return "--:--" }
+            if position >= total { return "Finished" }
+            if value < 60 { return "Under 1 min left" }
             return length(value) + " left"
         case .hidden: return ""
         }

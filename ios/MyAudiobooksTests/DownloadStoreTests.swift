@@ -41,6 +41,7 @@ private final class FakeDownloadTransport: DownloadTransferring, @unchecked Send
 @MainActor final class DownloadStoreTests: XCTestCase {
     private struct Setup {
         let root: URL
+        let databaseURL: URL
         let database: ModelContainer
         let library: LibraryStore
         let book: LibraryBook
@@ -52,13 +53,14 @@ private final class FakeDownloadTransport: DownloadTransferring, @unchecked Send
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let schema = Schema(versionedSchema: LibrarySchema.self)
-        let configuration = persistent ? ModelConfiguration(schema: schema, url: root.appending(path: "library.store")) : ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        let databaseURL = TemporaryLibraryDatabase.makeURL()
+        let configuration = persistent ? ModelConfiguration(schema: schema, url: databaseURL) : ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         let database = try ModelContainer(for: schema, migrationPlan: LibraryMigrationPlan.self, configurations: [configuration])
         let library = try LibraryStore(container: database, audioRoot: root.appending(path: "Audio"))
         let book = try library.saveCatalogBook(sourceID: "fixture", sourceBookID: "recording", title: "Download fixture", author: "Author",
             summary: "", coverURL: nil, series: nil, narrator: nil, releaseDate: nil, durationSeconds: 0, sizeBytes: 0)
         let suite = "download-tests." + UUID().uuidString
-        return Setup(root: root, database: database, library: library, book: book, defaults: try XCTUnwrap(UserDefaults(suiteName: suite)), suite: suite)
+        return Setup(root: root, databaseURL: databaseURL, database: database, library: library, book: book, defaults: try XCTUnwrap(UserDefaults(suiteName: suite)), suite: suite)
     }
     private func files() -> [DownloadFile] {
         [DownloadFile(url: URL(string: "https://audio.example.org/first.wav?token=private-signed-url")!, filename: "first.wav", title: "Z comes first"),
@@ -114,7 +116,7 @@ private final class FakeDownloadTransport: DownloadTransferring, @unchecked Send
         original.pause(id: id)
         let schema = Schema(versionedSchema: LibrarySchema.self)
         let reopenedDatabase = try ModelContainer(for: schema, migrationPlan: LibraryMigrationPlan.self,
-            configurations: [ModelConfiguration(schema: schema, url: s.root.appending(path: "library.store"))])
+            configurations: [ModelConfiguration(schema: schema, url: s.databaseURL)])
         let reopenedLibrary = try LibraryStore(container: reopenedDatabase, audioRoot: s.library.audioRoot)
         let secondTransport = FakeDownloadTransport()
         let restored = DownloadStore(library: reopenedLibrary, defaults: s.defaults, rootURL: original.root, transport: secondTransport, observeSuspension: false)

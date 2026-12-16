@@ -8,7 +8,10 @@ struct SourcePackage: Identifiable, Sendable {
     let hosts: Set<String>
     let raw: SourceJSON
     let metadataOnly: Bool
-    static let reservedNativeIDs: Set<String> = ["audible", "audible.catalog", "audible.owned", "audiobookdb", "org.librivox.official"]
+    static let reservedNativeIDs: Set<String> = NativeSourceProviders.ids.union(NativeSourceProviders.hiddenIDs).union([
+        "audible", "audible.catalog", "audible.owned", "audiobookdb", "org.librivox.official",
+        "audiobookshelf", "librarything"
+    ])
     let declarationHash: String
     let isNativeDeclaration: Bool
     var isBuiltIn: Bool { isNativeDeclaration && id == AudibleCatalog.sourceID }
@@ -16,6 +19,20 @@ struct SourcePackage: Identifiable, Sendable {
     var supportsPublicLibrary: Bool { raw["capabilities"].strings.contains("library.public") }
     var supportsDetails: Bool { isHTML ? !raw["detail"].object.isEmpty : !raw["details"].object.isEmpty }
     var canDownload: Bool { !metadataOnly && (isHTML ? raw["capabilities"].strings.contains("acquisition.resolve") : (raw["acquisition"]["type"].text == "files" || !raw["search"]["fields"]["audioUrl"].strings.isEmpty || raw["search"]["templates"]["audioUrl"].text != nil || !raw["details"]["fields"]["audioUrl"].strings.isEmpty || raw["details"]["templates"]["audioUrl"].text != nil)) }
+
+    /// Native account providers do their own access checks. In particular a
+    /// public search match must never count as a downloadable file manifest.
+    @MainActor init(provider: any NativeSourceProvider) {
+        id = provider.id
+        name = provider.name
+        summary = provider.summary
+        version = "1"
+        hosts = provider.hosts
+        raw = .object(["execution": .string("native")])
+        metadataOnly = false
+        isNativeDeclaration = true
+        declarationHash = "native." + provider.id
+    }
 
     init(data: Data, metadataOnly: Bool = false, nativeDeclaration: Bool = false) throws {
         guard data.count <= 64 * 1024 else { throw SourceError.invalid("Source packages must be smaller than 64 KB.") }
@@ -28,10 +45,14 @@ struct SourcePackage: Identifiable, Sendable {
         guard let id = root["id"].text, id.range(of: "^[a-z0-9][a-z0-9._-]{2,63}$", options: .regularExpression) != nil,
               let name = root["name"].text, !name.isEmpty, let version = root["version"].text else { throw SourceError.invalid("The source package is missing its identity.") }
         guard nativeDeclaration || !Self.reservedNativeIDs.contains(id) else { throw SourceError.invalid("This catalog is built in and cannot be replaced by an add-on.") }
+        guard !NativeSourceProviders.isHiddenListing(name: name) else { throw SourceError.invalid("This source is unavailable.") }
         self.isNativeDeclaration = nativeDeclaration
         self.declarationHash = SourceMarketplace.hash(data)
         let hosts = root["domains"].strings
-        guard (1...8).contains(hosts.count), Set(hosts).count == hosts.count, hosts.allSatisfy(SourceURLPolicy.validateHost),
+        // Audible declares an API and storefront host for each supported market.
+        // Keep the original add-on limit even when an add-on claims a native ID.
+        let hostLimit = nativeDeclaration && id == AudibleCatalog.sourceID ? AudibleMarket.all.count * 2 : 8
+        guard (1...hostLimit).contains(hosts.count), Set(hosts).count == hosts.count, hosts.allSatisfy(SourceURLPolicy.validateHost),
               let base = root["baseUrl"].text.flatMap(URL.init(string:)) else { throw SourceError.invalid("The source package has invalid domains.") }
         self.id = id; self.name = sourceText(name, limit: 80); self.version = version
         self.summary = sourceText(root["description"].text ?? "", limit: 1000)
@@ -157,7 +178,11 @@ struct SourcePackage: Identifiable, Sendable {
             cover = URL(string: absolute).flatMap { try? SourceURLPolicy.validate($0, hosts: hosts).absoluteString }
         }
         let seconds = try value("durationSeconds").flatMap(Self.seconds) ?? value("durationMs").flatMap(Double.init).map { $0 / 1000 } ?? base?.durationSeconds ?? 0
-        let bytes = try value("sizeBytes").flatMap(Double.init).flatMap { $0.isFinite && $0 > 0 && $0 < Double(Int64.max) ? Int64($0) : nil } ?? base?.sizeBytes ?? 0
+        // The archive item includes every rendition, scans and other assets.
+        // Only the selected MP3 file sizes describe this LibriVox transfer.
+        let archiveTotal = self.id == "org.archive.librivox" && fields["sizeBytes"].text == "item_size"
+        let size = archiveTotal ? nil : (try value("sizeBytes"))
+        let bytes = size.flatMap(Double.init).flatMap { $0.isFinite && $0 > 0 && $0 < Double(Int64.max) ? Int64($0) : nil } ?? base?.sizeBytes ?? 0
         var book = SourceBook(sourceID: self.id, bookID: id, title: sourceText(title, limit: 1000),
                           author: try sourceText(values("author").joined(separator: ", "), limit: 1000).nonEmpty ?? base?.author ?? "Unknown author",
                           summary: try sourceText(values("description").joined(separator: " "), limit: 20_000).nonEmpty ?? base?.summary ?? "",

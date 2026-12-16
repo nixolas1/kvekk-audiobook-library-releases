@@ -6,17 +6,30 @@ struct DiscoveryTaste: Sendable {
     let verdict: String
     static func decode(_ rows: [[String: JSONValue]]) -> [DiscoveryTaste] {
         rows.compactMap { row in
-            guard let verdict = row["verdict"]?.string, ["liked", "disliked", "hidden"].contains(verdict),
+            guard let verdict = row["verdict"]?.string, ["liked", "disliked", "hidden", "not-for-me"].contains(verdict),
                   let json = row["bookJson"]?.string, json.utf8.count <= 256_000,
-                  let data = json.data(using: .utf8), let value = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let title = value["title"] as? String, !title.isEmpty,
-                  let author = value["author"] as? String else { return nil }
-            let book = SourceBook(sourceID: value["sourceId"] as? String ?? "feedback", bookID: value["id"] as? String ?? "",
-                title: title, author: author, summary: value["description"] as? String ?? "", coverURL: value["coverUrl"] as? String,
-                series: value["series"] as? String, narrator: value["narrator"] as? String, releaseDate: value["releaseDate"] as? String,
-                durationSeconds: 0, sizeBytes: 0, price: nil, availability: nil, tags: value["tags"] as? [String] ?? [])
+                  let book = feedbackBook(json) else { return nil }
             return DiscoveryTaste(book: book, verdict: verdict)
         }
+    }
+
+    private static func feedbackBook(_ json: String) -> SourceBook? {
+        if var book = SourceBook.decodePortableCatalogJSON(json), !book.title.isEmpty {
+            // Feedback can describe a seed, but never authorizes a recording or a download.
+            book.audioURL = nil
+            book.audioKind = nil
+            book.sampleURL = nil
+            book.sourceURL = nil
+            return book
+        }
+        // Older Android feedback may carry title and author without a provider recording ID.
+        guard let row = try? JSONDecoder().decode([String: JSONValue].self, from: Data(json.utf8)),
+              let title = row["title"]?.string, !title.isEmpty, let author = row["author"]?.string else { return nil }
+        return SourceBook(sourceID: row["sourceId"]?.string ?? "feedback", bookID: row.text("id"),
+                          title: title, author: author, summary: row.text("description"), coverURL: row["coverUrl"]?.string,
+                          series: row["series"]?.string, narrator: row["narrator"]?.string, releaseDate: row["releaseDate"]?.string,
+                          durationSeconds: 0, sizeBytes: 0, price: nil, availability: nil,
+                          tags: row["tags"]?.array?.compactMap(\.string) ?? [], language: row["language"]?.string)
     }
 }
 struct DiscoveryRecommendation: Identifiable, Sendable {
@@ -55,11 +68,12 @@ enum DiscoveryRanking {
         return scored.map { $0.topic }
     }
     static func rank(candidates: [SourceBook], seeds: [SourceBook], owned: [SourceBook], follows: [LibraryFollow], taste: [DiscoveryTaste], relatedTo seed: SourceBook? = nil) -> [DiscoveryRecommendation] {
-        let excluded = Set(owned.map(\.workKey) + taste.filter { $0.verdict != "liked" }.map { $0.book.workKey } + [seed?.workKey].compactMap { $0 })
+        let ownership = DiscoveryOwnership(owned)
+        let excluded = Set(taste.filter { $0.verdict != "liked" }.map { $0.book.workKey } + [seed?.workKey].compactMap { $0 })
         let latest = Dictionary(taste.map { ($0.book.workKey, $0) }, uniquingKeysWith: { _, last in last }).values
         var authorAffinity: [String: Double] = [:], seriesAffinity: [String: Double] = [:], tagAffinity: [String: Double] = [:]
-        for item in latest {
-            let weight = item.verdict == "liked" ? 1.5 : item.verdict == "disliked" ? -1.5 : -2
+        for item in latest where item.verdict != "hidden" {
+            let weight = item.verdict == "liked" ? 1.5 : -1.5
             for author in authors(item.book) { authorAffinity[author, default: 0] += weight }
             let key = series(item.book); if !key.isEmpty { seriesAffinity[key, default: 0] += weight }
             let tags = Set(item.book.tags.map { CatalogRules().normalize(text: $0) })
@@ -69,7 +83,8 @@ enum DiscoveryRanking {
         let followedSeries = Set(follows.filter { $0.kind == "series" }.map { SearchRanking.shared.seriesName(series: $0.name) })
         let liked = taste.filter { $0.verdict == "liked" }.map(\.book)
         let seedBooks = seed.map { [$0] } ?? Array((liked + seeds).prefix(12))
-        let documents = candidates + seedBooks
+        let eligible = candidates.filter { !ownership.excludesRecommendation($0) && !excluded.contains($0.workKey) }
+        let documents = eligible + seedBooks
         let texts = Dictionary(documents.map { ($0.workKey, tokens($0)) }, uniquingKeysWith: { first, second in first.union(second) })
         var frequencies: [String: Int] = [:]
         for words in texts.values { for word in words { frequencies[word, default: 0] += 1 } }
@@ -81,7 +96,11 @@ enum DiscoveryRanking {
         }
         let familiar = Set(owned.flatMap { authors($0) })
         var seen = Set<String>(), picks: [DiscoveryRecommendation] = []
-        for candidate in candidates where !excluded.contains(candidate.workKey) && seen.insert(candidate.workKey).inserted {
+        let seedTokens = seedBooks.map { ($0, texts[$0.workKey] ?? []) }
+        for candidate in eligible {
+            guard !Task.isCancelled else { return [] }
+            let key = candidate.workKey
+            guard seen.insert(key).inserted else { continue }
             let credited = authors(candidate), seriesKey = series(candidate)
             var score = 0.0, reasons: [String] = []
             if seed == nil && !credited.isDisjoint(with: followedAuthors) { score += 5; reasons.append("You follow \(candidate.author)") }
@@ -96,7 +115,8 @@ enum DiscoveryRanking {
             }
             let tagScore = Set(candidate.tags.map { CatalogRules().normalize(text: $0) }).reduce(0) { $0 + (tagAffinity[$1] ?? 0) * 0.6 }
             score += min(3, max(-3, tagScore))
-            let best = seedBooks.map { ($0, similarity(texts[candidate.workKey] ?? [], texts[$0.workKey] ?? [])) }.max { $0.1 < $1.1 }
+            let candidateTokens = texts[key] ?? []
+            let best = seedTokens.map { ($0.0, similarity(candidateTokens, $0.1)) }.max { $0.1 < $1.1 }
             if let best, best.1 >= 0.12 { score += best.1 * 6; reasons.append("Related to \(best.0.title)") }
             if let seed, !credited.isDisjoint(with: authors(seed)) { score += 2; reasons.append("Also by \(seed.author)") }
             else if seed == nil && !credited.isDisjoint(with: familiar) { score += 1; reasons.append("An author in your library") }

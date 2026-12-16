@@ -2,61 +2,83 @@ import XCTest
 
 final class ListeningJourneyTests: XCTestCase {
     @MainActor func testFreshImportPlaybackSeekAndPausedColdRestore() {
-        let app = XCUIApplication()
-        let library = UUID().uuidString
-        app.launchArguments = ["-qa-library", library]
-        app.launch()
-        XCTAssertTrue(app.staticTexts["Your listening starts here"].waitForExistence(timeout: 15))
-        let empty = XCTAttachment(screenshot: app.screenshot())
-        empty.name = "fresh-library"; empty.lifetime = .keepAlways; add(empty)
+        let app = launchListeningFixture()
+        defer { app.terminate() }
+        XCTAssertTrue(app.staticTexts["Find your first listen"].waitForExistence(timeout: 10))
+        journeyReady(app.buttons["Browse Books"])
+        journeyReady(app.buttons["Import Audio Files"])
+        journeyReady(app.buttons["Library collection"])
+        journeyReady(app.buttons["Library Options"])
+        XCTAssertFalse(app.staticTexts["0 books"].exists)
+        XCTAssertFalse(app.buttons["Sort library"].exists)
+        XCTAssertFalse(app.buttons["Display"].exists)
+        XCTAssertFalse(app.buttons["Library lists"].exists)
+        journeyCapture(app, "fresh-library")
         app.terminate()
 
         // Same import pipeline as Files, driven by a deterministic 90-second WAV fixture.
-        app.launchArguments += ["-seed-fixture"]
+        app.launchArguments.append("-seed-fixture")
         app.launch()
-        let fixture = app.staticTexts["Listening fixture"].firstMatch
-        XCTAssertTrue(fixture.waitForExistence(timeout: 20))
-        let populated = XCTAttachment(screenshot: app.screenshot())
-        populated.name = "populated-library"; populated.lifetime = .keepAlways; add(populated)
-        app.tabBars.buttons["Search"].tap()
+        let fixture = app.buttons["Open Listening fixture"].firstMatch
+        journeyReady(fixture, timeout: 20)
+        XCTAssertEqual(fixture.value as? String, "On device")
+        XCTAssertTrue(app.staticTexts["1 book"].exists)
+        XCTAssertFalse(app.staticTexts["Other books"].exists)
+        journeyReady(app.buttons["Play Listening fixture"])
+        journeyReady(app.buttons["Display"])
+        journeyReady(app.buttons["Sort library"])
+        journeyReady(app.buttons["Library lists"])
+        journeyCapture(app, "populated-library")
+        journeyTap(app.buttons["Library collection"])
+        journeyTap(app.buttons["Finished"].firstMatch)
+        journeyReady(app.buttons["Show all books"])
+        XCTAssertTrue(app.staticTexts["0 of 1 book"].exists)
+        XCTAssertFalse(app.staticTexts["Find your first listen"].exists)
+        journeyReady(app.buttons["Display"])
+        journeyReady(app.buttons["Sort library"])
+        journeyCapture(app, "filtered-empty-library")
+        journeyTap(app.buttons["Show all books"])
+        journeyReady(fixture)
+        journeyTap(app.tabBars.buttons["Search"])
         let search = app.searchFields.firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: 5))
-        search.tap(); search.typeText("Listening")
-        XCTAssertTrue(fixture.waitForExistence(timeout: 5))
-        let searchShot = XCTAttachment(screenshot: app.screenshot())
-        searchShot.name = "library-search"; searchShot.lifetime = .keepAlways; add(searchShot)
-        app.tabBars.buttons["Library"].tap()
-        fixture.tap()
-        let detail = XCTAttachment(screenshot: app.screenshot())
-        detail.name = "book-detail"; detail.lifetime = .keepAlways; add(detail)
-        app.buttons["Play"].firstMatch.tap()
+        journeyTap(search)
+        search.typeText("Listening")
+        let result = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Listening fixture", "On This Device")).firstMatch
+        journeyReady(result)
+        journeyCapture(app, "library-search")
+        // Open the saved result directly. The tab bar can be replaced by the search field.
+        journeyTap(result)
+        let play = app.buttons["Play"].firstMatch
+        journeyReady(play)
+        XCTAssertTrue(app.staticTexts["Listening fixture"].exists)
+        journeyCapture(app, "book-detail")
+        journeyTap(play)
         let toggle = app.buttons["player-toggle"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        journeyReady(toggle, timeout: 10)
         let position = app.sliders["playback-position"]
-        XCTAssertTrue(position.waitForExistence(timeout: 5))
-        let advanced = NSPredicate { _, _ in self.seconds(position.value as? String) >= 1 }
-        expectation(for: advanced, evaluatedWith: position)
-        waitForExpectations(timeout: 10)
-        toggle.tap()
-        XCTAssertEqual(toggle.label, "Play")
-        app.buttons["Forward 30 seconds"].tap()
-        XCTAssertGreaterThanOrEqual(seconds(position.value as? String), 30)
-        let beforeRewind = seconds(position.value as? String)
-        app.buttons["Back 20 seconds"].tap()
-        XCTAssertEqual(seconds(position.value as? String), max(0, beforeRewind - 20), accuracy: 1)
-        let expected = seconds(position.value as? String)
-        let player = XCTAttachment(screenshot: app.screenshot())
-        player.name = "paused-player-after-seek"; player.lifetime = .keepAlways; add(player)
+        journeyReady(position)
+        journeyAwaitTime(position, minimum: 1, timeout: 10)
+        journeyTap(toggle)
+        XCTAssertTrue(toggle.label == "Play" || toggle.wait(for: \.label, toEqual: "Play", timeout: 5))
+        let paused = journeySeconds(position)
+        let transport = app.otherElements["full-player"].buttons
+        journeyTap(transport["Forward 30 seconds"])
+        journeyAwaitTime(position, minimum: paused + 29, maximum: paused + 31)
+        XCTAssertGreaterThanOrEqual(journeySeconds(position), 30)
+        let beforeRewind = journeySeconds(position)
+        journeyTap(transport["Back 20 seconds"])
+        journeyAwaitTime(position, minimum: beforeRewind - 21, maximum: beforeRewind - 19)
+        let expected = journeySeconds(position)
+        XCTAssertEqual(expected, max(0, beforeRewind - 20), accuracy: 1)
+        journeyCapture(app, "paused-player-after-seek")
         app.terminate()
-        app.launchArguments = ["-qa-library", library]
+        app.launchArguments.removeAll { $0 == "-seed-fixture" }
         app.launch()
-        XCTAssertTrue(toggle.waitForExistence(timeout: 15))
+        journeyReady(toggle, timeout: 15)
         XCTAssertEqual(toggle.label, "Play", "Cold restore must remain paused")
-        XCTAssertEqual(seconds(position.value as? String), expected, accuracy: 2)
-    }
-
-    private func seconds(_ value: String?) -> Double {
-        guard let value else { return -1 }
-        return value.split(separator: ":").reduce(0) { $0 * 60 + (Double($1) ?? 0) }
+        journeyReady(position)
+        journeyAwaitTime(position, minimum: expected - 2, maximum: expected + 2)
+        XCTAssertEqual(journeySeconds(position), expected, accuracy: 2)
+        journeyCapture(app, "cold-restore-paused")
     }
 }

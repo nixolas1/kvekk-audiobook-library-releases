@@ -1,29 +1,37 @@
 import XCTest
 
 final class SourceInstallReviewJourneyTests: XCTestCase {
-    @MainActor func testPackageURLRequiresPermissionReviewAndCancelPreservesLibrary() {
+    @MainActor func testPackageURLRequiresPermissionReviewAndCancelPreservesLibrary() throws {
+        continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchArguments = ["-qa-library", UUID().uuidString, "-source-fixtures", "-seed-fixture"]
-        app.launch()
-        app.tabBars.buttons["Settings"].tap()
-        app.buttons["Sources"].tap()
-        let marketplace = app.buttons["Source marketplace"]
-        for _ in 0..<4 { if marketplace.exists && marketplace.isHittable { break }; app.swipeUp() }
-        XCTAssertTrue(marketplace.waitForExistence(timeout: 8)); marketplace.tap()
+        defer { app.terminate() }
+        SourceJourneyHelper.launch(app, arguments: ["-seed-fixture"])
+        XCTAssertTrue(app.buttons["Open Listening fixture"].waitForExistence(timeout: 15))
+        try SourceJourneyHelper.manageSources(in: app)
+        try SourceJourneyHelper.reveal(app.buttons["Add sources"].firstMatch, in: app).tap()
         let url = app.textFields["HTTPS catalog URL"]
-        XCTAssertTrue(url.waitForExistence(timeout: 5)); url.tap(); url.typeText("https://sources.example.org/qa.source.json\n")
-        app.buttons["Load catalog"].tap()
-        XCTAssertTrue(app.navigationBars["Review source"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Website access"].exists)
-        let permissions = XCTAttachment(screenshot: app.screenshot()); permissions.name = "source-link-websites"; permissions.lifetime = .keepAlways; add(permissions)
-        let install = app.buttons["Install reviewed source"]
-        for _ in 0..<5 { if install.exists && install.isHittable { break }; app.swipeUp() }
-        XCTAssertTrue(install.exists); XCTAssertTrue(install.isHittable)
-        let capture = XCTAttachment(screenshot: app.screenshot()); capture.name = "source-link-permission-review"; capture.lifetime = .keepAlways; add(capture)
-        app.buttons["Cancel"].tap()
-        XCTAssertTrue(app.navigationBars["Source marketplace"].waitForExistence(timeout: 5))
-        app.tabBars.buttons["Library"].tap()
-        XCTAssertTrue(app.staticTexts["Listening fixture"].waitForExistence(timeout: 5))
-        app.terminate()
+        XCTAssertTrue(url.waitForExistence(timeout: 5))
+        url.tap()
+        url.typeText("https://sources.example.org/qa.source.json")
+        app.buttons["Load Catalog"].tap()
+        let review = app.navigationBars["Review Source"]
+        XCTAssertTrue(review.waitForExistence(timeout: 10))
+        let websites = app.staticTexts.matching(NSPredicate(format: "label ==[c] 'Website Access'")).firstMatch
+        XCTAssertTrue(websites.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["archive.org"].exists)
+        XCTAssertTrue(app.staticTexts["librivox.org"].exists)
+        captureSourceJourney(app, "source-link-websites")
+        let install = app.buttons["Install Reviewed Source"]
+        try SourceJourneyHelper.reveal(install, in: app)
+        XCTAssertTrue(install.isEnabled)
+        captureSourceJourney(app, "source-link-permission-review")
+        review.buttons["source-review-cancel"].tap()
+        XCTAssertTrue(review.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Source Marketplace"].waitForExistence(timeout: 5))
+        let library = app.tabBars.buttons["Library"]
+        XCTAssertTrue(library.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        library.tap()
+        XCTAssertTrue(app.buttons["Open Listening fixture"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.buttons["Play Listening fixture"].waitForExistence(timeout: 8))
     }
 }

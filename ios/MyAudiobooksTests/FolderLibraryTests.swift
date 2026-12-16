@@ -50,6 +50,26 @@ import XCTest
         await service.choose(source, replacing: service.folders.first?.id)
         XCTAssertEqual(service.folders.count, 1); XCTAssertEqual(library.books.count, 1)
     }
+    func testChoosingADifferentFolderPersistsSelectionWithoutDroppingOlderMappings() async throws {
+        let (root, source, library) = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
+        let second = root.appending(path: "Second")
+        try wav(source.appending(path: "One/01.wav"))
+        try FileManager.default.createDirectory(at: second, withIntermediateDirectories: true)
+        let service = FolderImportService(library: library)
+        await service.choose(source)
+        await service.importSelected()
+        let original = try XCTUnwrap(service.folders.first)
+        XCTAssertEqual(original.groups.count, 1)
+        await service.choose(second)
+        let reopened = FolderImportService(library: library)
+        XCTAssertEqual(reopened.folders.map(\.name), ["Second", "Originals"])
+        XCTAssertEqual(reopened.folders.last?.id, original.id)
+        await reopened.choose(source)
+        XCTAssertEqual(reopened.folders.count, 2)
+        XCTAssertEqual(reopened.folders.first?.id, original.id)
+        XCTAssertEqual(reopened.folders.first?.groups.count, 1)
+        XCTAssertEqual(reopened.candidates.first?.state, .unchanged)
+    }
     func testPartlyImportedChapterFolderIsNotSplitIntoANewRecording() async throws {
         let (root, source, library) = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
         let first = source.appendingPathComponent("One/01.wav")
@@ -72,6 +92,32 @@ import XCTest
         XCTAssertTrue(FileManager.default.fileExists(atPath: first.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: second.path))
     }
+    func testRemovalWhileCheckingFirstCopyCancelsBatchWithoutPublishingReceipts() async throws {
+        let (root, source, library) = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
+        try wav(source.appendingPathComponent("One/01.wav"))
+        try wav(source.appendingPathComponent("Two/02.wav"))
+        let initial = library.removalGeneration
+        let service = FolderImportService(library: library, verifyCopies: { urls in
+            let fingerprints = try urls.map { try FolderContentFingerprint.fingerprint([$0]) }
+            try await library.removeLibraryData()
+            return fingerprints
+        })
+        await service.choose(source)
+        XCTAssertEqual(service.selected.count, 2)
+        await service.importSelected()
+        XCTAssertNotEqual(initial, library.removalGeneration)
+        XCTAssertTrue(library.books.isEmpty)
+        XCTAssertTrue(service.selected.isEmpty)
+        XCTAssertTrue(service.candidates.isEmpty)
+        XCTAssertTrue(service.message?.contains("cancelled") == true)
+        let groups = try XCTUnwrap(service.folders.first?.groups)
+        XCTAssertEqual(groups.count, 1)
+        XCTAssertFalse(try XCTUnwrap(groups.values.first).committed)
+        let index = library.audioRoot.deletingLastPathComponent().appendingPathComponent("FolderLibrary/content-index.json")
+        XCTAssertTrue(FolderContentCache.load(index).receipts.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.appendingPathComponent("Two/02.wav").path))
+    }
+
     func testPendingReservationRecoversAfterCopyWithoutDuplicateAndRemovedNeedsExplicitReimport() async throws {
         let (root, source, library) = try fixture(); defer { try? FileManager.default.removeItem(at: root) }
         try wav(source.appendingPathComponent("One/01.wav"))

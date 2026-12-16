@@ -3,6 +3,11 @@ import SharedCore
 
 /// Rules work on returned catalog facts. An absent release date never becomes a new release.
 enum DiscoveryRules {
+    @MainActor static func catalogScope(_ catalog: SourceCatalog, market: String) -> String {
+        let sources = catalog.enabledPackages.map { $0.id + "@" + $0.version }.joined(separator: "|")
+        let libraries = catalog.selectedLibby.map(\.key).joined(separator: ",")
+        return [sources, market, libraries].joined(separator: "::")
+    }
     static func hiddenKeys(_ feedback: [[String: JSONValue]]) -> Set<String> {
         Set(feedback.filter { $0.text("verdict") != "liked" }.map { $0.text("workKey") })
     }
@@ -12,7 +17,9 @@ enum DiscoveryRules {
         return formatter.date(from: String(raw.prefix(10)))
     }
     static func visible(_ groups: [SourceGroup], hidden: Set<String>, owned: Set<String>) -> [SourceGroup] {
-        groups.filter { !hidden.contains($0.book.workKey) && !owned.contains($0.book.workKey) }
+        groups.filter { group in
+            !group.offers.contains { $0.sourceID == "audible.owned" || hidden.contains($0.workKey) || owned.contains($0.workKey) }
+        }
     }
     static func nextSeries(_ groups: [SourceGroup], series: String, author: String, after: Double) -> [SourceGroup] {
         let name = LibraryProjection.normalize(SearchRanking.shared.seriesName(series: series))

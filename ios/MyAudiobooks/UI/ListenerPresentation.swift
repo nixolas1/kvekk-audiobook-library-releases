@@ -3,18 +3,39 @@ import SwiftUI
 private struct ListenerOpenPlayerKey: EnvironmentKey {
     static let defaultValue: @MainActor @Sendable () -> Void = {}
 }
+private struct ListenerPlayerArtworkKey: EnvironmentKey {
+    static let defaultValue: PlayerSheetArtwork? = nil
+}
 extension EnvironmentValues {
     var listenerOpenPlayer: @MainActor @Sendable () -> Void {
         get { self[ListenerOpenPlayerKey.self] }
         set { self[ListenerOpenPlayerKey.self] = newValue }
     }
+    /// Pushed browsing flows can present their own sheet over the tabs. Reuse
+    /// the active recording's cover and tint there as well.
+    var listenerPlayerArtwork: PlayerSheetArtwork? {
+        get { self[ListenerPlayerArtworkKey.self] }
+        set { self[ListenerPlayerArtworkKey.self] = newValue }
+    }
 }
 
-/// Native grouped form for source configuration and scoped file-selection tasks.
+/// Native settings and file selection keep the same page and grouped row colors as the library.
 struct ListenerFlow<Content: View>: View {
     @ViewBuilder let content: () -> Content
+    @Environment(\.listenerPalette) private var palette
     var body: some View {
-        Form { content() }
+        Form { content().listRowBackground(palette.surface) }
+            .listenerPage()
+    }
+}
+
+/// Preserve native section headers, row actions, separators and list styling.
+struct ListenerList<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    @Environment(\.listenerPalette) private var palette
+    var body: some View {
+        List { content().listRowBackground(palette.surface) }
+            .listenerPage()
     }
 }
 

@@ -4,7 +4,7 @@ import SwiftData
 import XCTest
 @testable import MyAudiobooks
 
-private actor ABSFixtureTransport: AudiobookshelfTransport {
+actor ABSFixtureTransport: AudiobookshelfTransport {
     var responses: [(Data, Int)]
     var requests: [URLRequest] = []
     init(_ values: [[String: Any]], codes: [Int] = []) throws { responses = try values.enumerated().map { (try JSONSerialization.data(withJSONObject: $0.element), codes.indices.contains($0.offset) ? codes[$0.offset] : 200) } }
@@ -40,13 +40,17 @@ private actor ABSLateRefreshTransport: AudiobookshelfTransport {
     }
     func release() throws { held?.resume(returning: (try JSONSerialization.data(withJSONObject: ["user": ["id": "reader", "accessToken": "new", "refreshToken": "new-refresh"]]), 200)); held = nil }
 }
-private final class ABSFixtureSecrets: AccountSecretStore, @unchecked Sendable {
+final class ABSFixtureSecrets: AccountSecretStore, @unchecked Sendable {
     private let lock = NSLock(); private var entries: [String: Data] = [:]
     func read(account: String) throws -> Data? { lock.withLock { entries[account] } }
     func write(_ data: Data, account: String) throws { lock.withLock { entries[account] = data } }
     func remove(account: String) throws { _ = lock.withLock { entries.removeValue(forKey: account) } }
 }
 final class AudiobookshelfTests: XCTestCase {
+    private var expandedProgressItem: [String: Any] {
+        ["id": "one", "libraryId": "lib", "media": ["metadata": ["title": "Original"], "duration": 100.0,
+            "tracks": [["index": 0, "title": "Audio", "contentUrl": "/abs/a.mp3", "duration": 100.0, "startOffset": 0.0, "ino": "1"]]]]
+    }
     func testUnreasonableMediaTimesAreRejectedBeforeAdoption() throws {
         func item(total: Double, offset: Double, duration: Double) throws -> AudiobookshelfItem {
             let track: [String: Any] = ["contentUrl": "/track", "duration": duration, "startOffset": offset]
@@ -101,14 +105,15 @@ final class AudiobookshelfTests: XCTestCase {
         let transport = try ABSFixtureTransport([])
         let policy = try AudiobookshelfURLPolicy("https://books.example/abs/")
         let client = AudiobookshelfClient(policy: policy, credentials: AudiobookshelfCredentials(accessToken: "secret", refreshToken: nil, userID: "one"), transport: transport)
-        var current = true
-        let source = AuthenticatedRemoteAudioSource(identity: "opaque-mapping", durationSeconds: 10, reference: try policy.url("api", "file", "one"), client: client) { current }
+        @MainActor final class Session { var isCurrent = true }
+        let session = Session()
+        let source = AuthenticatedRemoteAudioSource(identity: "opaque-mapping", durationSeconds: 10, reference: try policy.url("api", "file", "one"), client: client) { session.isCurrent }
         XCTAssertTrue(source.isValid)
         XCTAssertEqual(source.asset.url.scheme, "kvekk-abs")
         XCTAssertFalse(source.asset.url.absoluteString.contains("secret"))
         XCTAssertFalse(source.asset.url.absoluteString.contains("books.example"))
-        current = false; XCTAssertFalse(source.isValid)
-        source.invalidate(); current = true; XCTAssertFalse(source.isValid, "A retired source cannot reactivate with another account")
+        session.isCurrent = false; XCTAssertFalse(source.isValid)
+        source.invalidate(); session.isCurrent = true; XCTAssertFalse(source.isValid, "A retired source cannot reactivate with another account")
     }
     func testBasePrefixAndCredentialsBoundaryRejectLookalikeAndEscapingMedia() throws {
         let policy = try AudiobookshelfURLPolicy("https://books.example/audiobookshelf/")
@@ -221,7 +226,7 @@ final class AudiobookshelfTests: XCTestCase {
         let schema = Schema(versionedSchema: LibrarySchema.self)
         let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)])
         let library = try LibraryStore(container: container, audioRoot: root.appending(path: "Audio"))
-        let transport = try ABSFixtureTransport([["id": "reader", "permissions": [:]], ["libraries": [["id": "lib", "name": "Books", "mediaType": "book"]]], ["currentTime": 70.0, "duration": 100.0, "isFinished": false]])
+        let transport = try ABSFixtureTransport([["id": "reader", "permissions": [:]], ["libraries": [["id": "lib", "name": "Books", "mediaType": "book"]]], expandedProgressItem, ["currentTime": 70.0, "duration": 100.0, "isFinished": false]])
         let service = AudiobookshelfService(library: library, secrets: ABSFixtureSecrets(), root: root.appending(path: "ABS"), transport: transport)
         await service.connect(endpoint: "https://books.example/abs/", username: "", password: "", apiKey: "fixture"); try service.selectLibrary("lib")
         let item = AudiobookshelfItem(id: "one", libraryID: "lib", title: "Original", author: "Author", narrator: "", summary: "", series: nil, duration: 100, bytes: 1000, tracks: [AudiobookshelfTrack(index: 0, title: "Audio", reference: "/abs/a.mp3", duration: 100, offset: 0, inode: "1")])
@@ -236,7 +241,9 @@ final class AudiobookshelfTests: XCTestCase {
         XCTAssertEqual(outbox.pending.first?.position, 20); XCTAssertEqual(outbox.pending.first?.listened, 0)
         outbox.record(bookID: book.id, trackIndex: 0, positionSeconds: 100, confirmedSeconds: 0, finished: true)
         XCTAssertEqual(outbox.pending.first?.finished, true)
-        let requests = await transport.requests; XCTAssertEqual(requests.count, 3, "Dirty seek and active-book exclusion must not issue another pull")
+        let requests = await transport.requests
+        XCTAssertEqual(requests.filter { $0.url?.path != "/abs/api/items/one" }.count, 3, "Dirty seek and active-book exclusion must not issue another pull")
+        XCTAssertEqual(requests.map { $0.url?.path }, ["/abs/api/me", "/abs/api/libraries", "/abs/api/items/one", "/abs/api/me/progress/one"])
     }
     @MainActor func testUncertainWriteRereadsAcceptedPositionWithoutReplayingOlderPatch() async throws {
         let root = URL.temporaryDirectory.appending(path: UUID().uuidString); defer { try? FileManager.default.removeItem(at: root) }
@@ -246,7 +253,8 @@ final class AudiobookshelfTests: XCTestCase {
         let user: [String: Any] = ["id": "reader", "permissions": [:]]
         let lists: [String: Any] = ["libraries": [["id": "lib", "name": "Library", "mediaType": "book", "folders": []]]]
         let accepted: [String: Any] = ["currentTime": 90.0, "duration": 100.0, "isFinished": false, "lastUpdate": 2]
-        let transport = try ABSFixtureTransport([user, lists, [:], [:], accepted, accepted], codes: [200, 200, 404, 500, 200, 200])
+        let transport = try ABSFixtureTransport([user, lists, expandedProgressItem, [:], [:], expandedProgressItem, accepted, accepted],
+            codes: [200, 200, 200, 404, 500, 200, 200, 200])
         let service = AudiobookshelfService(library: library, secrets: ABSFixtureSecrets(), root: root.appending(path: "ABS"), transport: transport)
         await service.connect(endpoint: "https://books.example/abs/", username: "", password: "", apiKey: "fixture"); try service.selectLibrary("lib")
         let item = AudiobookshelfItem(id: "one", libraryID: "lib", title: "Original", author: "Author", narrator: "", summary: "", series: nil, duration: 100, bytes: 1000,
@@ -264,12 +272,19 @@ final class AudiobookshelfTests: XCTestCase {
         let schema = Schema(versionedSchema: LibrarySchema.self)
         let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)])
         let library = try LibraryStore(container: container, audioRoot: root.appending(path: "Audio"))
-        let transport = try ABSFixtureTransport([["id": "reader", "permissions": ["upload": true]], ["libraries": [["id": "lib", "name": "Library", "mediaType": "book", "folders": [["id": "folder", "path": "/books"]]]]]])
+        let user: [String: Any] = ["id": "reader", "permissions": ["upload": true]]
+        let libraries: [String: Any] = ["libraries": [["id": "lib", "name": "Library", "mediaType": "book", "folders": [["id": "folder", "path": "/books"]]]]]
+        let transport = try ABSFixtureTransport([user, libraries, user, libraries, ["book": []]])
         let service = AudiobookshelfService(library: library, secrets: ABSFixtureSecrets(), root: root.appending(path: "ABS"), transport: transport)
         await service.connect(endpoint: "https://books.example/abs/", username: "", password: "", apiKey: "fixture"); try service.selectLibrary("lib")
-        let book = try library.createLocalBook(title: "Original"), input = root.appending(path: "original.mp3"); try Data([1, 2, 3]).write(to: input)
+        let book = try library.createLocalBook(title: "Original")
+        let directory = library.audioRoot.resolvingSymlinksInPath().appending(path: book.id, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let input = directory.appending(path: "original.mp3"); try Data([1, 2, 3]).write(to: input)
+        book.tracks = [AudioTrack(filename: "original.mp3", title: "Original", duration: 1, sizeBytes: 3)]
+        try library.context.save()
         let network = ABSHeldUpload()
-        let uploader = AudiobookshelfUploader(service: service) { _, _, _, _ in await network.run() }
+        let uploader = AudiobookshelfUploader(service: service, transfer: { _, _, _, _ in await network.run() })
         uploader.send(book: book, files: [AudiobookshelfUploadInput(url: input, filename: "original.mp3", mimeType: "audio/mpeg")], folderID: "folder")
         for _ in 0..<100 { if await network.waiting { break }; try await Task.sleep(for: .milliseconds(10)) }
         let waiting = await network.waiting; XCTAssertTrue(waiting)
@@ -279,6 +294,8 @@ final class AudiobookshelfTests: XCTestCase {
         await network.release()
         for _ in 0..<100 { if !uploader.busy { break }; await Task.yield() }
         XCTAssertFalse(uploader.busy); XCTAssertTrue(uploader.result?.contains("cancelled") == true)
+        XCTAssertEqual(service.receipt(bookID: book.id)?.status, .uncertain)
+        XCTAssertTrue(LibraryCloudIDs.connected(service).isEmpty)
         XCTAssertEqual(try Data(contentsOf: input), Data([1, 2, 3]))
     }
     func testMultipartUploadRejectsDuplicateNamesBeforeCreatingPayloadAndStreamsExactOriginalBytes() throws {

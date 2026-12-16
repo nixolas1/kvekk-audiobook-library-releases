@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-struct DownloadFile: Sendable, Equatable {
+struct DownloadFile: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible {
     let url: URL
     let filename: String
     var title: String? = nil
@@ -11,6 +11,28 @@ struct DownloadFile: Sendable, Equatable {
     var stableIdentity: String? = nil
     var redirectPolicy: DownloadRedirectPolicy = .publicHTTPS
     var streamRole: StreamPartRole? = nil
+    var description: String { "DownloadFile(\(redirectPolicy), redacted)" }
+    var debugDescription: String { description }
+
+    /// Queue-wide policies are convenient for a single link. A multipart Kobo
+    /// download can instead carry separate authorizations bound to each origin.
+    static func authorized(_ files: [Self], sourceID: String?, policy: DownloadRedirectPolicy? = nil) throws -> [Self] {
+        let provider: String? = sourceID.flatMap { NativeSourceProviders.ids.contains($0) ? $0 : nil }
+        if provider == nil, policy == nil, files.allSatisfy({ $0.redirectPolicy.nativeSourceID == nil }) { return files }
+        return try files.map { file in
+            var file = file
+            if let policy {
+                guard file.redirectPolicy == .publicHTTPS || file.redirectPolicy == policy else {
+                    throw DownloadFailure.invalid("This recording has conflicting download permissions. Request fresh links.")
+                }
+                file.redirectPolicy = policy
+            }
+            guard file.redirectPolicy.nativeSourceID == provider else {
+                throw DownloadFailure.invalid("The download link does not match this source. Request fresh links.")
+            }
+            return file
+        }
+    }
 }
 struct DownloadPlan: Sendable {
     let files: [DownloadFile]
@@ -52,12 +74,49 @@ struct DownloadJob: Identifiable, Codable, Sendable {
     var expectedBytes: Int64?
     var errorMessage: String?
     var acquisitionBook: SourceBook? = nil
+    var targetRecordingIdentity: String? = nil
+    var torBoxAudioDirectory: String? = nil
     var preparationProgress: Double? = nil
     var acquisitionProvider: String? = nil
     var acquisitionRequestID: String? = nil
     var torBoxAcquisition: TorBoxAcquisitionReference? = nil
     var streamFormat: ManualStreamFormat? = nil
     var streamKind: StreamAcquisition.Kind? = nil
+    static func requiresProviderRefresh(sourceID: String, acquisitionProvider: String?) -> Bool {
+        acquisitionProvider == nil && NativeSourceProviders.ids.contains(sourceID)
+    }
+    var requiresProviderRefresh: Bool {
+        Self.requiresProviderRefresh(sourceID: sourceID, acquisitionProvider: acquisitionProvider)
+    }
+    var invalidProviderReference: String? {
+        guard requiresProviderRefresh, acquisitionBook == nil || streamKind != nil else { return nil }
+        return "Remove this transfer and choose a recording from the source again."
+    }
+    /// Both new and restored jobs can publish the recording to the library.
+    /// Keep its public product page, never a delivery link or sample.
+    mutating func sanitizeProviderReference(excluding files: [DownloadFile] = []) {
+        guard requiresProviderRefresh, var offer = acquisitionBook else { return }
+        if let source = offer.sourceURL, source != offer.audioURL, source != offer.sampleURL,
+           let url = URL(string: source, encodingInvalidCharacters: false), url.query == nil,
+           (try? DownloadURLPolicy.publicHTTPS(url)) != nil, !files.contains(where: { $0.url == url }) {
+            offer.sourceURL = source
+        } else {
+            offer.sourceURL = nil
+        }
+        offer.audioURL = nil
+        offer.sampleURL = nil
+        acquisitionBook = offer
+    }
+    var providerName: String? {
+        if acquisitionProvider == "torbox" { return "TorBox" }
+        guard acquisitionProvider == nil else { return nil }
+        switch sourceID {
+        case "librofm": return "Libro.fm"
+        case "kobo": return "Kobo"
+        case "downpour": return "Downpour"
+        default: return nil
+        }
+    }
     var completedFiles: Int { descriptors.filter { $0.stagedName != nil }.count }
     var fileCount: Int { descriptors.count }
     var downloadedBytes: Int64 { Self.safeByteTotal(descriptors.compactMap { $0.transferredBytes ?? $0.completedBytes } + [receivedBytes]) }
@@ -68,17 +127,29 @@ struct DownloadJob: Identifiable, Codable, Sendable {
         }
     }
     var progress: Double? {
-        if streamKind != nil || state == .preparing { return preparationProgress }
-        guard let expectedBytes, expectedBytes > 0 else { return nil }
-        return min(1, max(0, Double(receivedBytes) / Double(expectedBytes)))
+        guard state == .downloading || state == .preparing else { return nil }
+        if streamKind != nil || state == .preparing {
+            guard let fraction = preparationProgress, fraction.isFinite, fraction > 0, fraction <= 1 else { return nil }
+            return fraction
+        }
+        guard receivedBytes > 0, let expectedBytes, expectedBytes >= receivedBytes else { return nil }
+        return Double(receivedBytes) / Double(expectedBytes)
     }
     var stageLabel: String {
+        let unit = streamFormat == nil ? "file" : "stream part"
+        let part = fileCount > 1 ? "\(unit) \(min(currentFile + 1, fileCount)) of \(fileCount)" : "audio"
         switch state {
         case .queued: return "Queued"
-        case .resolving: return acquisitionProvider == "torbox" ? "Waiting for TorBox" : "Refreshing download links"
-        case .downloading: return streamKind != nil ? "Downloading offline audio" : streamFormat == nil ? "Downloading file \(min(currentFile + 1, fileCount)) of \(fileCount)" : "Downloading stream part \(min(currentFile + 1, fileCount)) of \(fileCount)"
-        case .preparing: return streamKind != nil ? "Preparing offline audio" : streamFormat == nil ? "Preparing protected audio" : "Assembling and checking audio"
-        case .checking: return streamFormat == nil ? "Checking audio" : "Checking stream part"
+        case .resolving: return acquisitionProvider == "torbox" ? "Waiting for TorBox" : "Refreshing download links…"
+        case .downloading:
+            if streamKind != nil { return progress == nil ? "Starting offline download…" : "Downloading offline audio" }
+            if receivedBytes == 0 { return fileCount > 1 ? "Starting \(part)…" : "Starting download…" }
+            return "Downloading \(part)"
+        case .preparing:
+            if streamKind != nil { return "Preparing offline audio" }
+            if streamFormat != nil { return "Joining and checking stream parts" }
+            return fileCount > 1 ? "Preparing \(part)" : "Preparing protected audio"
+        case .checking: return "Checking \(part)"
         case .saving: return "Saving to library"
         case .paused: return "Paused"
         case .failed: return "Download needs attention"

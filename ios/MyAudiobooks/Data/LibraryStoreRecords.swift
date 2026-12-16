@@ -67,6 +67,7 @@ extension LibraryStore {
         rows.append(.object(["id": .string(mark.id), "bookId": .string(bookID), "title": .string(title), "note": .string(note),
             "trackIndex": .integer(Int64(trackIndex)), "positionMs": .integer(Self.positionMilliseconds(positionSeconds)), "createdAt": .integer(Self.milliseconds(mark.createdAt))]))
         state.portable["bookmarks"] = .array(rows); try writeState(state)
+        frogRewards?.earn(.firstBookmark)
         return mark
     }
     func removeBookmark(id: String) throws {
@@ -115,11 +116,10 @@ extension LibraryStore {
     func acquisitionTarget(for offer: SourceBook, targetBookID: String? = nil) throws -> LibraryBook {
         if let targetBookID {
             guard let target = books.first(where: { $0.id == targetBookID }) else { throw LibraryError.missingBook }
-            guard SourceBook(libraryBook: target).matchesDetailOffer(offer) else {
+            guard SourceBook(libraryBook: target).matchesDetailOffer(offer), target.matchesRedownload(offer) else {
                 throw SourceError.invalid("This recording does not match the selected book.")
             }
-            try protectRatingRecord(target)
-            try context.save()
+            try saveExistingRecording(target)
             return target
         }
         let market = offer.recordingMarketplace
@@ -128,9 +128,21 @@ extension LibraryStore {
             return !offer.isAudibleRecording || !seed.isAudibleRecording || seed.recordingMarketplace == market
         }
         let exact = books.first { $0.sourceID == offer.sourceID && $0.sourceBookID == offer.bookID && sameMarket($0) }
+        if let exact, !exact.matchesRedownload(offer) {
+            throw SourceError.invalid("This recording does not match the saved edition.")
+        }
         if exact == nil {
-            let matching = books.filter { sameMarket($0) && SourceBook(libraryBook: $0).matchesDetailOffer(offer) }
-            if matching.count == 1 { try protectRatingRecord(matching[0]); try context.save(); return matching[0] }
+            // Only an exact recording or an explicit target may replace a recording already on file.
+            let matching = books.filter { book in
+                guard sameMarket(book), book.canReceiveNewAudio, book.matchesRedownload(offer) else { return false }
+                let seed = book.sourceSeed
+                if (seed.isAudibleRecording && offer.sourceID == "audiobookbay") ||
+                   (offer.isAudibleRecording && seed.sourceID == "audiobookbay") {
+                    return LibraryListIdentity.compatible(seed, offer)
+                }
+                return seed.matchesDetailOffer(offer)
+            }
+            if matching.count == 1 { try saveExistingRecording(matching[0]); return matching[0] }
         }
         let saved = try saveCatalogBook(sourceID: offer.sourceID, sourceBookID: offer.bookID,
             title: offer.title, author: offer.author, summary: offer.summary, coverURL: offer.coverURL,
@@ -141,6 +153,16 @@ extension LibraryStore {
         return saved
     }
 
+    func saveExistingRecording(_ book: LibraryBook) throws {
+        try requireCurrent(book)
+        do {
+            try protectRatingRecord(book)
+            book.promoteToLibrary()
+            try context.save()
+            didPersistState()
+        } catch { context.rollback(); throw error }
+    }
+
     func saveCatalogBook(sourceID: String, sourceBookID: String, title: String, author: String,
                          summary: String, coverURL: String?, series: String?, narrator: String?, releaseDate: String?,
                          durationSeconds: Double, sizeBytes: Int64, marketplace: String? = nil, matchMarketplace: Bool = false) throws -> LibraryBook {
@@ -149,6 +171,7 @@ extension LibraryStore {
         }
         if let book = books.first(where: { $0.sourceID == sourceID && $0.sourceBookID == sourceBookID && (!matchMarketplace || $0.sourceSeed.recordingMarketplace == marketplace) }) {
             try protectRatingRecord(book)
+            book.promoteToLibrary()
             // Same source recording only: fill omissions without replacing local audio/progress.
             if book.summary.isEmpty { book.summary = summary }
             if book.coverURL == nil { book.coverURL = coverURL }
@@ -162,6 +185,7 @@ extension LibraryStore {
         }
         let book = LibraryBook(title: title, author: author)
         book.sourceID = sourceID; book.sourceBookID = sourceBookID; book.summary = summary
+        if let marketplace { book.sourceMarketplace = marketplace }
         book.coverURL = coverURL; book.series = series; book.narrator = narrator; book.releaseDate = releaseDate
         book.recordingDurationSeconds = durationSeconds; book.recordingSizeBytes = sizeBytes
         context.insert(book)

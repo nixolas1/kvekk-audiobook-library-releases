@@ -40,6 +40,6 @@ struct DiscoveryProjection {
         Set(store.books.filter(\.finished).map { $0.sourceSeed.workKey })
     }
     @MainActor static func hiddenKeys(_ store: LibraryStore) -> Set<String> {
-        Set(store.discoveryFeedback.filter { $0["verdict"]?.string == "hidden" }.compactMap { $0["workKey"]?.string }).union(finishedWorkKeys(store))
+        DiscoveryRules.hiddenKeys(store.discoveryFeedback).union(finishedWorkKeys(store))
     }
 }

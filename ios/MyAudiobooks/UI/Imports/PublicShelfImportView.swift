@@ -16,7 +16,7 @@ struct PublicShelfImportView: View {
     @Environment(\.listenerPalette) private var palette
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        List {
+        ListenerList {
             Section {
                 Text("Import books from your public shelves. Existing audio, listening progress and completion stay as they are.")
                     .font(ListenerTypography.bodyMedium).foregroundStyle(palette.onSurfaceVariant)

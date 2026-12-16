@@ -72,7 +72,7 @@ struct SeriesPicksView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(tab == "rank" ? "Your taste, from S to F" : tab == "community" ? "The community’s favourites" : picks.ranks.isEmpty ? "Start with a few favourites" : "What to listen to next").font(ListenerTypography.serif(22))
                             Text(tab == "rank" ? "S is a favourite; F is not for you. Owning or finishing a book never gives it a rating." : tab == "community" ? "Based on \(engine.catalog.lists.count) public tier lists. This is a dated snapshot, not a live chart." : picks.ranks.isEmpty ? "LitRPG and progression fantasy, starting with community picks. Rank series you know to make these personal." : "\(picks.ranks.count) ranked · Saved on this phone. Ranked series and series you’ve started are left out.").font(ListenerTypography.bodyMedium).foregroundStyle(palette.onSurfaceVariant)
-                            if tab == "picks" && picks.ranks.isEmpty { Button("Rank your favourites") { tab = "rank"; scope = matchingBookIDs.isEmpty ? "all" : "library" }.buttonStyle(.borderedProminent).foregroundStyle(palette.onPrimary) }
+                            if tab == "picks" && picks.ranks.isEmpty { Button("Rank your favourites") { tab = "rank"; scope = matchingBookIDs.isEmpty ? "all" : "library" }.listenerProminent() }
                             if tab == "rank" {
                                 ListenerSearchField(text: $query, placeholder: "Search series or author", submit: {})
                                 ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 8) { ForEach([("all", "All series"), ("library", "In library"), ("tiers", "My tiers")], id: \.0) { key, label in ListenerChip(title: label, selected: scope == key) { scope = key } } } }
@@ -106,7 +106,7 @@ struct SeriesPicksView: View {
                         Text("Series picks").font(ListenerTypography.serif(22))
                         Text("Rank favourite series from S to F, then find recommendations from story tags and community lists.").font(ListenerTypography.bodyMedium).foregroundStyle(palette.onSurfaceVariant)
                         Text("Load the community catalog once. Rankings and recommendations work offline afterward.").font(ListenerTypography.bodyMedium).foregroundStyle(palette.onSurfaceVariant)
-                        Button("Load community catalog") { Task { await picks.load(download: true) } }.buttonStyle(.borderedProminent).foregroundStyle(palette.onPrimary).disabled(picks.isLoading)
+                        Button("Load community catalog") { Task { await picks.load(download: true) } }.listenerProminent().disabled(picks.isLoading)
                     }
                     if picks.isLoading { ProgressView("Loading community catalog…") }
                     if let error = picks.errorMessage { Text(error).foregroundStyle(.red) }
@@ -119,7 +119,7 @@ struct SeriesPicksView: View {
         }
         .navigationDestination(item: $searching) { target in CatalogBrowseView(query: target.title, kind: "series", catalog: catalog, store: library, player: player, showPlayer: Binding(get: { false }, set: { if $0 { openPlayer() } })) }
         .sheet(isPresented: $about) {
-            ScrollView { VStack(alignment: .leading, spacing: 16) { Text("About these picks").font(ListenerTypography.serif(24)); Text("Picks combine community rankings, your S–F tiers and story tags. This is a dated snapshot; recordings are found through your enabled sources."); Link("Loot Table and MIT attribution", destination: URL(string: "https://github.com/Feanaroo/loot-table")!); if let url = Bundle.main.url(forResource: "LootTable-LICENSE", withExtension: "txt"), let text = try? String(contentsOf: url) { Text(text).font(ListenerTypography.bodySmall) }; Button("Close", systemImage: "xmark") { about = false } }.padding(24) }.listenerPage().environment(\.listenerPalette, palette)
+            ScrollView { VStack(alignment: .leading, spacing: 16) { Text("About these picks").font(ListenerTypography.serif(24)); Text("Picks combine community rankings, your S–F tiers and story tags. This is a dated snapshot; recordings are found through your enabled sources."); Link("Loot Table and MIT attribution", destination: URL(string: "https://github.com/Feanaroo/loot-table")!); if let url = Bundle.main.url(forResource: "LootTable-LICENSE", withExtension: "txt"), let text = try? String(contentsOf: url, encoding: .utf8) { Text(text).font(ListenerTypography.bodySmall) }; Button("Close", systemImage: "xmark") { about = false } }.padding(24) }.listenerPage().environment(\.listenerPalette, palette)
         }
         .alert("Series picks", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) { Button("OK") { message = nil } } message: { Text(message ?? "") }
     }

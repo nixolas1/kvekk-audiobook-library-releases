@@ -27,19 +27,22 @@ final class NativeTorrentPublicDiscoveryTests: XCTestCase {
             XCTAssertFalse(metadata.files.isEmpty)
             // Never select files or call download. Metadata checkpoints may be written;
             // no nonmetadata file may contain payload bytes.
-            if let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]) {
-                for case let url as URL in files {
-                    let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
-                    if values.isRegularFile == true, !["metadata.resume", "metadata.resume.tmp"].contains(url.lastPathComponent) {
-                        XCTAssertEqual(values.fileSize ?? 0, 0, "Metadata lookup must not write ISO payload")
-                    }
-                }
-            }
+            try assertNoPayload(in: root)
         } catch {
             let status = await engine.discoveryStatus()
             await engine.cancel()
             record(status)
             throw error
+        }
+    }
+    private func assertNoPayload(in root: URL) throws {
+        if let files = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]) {
+            for case let url as URL in files {
+                let values = try url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+                if values.isRegularFile == true, !["metadata.resume", "metadata.resume.tmp"].contains(url.lastPathComponent) {
+                    XCTAssertEqual(values.fileSize ?? 0, 0, "Metadata lookup must not write ISO payload")
+                }
+            }
         }
     }
     private func record(_ status: NativeTorrentDiscoveryStatus?) {

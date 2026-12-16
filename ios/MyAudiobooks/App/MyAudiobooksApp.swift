@@ -4,11 +4,13 @@ import SwiftData
 @main struct MyAudiobooksApp: App {
     private let container: ModelContainer?
     private let store: LibraryStore?
-    private let startupError: String?
+    private let recoverySource: LibraryRecoverySource?
     private let preferences: UserDefaults
     private let welcome: WelcomeState
     private let covers: UserCoverStore?
     @State private var player: PlaybackService
+    private let initialPlaybackIntent: UUID
+    @State private var weeklyBackup: WeeklyBackupManager? = nil
     @State private var downloads: DownloadStore?
     @State private var torrents: NativeTorrentStore?
     @State private var torBox: TorBoxAccountService
@@ -31,6 +33,7 @@ import SwiftData
     @State private var manualCleanupError: String?
     @State private var sourceInstallError: String?
     @State private var showPlayer = false
+    @State private var launchDestinationClaimed = false
     @State private var marketplaceRoute: MarketplaceRoute?
     @Environment(\.scenePhase) private var scenePhase
 
@@ -55,7 +58,7 @@ import SwiftData
         self._torBox = State(initialValue: torBox)
         let audibleAccounts = AudibleAccountService(defaults: preferences, keychainNamespace: accountNamespace)
         self._accounts = State(initialValue: audibleAccounts)
-        let libbyAccount = LibbyAccountService(secrets: KeychainAccountSecretStore(namespace: accountNamespace))
+        let libbyAccount = LibbyAccountService(secrets: KeychainAccountSecretStore(namespace: accountNamespace), preferences: preferences)
         self._libby = State(initialValue: libbyAccount)
         self.preferences = preferences
         self._languagePreferences = State(initialValue: LanguagePreferences(defaults: preferences))
@@ -64,6 +67,7 @@ import SwiftData
         self._releaseAgenda = State(initialValue: agenda)
         self.releaseNotificationDelegate = ReleaseNotificationDelegate(store: agenda)
         let playback = PlaybackService(defaults: preferences)
+        initialPlaybackIntent = playback.manualIntentGeneration
         self._player = State(initialValue: playback)
         let sourceAccounts = HTMLSourceAccountService(secrets: KeychainAccountSecretStore(namespace: accountNamespace))
         self._sourceAccounts = State(initialValue: sourceAccounts)
@@ -72,13 +76,26 @@ import SwiftData
         #if DEBUG
         if launchArguments.contains("-source-fixtures") { client = SourceClient(transport: FixtureSourceTransport(bundle: .main), htmlPages: FixtureHTMLSourcePageProvider(bundle: .main, localTorrent: SourceFixturePolicy.localTorrentAllowed), allowLocalTorrentFixture: SourceFixturePolicy.localTorrentAllowed) }
         #endif
-        let catalog = SourceCatalog(client: client, defaults: preferences, accountService: sourceAccounts)
+        // Isolated source fixtures must never fall through to a real account
+        // adapter, even when the test searches every enabled catalog.
+        var useNativeAccounts = true
         #if DEBUG
+        useNativeAccounts = !launchArguments.contains("-source-fixtures")
+        #endif
+        let providers = useNativeAccounts ? NativeSourceProviders.make(defaults: preferences,
+            secrets: KeychainAccountSecretStore(namespace: accountNamespace)) : []
+        let catalog = SourceCatalog(client: client, defaults: preferences, accountService: sourceAccounts, nativeProviders: providers)
+        #if DEBUG
+        if !useNativeAccounts && SourceFixturePolicy.localTorrentAllowed {
+            catalog.acceptTerms("audiobookbay")
+            catalog.setEnabled("audiobookbay", true)
+        }
         if accountNamespace.hasPrefix("qa."), launchArguments.contains("-seed-series-read-fixture") {
             catalog.enabledIDs = []
         }
         #endif
         self._catalog = State(initialValue: catalog)
+        var pendingRecovery: LibraryRecoverySource?
         do {
             let schema = Schema(versionedSchema: LibrarySchema.self)
             var configuration = ModelConfiguration(schema: schema)
@@ -97,19 +114,23 @@ import SwiftData
                 audioRoot = root.appending(path: "Audio", directoryHint: .isDirectory)
             }
             #endif
+            pendingRecovery = LibraryRecoverySource(storeURL: configuration.url, namespace: accountNamespace)
             let container = try ModelContainer(for: schema, migrationPlan: LibraryMigrationPlan.self, configurations: [configuration])
-            let store = try LibraryStore(container: container, audioRoot: audioRoot)
+            let store = try LibraryStore(container: container, audioRoot: audioRoot, frogRewards: playback.listeningActivity.frogRewards)
             self.container = container
             self.store = store
+            self._weeklyBackup = State(initialValue: WeeklyBackupManager(store: store, player: playback,
+                defaults: preferences, backgroundEnabled: accountNamespace == "personal"))
             self._libbyDownloads = State(initialValue: LibbyDownloadCoordinator(account: libbyAccount, library: store,
-                root: store.audioRoot.deletingLastPathComponent().appending(path: "LibbyDownloads")))
+                root: store.audioRoot.deletingLastPathComponent().appending(path: "LibbyDownloads"), defaults: preferences))
             let abs = AudiobookshelfService(library: store, secrets: KeychainAccountSecretStore(namespace: accountNamespace),
                 root: store.audioRoot.deletingLastPathComponent().appending(path: "Audiobookshelf"))
             self._audiobookshelf = State(initialValue: abs)
             let absProgress = AudiobookshelfProgressOutbox(service: abs, defaults: preferences)
             self._audiobookshelfProgress = State(initialValue: absProgress)
-            playback.onConfirmedListening = { [weak absProgress] bookID, track, position, elapsed in
-                absProgress?.record(bookID: bookID, trackIndex: track, positionSeconds: position, confirmedSeconds: elapsed)
+            playback.onConfirmedListening = { [weak absProgress, weak playback] bookID, track, position, elapsed in
+                absProgress?.record(bookID: bookID, trackIndex: track, positionSeconds: position, confirmedSeconds: elapsed,
+                    startPositionSeconds: playback?.lastConfirmedStartPosition, startedAt: playback?.lastConfirmedStartedAt)
             }
             playback.onPlaybackPositionIntent = { [weak absProgress] bookID, track, position, finished in
                 absProgress?.record(bookID: bookID, trackIndex: track, positionSeconds: position, confirmedSeconds: 0, finished: finished)
@@ -120,7 +141,9 @@ import SwiftData
                 root: abs.root.appending(path: "Downloads")))
             self.covers = UserCoverStore(root: store.audioRoot.deletingLastPathComponent())
             let downloadNetworkPolicy = DownloadNetworkPolicy(library: store)
-            self._downloads = State(initialValue: DownloadStore(library: store, defaults: preferences, networkPolicy: downloadNetworkPolicy))
+            let downloads = DownloadStore(library: store, defaults: preferences, networkPolicy: downloadNetworkPolicy)
+            self._downloads = State(initialValue: downloads)
+            catalog.connectDownloads(downloads, store: store)
             var allowTorrentFixture = false
             #if DEBUG
             allowTorrentFixture = accountNamespace.hasPrefix("qa.") && launchArguments.contains("-torrent-fixture")
@@ -129,7 +152,23 @@ import SwiftData
             self._torrents = State(initialValue: NativeTorrentStore(library: store, defaults: preferences, networkPolicy: downloadNetworkPolicy,
                 engineFactory: { NativeTorrentEngine(allowLocalFixture: fixturePermission) }))
             self._torBoxTransfers = State(initialValue: TorBoxTransferStore(account: torBox, library: store, defaults: preferences))
-            self.startupError = nil
+            self.recoverySource = nil
+
+            // A car scene can request playback before the phone window mounts.
+            playback.onCheckpoint = { [weak store] id, track, position in
+                store?.checkpoint(bookID: id, trackIndex: track, position: position)
+            }
+            playback.onPlaybackStarted = { [weak store] id in
+                store?.markPlayed(bookID: id)
+            }
+            playback.onHistoryEvent = { [weak store] event in
+                do { try store?.recordHistory(event: event) } catch { store?.errorMessage = error.localizedDescription }
+            }
+            playback.onCompleted = { [weak store] id in
+                guard let store, let book = store.books.first(where: { $0.id == id }) else { return }
+                store.setFinished(book, true)
+            }
+            CarPlaySceneDelegate.configure(store: store, player: playback, covers: self.covers)
         } catch {
             self._libbyDownloads = State(initialValue: nil)
             self._audiobookshelf = State(initialValue: nil)
@@ -141,13 +180,16 @@ import SwiftData
             self.container = nil
             self.store = nil
             self.covers = nil
-            self.startupError = error.localizedDescription
+            self.recoverySource = pendingRecovery
         }
     }
     var body: some Scene {
         WindowGroup {
             if let store, let downloads, let torBoxTransfers, let torrents {
-                RootView(store: store, player: player, catalog: catalog, preferences: preferences, welcome: welcome, setupSuspended: marketplaceRoute != nil, showPlayer: $showPlayer)
+                RootView(store: store, player: player, catalog: catalog, preferences: preferences, welcome: welcome,
+                         setupSuspended: marketplaceRoute != nil, showPlayer: $showPlayer,
+                         onDestinationSelected: { launchDestinationClaimed = true })
+                    .background(LibbyBrowserPresentationHost())
                     .environment(\.userCovers, covers)
                     .environment(store)
                     .environment(accounts)
@@ -166,8 +208,10 @@ import SwiftData
                     .environment(torBox)
                     .environment(torBoxTransfers)
                     .environment(downloads)
+                    .environment(catalog)
                     .environment(torrents)
                     .environment(player)
+                    .environment(weeklyBackup)
                     .defaultAppStorage(preferences)
                     .alert("Source link", isPresented: Binding(get: { sourceInstallError != nil }, set: { if !$0 { sourceInstallError = nil } })) {
                         Button("OK") { sourceInstallError = nil }
@@ -184,13 +228,19 @@ import SwiftData
                     .onChange(of: accounts.market.id) { _, market in releaseAgenda.reconcileScope(enabled: catalog.enabledIDs, market: market) }
                     .onChange(of: scenePhase) { _, phase in
                         player.setSceneActive(phase == .active)
-                        if phase == .active { releaseAgenda.reconcileScope(enabled: catalog.enabledIDs, market: accounts.market.id) }
+                        audiobookshelfProgress?.setActive(phase == .active)
+                        if phase == .active {
+                            catalog.sceneBecameActive()
+                            weeklyBackup?.sceneBecameActive()
+                            releaseAgenda.reconcileScope(enabled: catalog.enabledIDs, market: accounts.market.id)
+                        }
                         if phase != .active { player.checkpointProgress() }
                         if phase == .background { libbyDownloads?.handleBackground(); audiobookshelfDownloads?.handleBackground() }
                     }
                     .onChange(of: audiobookshelf?.generation) { _, _ in audiobookshelfDownloads?.disconnect(); audiobookshelfUploader?.cancel(); player.invalidateRemotePlayback() }
                     .onChange(of: libby.accountGeneration) { _, _ in libbyDownloads?.accountChanged() }
                     .onOpenURL { url in
+                        launchDestinationClaimed = true
                         let target: URL
                         do { target = try SourceInstallLinkRouter.parse(url).url }
                         catch { sourceInstallError = error.localizedDescription; return }
@@ -206,10 +256,11 @@ import SwiftData
                                 .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Done") { marketplaceRoute = nil } } }
                         }
                     }
-                    .task {
+                    .task { [store, downloads, torBoxTransfers] in
                         do { try manualAudio.removeLocatorsForMissingBooks(library: store) }
                         catch { manualCleanupError = "A private download link could not be cleaned up. Try again after reopening the app." }
                         player.setSceneActive(scenePhase == .active)
+                        if scenePhase == .active { weeklyBackup?.sceneBecameActive() }
                         accounts.onLibrarySnapshot = { [weak store] snapshot in
                             guard let store else { throw LibraryError.missingBook }
                             _ = try AudibleLibrarySyncCoordinator(store: store).apply(snapshot)
@@ -221,7 +272,8 @@ import SwiftData
                             torBoxTransfers?.accountChanged()
                             downloads?.discardTransientPlans(acquisitionProvider: "torbox")
                         }
-                        downloads.resolve = { [weak store, weak downloads = downloads, networkPolicy = downloads.networkPolicy] job in
+                        downloads.resolve = { [weak store, weak downloads, networkPolicy = downloads.networkPolicy,
+                                                manualAudio, torBox, catalog, accounts] job in
                             if job.acquisitionProvider == ManualAudioStore.provider {
                                 guard let store else { throw LibraryError.missingBook }
                                 return try await manualAudio.refreshedPlan(job: job, library: store, networkPolicy: networkPolicy)
@@ -233,6 +285,13 @@ import SwiftData
                             if job.acquisitionProvider == "direct" {
                                 guard let downloads else { throw SourceError.unknownSource }
                                 return try downloads.directPlan(for: job)
+                            }
+                            if let provider = catalog.provider(job.sourceID) {
+                                guard let offer = job.acquisitionBook, offer.sourceID == job.sourceID,
+                                      offer.bookID == job.sourceBookID, job.libraryRecordID == book.persistentModelID else {
+                                    throw DownloadFailure.invalid("This recording no longer matches its saved download.")
+                                }
+                                if let plan = try await provider.refreshDownload(job) { return plan }
                             }
                             if ["audible", "audible.owned"].contains(job.sourceID) {
                                 if let offer = job.acquisitionBook {
@@ -262,19 +321,6 @@ import SwiftData
                             return DownloadPlan(files: selected.map { DownloadFile(url: $0.url, filename: $0.url.lastPathComponent, title: $0.title, expectedBytes: $0.expectedBytes) }, allowedHosts: package.hosts)
                         }
 
-                        player.onCheckpoint = { [weak store] id, track, position in
-                            store?.checkpoint(bookID: id, trackIndex: track, position: position)
-                        }
-                        player.onPlaybackStarted = { [weak store] id in
-                            store?.markPlayed(bookID: id)
-                        }
-                        player.onHistoryEvent = { [weak store] event in
-                            do { try store?.recordHistory(event: event) } catch { store?.errorMessage = error.localizedDescription }
-                        }
-                        player.onCompleted = { [weak store] id in
-                            guard let store, let book = store.books.first(where: { $0.id == id }) else { return }
-                            store.setFinished(book, true)
-                        }
                         #if DEBUG
                         if preferences !== UserDefaults.standard,
                            ProcessInfo.processInfo.arguments.contains("-seed-series-read-fixture"), store.books.isEmpty {
@@ -295,7 +341,16 @@ import SwiftData
                             await store.importAudio([fixture])
                         }
                         if ProcessInfo.processInfo.arguments.contains("-seed-fixture"), store.books.isEmpty {
-                            do { await store.importAudio([try AudioFixture.make()]) }
+                            do {
+                                let bookID = await store.importAudio([try AudioFixture.make()])
+                                // Only a validated -qa-library UUID selects a nonstandard suite.
+                                if let bookID, let covers, preferences !== UserDefaults.standard,
+                                   ProcessInfo.processInfo.arguments.contains("-seed-fixture-cover") {
+                                    try await covers.replace(data: AudioFixture.cover(), bookID: bookID) {
+                                        store.books.contains { $0.id == bookID }
+                                    }
+                                }
+                            }
                             catch { store.errorMessage = error.localizedDescription }
                         }
                         if ProcessInfo.processInfo.arguments.contains("-qa-player-presentation"),
@@ -310,9 +365,13 @@ import SwiftData
                             showPlayer = player.seedPresentation(bookID: book.id, title: book.title, trackDurations: durations, position: 2, chapters: chapters)
                         }
                         #endif
-                        if player.currentBookID == nil,
-                           let book = store.books.filter({ !$0.finished && $0.lastPlayedAt != nil && store.hasAudio($0) })
-                            .max(by: { ($0.lastPlayedAt ?? .distantPast) < ($1.lastPlayedAt ?? .distantPast) }) {
+                        guard !Task.isCancelled, !launchDestinationClaimed else { return }
+                        launchDestinationClaimed = true
+                        let competing = showPlayer || player.currentBookID != nil || player.manualIntentGeneration != initialPlaybackIntent ||
+                            marketplaceRoute != nil ||
+                            releaseAgenda.pendingRoute != nil || welcome.disposition == .pending || sourceInstallError != nil ||
+                            manualCleanupError != nil
+                        if let book = store.lastListenToRestore(competingDestination: competing) {
                             do { try player.load(bookID: book.id, title: book.title, urls: store.urls(for: book),
                                                  trackIndex: book.trackIndex, positionSeconds: book.positionSeconds, trackTitles: book.tracks.map(\.title))
                                 showPlayer = true
@@ -321,11 +380,7 @@ import SwiftData
                         }
                     }
             } else {
-                ContentUnavailableView {
-                    Label("Library could not open", systemImage: "externaldrive.badge.exclamationmark")
-                } description: {
-                    Text("Your saved data has been kept. Close and reopen the app to retry.\n\(startupError ?? "")")
-                }
+                LibraryRecoveryView(source: recoverySource)
             }
         }
     }

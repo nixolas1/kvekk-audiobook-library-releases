@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct PlayerIconButton: View {
+    @Environment(\.isEnabled) private var enabled
     let symbol: String
     let label: String
     var size: CGFloat = 48
@@ -9,6 +10,7 @@ struct PlayerIconButton: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) { Label(label, systemImage: symbol).labelStyle(.iconOnly).font(.title3)
+            .opacity(enabled ? 1 : 0.38)
             .frame(minWidth: max(44, size), minHeight: max(44, size)).contentShape(Rectangle()) }
             .buttonStyle(.borderless).accessibilityLabel(label)
     }
@@ -88,6 +90,43 @@ struct PlayerSlider: View {
             if let step { Slider(value: $value, in: bounds, step: step, onEditingChanged: onEditingChanged) }
             else { Slider(value: $value, in: bounds, onEditingChanged: onEditingChanged) }
         }.frame(minHeight: 44)
+    }
+}
+
+/// Fade the runway, leaving the native slider, thumb and touch target intact.
+/// Clip the gradient to the visible scope instead of moving a later stop to its edge.
+struct SleepTimelineStyle: ViewModifier {
+    let mark: SleepStopMark?
+    @Environment(\.layoutDirection) private var direction
+
+    func body(content: Content) -> some View {
+        content.mask {
+            if let mark {
+                GeometryReader { proxy in
+                    LinearGradient(stops: stops(mark), startPoint: .leading, endPoint: .trailing)
+                    // Keep the handle opaque even when it's close to the stop.
+                    Circle().fill(.white).frame(width: 36, height: 36)
+                        .position(x: coordinate(mark.from, width: proxy.size.width), y: proxy.size.height / 2)
+                }
+            } else { Rectangle().fill(.white) }
+        }.overlay {
+            if let mark, mark.visible {
+                GeometryReader { proxy in
+                    Circle().fill(.primary).frame(width: 6, height: 6)
+                        .position(x: coordinate(mark.to, width: proxy.size.width), y: proxy.size.height / 2)
+                }.allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+    }
+
+    private func coordinate(_ fraction: Double, width: CGFloat) -> CGFloat {
+        let position = min(max(4, width * fraction), max(4, width - 4))
+        return direction == .rightToLeft ? width - position : position
+    }
+
+    private func stops(_ mark: SleepStopMark) -> [Gradient.Stop] {
+        let fractions = [0, mark.from, min(1, mark.to), min(1, mark.recoverTo), 1]
+        return fractions.map { Gradient.Stop(color: .white.opacity(mark.opacity(at: $0)), location: $0) }
     }
 }
 

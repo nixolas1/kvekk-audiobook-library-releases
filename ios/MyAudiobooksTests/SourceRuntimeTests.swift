@@ -113,11 +113,23 @@ private struct RefusingTransport: SourceTransport {
         let record = try JSONDecoder().decode(SourceJSON.self, from: resource("archive-metadata-pride-and-prejudice"))
         let seed = try XCTUnwrap(source.map(record, block: source.raw["details"], base: sample(id: "prideandprejudice_1005_librivox")))
         XCTAssertEqual(seed.author, "Jane Austen")
+        XCTAssertEqual(seed.sizeBytes, 0, "Archive item_size includes other renditions and non-audio files")
         let plan = try await client.resolve(seed, package: source)
         guard case .files(let files) = plan else { return XCTFail("Expected chapter files") }
         XCTAssertEqual(files.count, 4)
         XCTAssertEqual(files.map(\.url.lastPathComponent), (1...4).map { "prideandprejudice_0\($0)_austen.mp3" })
         XCTAssertTrue(files.allSatisfy { ($0.expectedBytes ?? 0) > 0 })
+        XCTAssertEqual(files.compactMap(\.expectedBytes).reduce(0, +), 25_291_264)
+    }
+    func testArchiveSizeExceptionDoesNotDiscardAnActualRecordingSize() throws {
+        let source = try package("librivox-archive")
+        let record = SourceJSON.object(["audio_bytes": .number(700), "item_size": .number(900)])
+        let block = SourceJSON.object(["fields": .object(["sizeBytes": .string("audio_bytes")])])
+        let recording = try XCTUnwrap(source.map(record, block: block, base: sample(id: "recording")))
+        XCTAssertEqual(recording.sizeBytes, 700)
+        XCTAssertEqual(try source.map(record, block: source.raw["details"], base: recording)?.sizeBytes, 700)
+        let other = try SourcePackage(data: data(minimal()))
+        XCTAssertEqual(try other.map(record, block: source.raw["details"], base: recording)?.sizeBytes, 900)
     }
     func testLibbyPreservesRecordingFactsAndResolvesExactAction() async throws {
         let libby = try package("deichman-libby")

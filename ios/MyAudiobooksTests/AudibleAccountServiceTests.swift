@@ -70,6 +70,62 @@ private actor GatedAudibleTransport: AudibleTransport {
             "extensions": ["customer_info": ["user_id": "synthetic-customer"]]]]])
     }
     private func callback() -> URL { URL(string: "https://www.amazon.com/ap/maplanding?openid.oa2.authorization_code=synthetic")! }
+    func testEveryStoreRestoresTheSameIdentityAndUsesItsOwnAccountAndCatalogHosts() async throws {
+        let expected: [(String, String, String)] = [
+            ("us", "com", "AF2M0KC94RCEA"), ("uk", "co.uk", "A2I9A3Q2GNFNGQ"),
+            ("de", "de", "AN7V1F1VY261K"), ("ca", "ca", "A2CQZ5RBY40XE"),
+            ("br", "com.br", "A10J1VAYUDTYRN"), ("fr", "fr", "A2728XDNODOQ8T"),
+            ("it", "it", "A2N7FU2W2BU2ZC"), ("es", "es", "ALMIKO4SZCSAR"),
+            ("au", "com.au", "AN7EY7DTAW63G"), ("in", "in", "AJO3FBRUE6J4S"),
+            ("jp", "co.jp", "A1QAP3MOU4173J")
+        ]
+        let package = try AudibleCatalog.package()
+        XCTAssertEqual(AudibleMarket.all.map(\.id), expected.map { $0.0 })
+        XCTAssertEqual(package.hosts.count, expected.count * 2)
+        let secrets = SyntheticSecretStore(), settings = defaults()
+        for (id, domain, marketplaceID) in expected {
+            let market = try XCTUnwrap(AudibleMarket.all.first { $0.id == id })
+            let apiHost = "api.audible." + domain, registrationHost = "api.amazon." + domain
+            XCTAssertTrue(package.hosts.isSuperset(of: [apiHost, "www.audible." + domain]))
+            let transport = SyntheticAudibleTransport([
+                try registration(),
+                try response(["access_token": "synthetic-refreshed", "expires_in": 3600]),
+                try response(["items": []]), try metadata(),
+                try response(["error_code": "000307"], status: 400),
+                try response([:])
+            ])
+            let login = AudibleAccountService(defaults: settings, secretStore: secrets, transport: transport,
+                now: { Date(timeIntervalSince1970: 1000) })
+            try login.selectMarket(market)
+            let attempt = try login.beginLogin()
+            let query = URLComponents(url: attempt.url, resolvingAgainstBaseURL: false)?.queryItems
+            XCTAssertEqual(query?.first(where: { $0.name == "marketPlaceId" })?.value, marketplaceID)
+            XCTAssertEqual(attempt.url.host, "www.amazon." + domain)
+            let wrongDomain = id == "us" ? "co.uk" : "com"
+            let wrong = try XCTUnwrap(URL(string: "https://www.amazon.\(wrongDomain)/ap/maplanding?openid.oa2.authorization_code=synthetic"))
+            XCTAssertThrowsError(try AudibleProtocol.callbackCode(wrong, attempt: attempt))
+            let url = try XCTUnwrap(URL(string: "https://www.amazon.\(domain)/ap/maplanding?openid.oa2.authorization_code=synthetic"))
+            try await login.completeLogin(callbackURL: url, attemptID: attempt.id)
+            XCTAssertNotNil(try secrets.read(account: "audible." + id))
+            let restored = AudibleAccountService(defaults: settings, secretStore: secrets, transport: transport,
+                now: { Date(timeIntervalSince1970: 5000) })
+            XCTAssertTrue(restored.isSignedIn)
+            XCTAssertEqual(restored.market, market)
+            try await restored.refreshLibrary()
+            let info = try await restored.downloadInfo(asin: "B012345678", marketID: id)
+            XCTAssertEqual(info.estimatedSourceBytes, 123)
+            guard case .unsupported = try await restored.downloadLicense(asin: "B012345678", marketID: id) else {
+                return XCTFail("Unexpected license response")
+            }
+            try await restored.signOut()
+            XCTAssertNil(try secrets.read(account: "audible." + id))
+            let requests = await transport.requests
+            XCTAssertEqual(requests.compactMap { $0.url?.host },
+                           [registrationHost, registrationHost, apiHost, apiHost, apiHost, registrationHost])
+            XCTAssertEqual(requests.compactMap { $0.url?.path }, ["/auth/register", "/auth/token", "/1.0/library",
+                "/1.0/content/B012345678/metadata", "/1.0/content/B012345678/licenserequest", "/auth/deregister"])
+        }
+    }
     func testLegacyAAXRequestSequenceAndActivationByteOrder() async throws {
         let current = try credential()
         var activation = Data(repeating: 0, count: 0x240)

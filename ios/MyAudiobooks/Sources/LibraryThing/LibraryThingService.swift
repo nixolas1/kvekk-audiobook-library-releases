@@ -18,7 +18,7 @@ import CryptoKit
     private struct Cache: Codable { let at: Date; let candidates: [LibraryThingCandidate]; var contribution: LibraryThingContribution? }
     init(defaults: UserDefaults, secretStore: any AccountSecretStore = KeychainAccountSecretStore(),
          http: any LibraryThingHTTP = NativeLibraryThingHTTP(), bibliography: (any LibraryThingBibliography)? = nil,
-         root: URL? = nil, now: @escaping @Sendable () -> Date = Date.init) {
+         root: URL? = nil, now: @escaping @Sendable () -> Date = { Date() }) {
         self.defaults = defaults; self.secrets = secretStore; self.http = http
         self.bibliography = bibliography ?? OpenLibraryThingBibliography(http: http); self.now = now
         let restoredRevision = defaults.string(forKey: "librarything.revision.v1").flatMap(UUID.init(uuidString:)) ?? UUID()

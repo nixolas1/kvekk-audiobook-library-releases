@@ -33,7 +33,7 @@ final class CastHTTPServer: @unchecked Sendable {
     func start() async throws {
         guard let address=addressProvider() else { throw CastMediaError.noWiFi }
         try await withCheckedThrowingContinuation { (result:CheckedContinuation<Void,Error>) in
-            queue.async {
+            queue.async { [self] in
                 do {
                     let parameters=NWParameters.tcp
                     if let interfaceType=self.interfaceType { parameters.requiredInterfaceType = interfaceType }

@@ -1,33 +1,157 @@
+import CoreFoundation
 import Foundation
 
 enum LibbyProtocol {
     static func trustedPlayer(_ url: URL) -> Bool {
         guard url.scheme == "https", url.user == nil, url.password == nil, url.port == nil || url.port == 443,
               let host = url.host?.lowercased() else { return false }
+        guard !host.hasPrefix("."), !host.contains("..") else { return false }
         return host.hasSuffix(".libbyapp.com") || host.hasSuffix(".overdrive.com")
+            || host.hasSuffix(".listen.libbyshelf.com")
     }
-    static func loans(_ root: [String: Any]) throws -> [LibbyLoan] {
-        guard let entries = root["loans"] as? [[String: Any]], entries.count <= 2000 else { throw LibbyError.invalidResponse }
-        let cards = root["cards"] as? [[String: Any]] ?? []
+
+    static func validCardID(_ value: String) -> Bool {
+        value.range(of: #"^[A-Za-z0-9_-]{1,256}\z"#, options: .regularExpression) != nil
+    }
+
+    static func validTitleID(_ value: String) -> Bool {
+        value.range(of: #"^[0-9]{1,40}\z"#, options: .regularExpression) != nil
+    }
+
+    static func text(_ raw: Any?, limit: Int = 200) -> String? {
+        guard let value = (raw as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !value.isEmpty, value != "null", value.count <= limit,
+              !value.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { return nil }
+        return value
+    }
+
+    static func number(_ raw: Any?) -> Int? {
+        guard let value = raw as? NSNumber, CFGetTypeID(value) != CFBooleanGetTypeID(),
+              let result = Int(value.stringValue), result >= 0 else { return nil }
+        return result
+    }
+
+    static func identifier(_ raw: Any?) -> String? {
+        text(raw, limit: 256) ?? number(raw).map { String($0) }
+    }
+
+    static func period(_ raw: Any?) -> LibbyPeriod? {
+        guard let pair = raw as? [Any], pair.count == 2, let amount = number(pair.first), amount > 0,
+              let units = pair.last as? String, ["days", "hours"].contains(units) else { return nil }
+        return LibbyPeriod(amount: amount, units: units)
+    }
+
+    static func reserveID(_ raw: Any?) -> String? {
+        guard let value = text(raw), let parsed = UUID(uuidString: value) else { return nil }
+        return parsed.uuidString.lowercased()
+    }
+
+    private static func date(_ raw: Any?) -> Date? {
+        guard let value = text(raw) else { return nil }
+        let formatter = ISO8601DateFormatter()
+        if let date = formatter.date(from: value) { return date }
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: value)
+    }
+
+    private static func cards(_ root: [String: Any], accountID: String, now: Date) throws -> [LibbyCard] {
+        guard let rows = root["cards"] as? [[String: Any]], rows.count <= 500 else { throw LibbyError.invalidResponse }
         var seen = Set<String>()
-        return try entries.compactMap { entry in
-            let type = (entry["type"] as? [String: Any])?["id"] as? String ?? entry["type"] as? String
-            guard type == "audiobook" else { return nil }
-            guard let id = entry["id"] as? String, id.range(of: "^[0-9]+$", options: .regularExpression) != nil,
-                  let card = entry["cardId"] as? String, card.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil,
-                  let title = entry["title"] as? String, !title.isEmpty else { throw LibbyError.invalidResponse }
-            guard seen.insert(card + ":" + id).inserted else { return nil }
-            let account = cards.first { $0["cardId"] as? String == card }
-            let library = account?["library"] as? [String: Any]
-            let covers = entry["covers"] as? [String: [String: Any]] ?? [:]
-            let cover = covers.values.sorted { ($0["width"] as? Int ?? 0) > ($1["width"] as? Int ?? 0) }.compactMap { ($0["href"] as? String).flatMap(URL.init(string:)) }.first { $0.scheme == "https" }
-            let key = [account?["advantageKey"], library?["baseKey"], library?["preferredKey"]].compactMap { $0 as? String }.first { $0.range(of: "^[a-z0-9-]+$", options: .regularExpression) != nil }
-            let date = (entry["expireDate"] as? String).flatMap { ISO8601DateFormatter().date(from: $0) }
-            return LibbyLoan(titleID: id, cardID: card, title: title, author: entry["firstCreatorName"] as? String ?? "Unknown author", coverURL: cover,
-                libraryKey: key, websiteID: library?["websiteId"] as? String ?? account?["websiteId"] as? String,
-                dueAt: date, libraryName: library?["name"] as? String)
+        return try rows.map { row in
+            guard let id = identifier(row["cardId"]), validCardID(id), seen.insert(id).inserted else {
+                throw LibbyError.invalidResponse
+            }
+            let library = row["library"] as? [String: Any] ?? [:]
+            let keys = [row["advantageKey"], library["baseKey"], library["preferredKey"]]
+                .compactMap { text($0) }.filter(LibbyLibrary.validKey)
+            let periods = row["lendingPeriods"] as? [String: [String: Any]]
+            let expiry = text(row["expireTime"])
+            let expired = row["isExpired"] as? Bool == true || (expiry != nil && (date(expiry) ?? .distantPast) <= now)
+            func quantities(_ field: String) throws -> [String: Int] {
+                guard let values = row[field] as? [String: Any] else { return [:] }
+                var output: [String: Int] = [:]
+                for key in ["loan", "audiobook", "hold"] {
+                    guard let raw = values[key], !(raw is NSNull) else { continue }
+                    guard let value = number(raw) else { throw LibbyError.invalidResponse }
+                    output[key] = value
+                }
+                return output
+            }
+            return LibbyCard(cardID: id, accountID: accountID, name: text(row["cardName"]),
+                libraryName: text(library["name"]), libraryKey: keys.first, libraryKeys: Set(keys),
+                websiteID: identifier(library["websiteId"]) ?? identifier(row["websiteId"]),
+                isExpired: expired, isSuspended: row["isSuspended"] as? Bool == true,
+                canPlaceHolds: row["canPlaceHolds"] as? Bool == true,
+                counts: try quantities("counts"), limits: try quantities("limits"),
+                preferredPeriod: period(periods?["audiobook"]?["preference"]))
         }
     }
+
+    static func snapshot(_ root: [String: Any], accountID: String, now: Date = Date()) throws -> LibbySnapshot {
+        let cards = try Self.cards(root, accountID: accountID, now: now)
+        let byID = Dictionary(uniqueKeysWithValues: cards.map { ($0.id, $0) })
+        let loans = try Self.loans(root, byID: byID, accountID: accountID)
+        guard let entries = (root["holds"] ?? []) as? [[String: Any]], entries.count <= 2_000 else {
+            throw LibbyError.invalidResponse
+        }
+        var seen = Set<String>()
+        let holds = try entries.compactMap { row -> LibbyHold? in
+            guard let cardID = identifier(row["cardId"]), let card = byID[cardID],
+                  let id = identifier(row["id"]), validTitleID(id) else { throw LibbyError.invalidResponse }
+            if let key = text(row["libraryKey"]), !card.libraryKeys.contains(key) { throw LibbyError.invalidResponse }
+            if let website = identifier(row["websiteId"]), let expected = card.websiteID, website != expected {
+                throw LibbyError.invalidResponse
+            }
+            guard seen.insert(cardID + ":" + id).inserted else { return nil }
+            return LibbyHold(titleID: id, title: text(row["title"], limit: 1000) ?? "Title on hold", card: card,
+                position: number(row["holdListPosition"]).flatMap { $0 > 0 ? $0 : nil })
+        }
+        return LibbySnapshot(cards: cards, loans: loans, holds: holds)
+    }
+
+    /// Standalone parsing supports partial fixtures. An authenticated sync always requires the owning card.
+    static func loans(_ root: [String: Any]) throws -> [LibbyLoan] {
+        let cards = try Self.cards(root, accountID: "", now: Date())
+        return try loans(root, byID: Dictionary(uniqueKeysWithValues: cards.map { ($0.id, $0) }), accountID: nil)
+    }
+
+    private static func loans(_ root: [String: Any], byID: [String: LibbyCard], accountID: String?) throws -> [LibbyLoan] {
+        guard let entries = root["loans"] as? [[String: Any]], entries.count <= 2000 else { throw LibbyError.invalidResponse }
+        var seen: [String: LibbyLoan] = [:]
+        return try entries.compactMap { entry -> LibbyLoan? in
+            let type = (entry["type"] as? [String: Any])?["id"] as? String ?? entry["type"] as? String
+            guard type == "audiobook" else { return nil }
+            guard let id = identifier(entry["id"]), validTitleID(id),
+                  let cardID = identifier(entry["cardId"]), validCardID(cardID),
+                  let title = text(entry["title"], limit: 1000) else { throw LibbyError.invalidResponse }
+            let card = byID[cardID]
+            if accountID != nil {
+                guard let card, card.accountID == accountID else { throw LibbyError.invalidResponse }
+                if let key = text(entry["libraryKey"]), !card.libraryKeys.contains(key) { throw LibbyError.invalidResponse }
+                if let website = identifier(entry["websiteId"]), let expected = card.websiteID, expected != website {
+                    throw LibbyError.invalidResponse
+                }
+            }
+            let covers = entry["covers"] as? [String: [String: Any]] ?? [:]
+            let cover = covers.values.sorted { ($0["width"] as? Int ?? 0) > ($1["width"] as? Int ?? 0) }
+                .compactMap { ($0["href"] as? String).flatMap(URL.init(string:)) }
+                .first { $0.scheme == "https" && $0.user == nil && $0.password == nil }
+            let due = date(entry["expireDate"])
+            if entry["expireDate"] != nil, !(entry["expireDate"] is NSNull), due == nil { throw LibbyError.invalidResponse }
+            let loan = LibbyLoan(titleID: id, cardID: cardID, title: title,
+                author: text(entry["firstCreatorName"], limit: 1000) ?? "Unknown author", coverURL: cover,
+                libraryKey: card?.libraryKey, websiteID: card?.websiteID, dueAt: due, libraryName: card?.libraryName,
+                reserveID: reserveID(entry["reserveId"]), accountID: accountID, cardName: card?.name,
+                libraryKeys: card?.libraryKeys ?? [])
+            if let existing = seen[loan.id] {
+                guard existing == loan else { throw LibbyError.invalidResponse }
+                return nil
+            }
+            seen[loan.id] = loan
+            return loan
+        }
+    }
+
     static func audio(_ root: [String: Any], web: URL) throws -> LibbyAudioPlan {
         guard trustedPlayer(web), let raw = root["spine"] as? [[String: Any]], !raw.isEmpty, raw.count <= 1000 else { throw LibbyError.invalidResponse }
         let spine = raw.sorted { ($0["-odread-spine-position"] as? Int ?? -1) < ($1["-odread-spine-position"] as? Int ?? -1) }

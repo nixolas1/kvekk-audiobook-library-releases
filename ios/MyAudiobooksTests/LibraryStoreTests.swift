@@ -65,6 +65,10 @@ final class LibraryStoreTests: XCTestCase {
         let bookmark = try store.addBookmark(bookID: id, trackIndex: 0, positionSeconds: 1)
         try store.remove(book, deleteAudio: true)
         XCTAssertFalse(store.hasAudio(book))
+        XCTAssertTrue(book.canReceiveNewAudio)
+        XCTAssertEqual(book.tracks.first?.filename, "")
+        XCTAssertEqual(book.tracks.first?.originalFilename, "one.wav")
+        XCTAssertNil(book.audioDirectory)
 
         await store.importAudio([audio], relinkBookID: id)
 
@@ -74,8 +78,165 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertEqual(linked.positionSeconds, 1.25); XCTAssertEqual(linked.trackIndex, 0)
         XCTAssertEqual(linked.series, "Preserved Series"); XCTAssertEqual(linked.narrator, "Preserved Narrator")
         XCTAssertTrue(reloaded.hasAudio(linked)); XCTAssertNil(store.errorMessage)
+        XCTAssertFalse(linked.canReceiveNewAudio)
         XCTAssertEqual(reloaded.bookmarks(for: id).first?.id, bookmark.id)
         XCTAssertEqual(try Data(contentsOf: audio), originalBytes)
+    }
+
+    func testReceivingAudioRequiresDecodableDetachedEmptyReferences() throws {
+        let book = LibraryBook(title: "Saved")
+        XCTAssertTrue(book.canReceiveNewAudio)
+        let missing = AudioTrack(filename: "", title: "Chapter", duration: 30, originalFilename: "one.m4b")
+        book.tracks = [missing, missing]
+        XCTAssertTrue(book.canReceiveNewAudio)
+        book.audioDirectory = "unverified"
+        XCTAssertFalse(book.canReceiveNewAudio)
+        book.audioDirectory = nil
+        book.tracks = [missing, AudioTrack(filename: "remaining.m4b", title: "Two", duration: 30)]
+        XCTAssertFalse(book.canReceiveNewAudio)
+        book.tracks = [AudioTrack(filename: "missing-on-disk.m4b", title: "One", duration: 30)]
+        XCTAssertFalse(book.canReceiveNewAudio)
+        book.tracks = [AudioTrack(filename: "", title: "Invalid", duration: -1)]
+        XCTAssertFalse(book.canReceiveNewAudio)
+        for corrupt in [Data(), Data("{}".utf8), Data("[{}]".utf8), Data("[null]".utf8)] {
+            book.tracksData = corrupt
+            XCTAssertTrue(book.tracks.isEmpty)
+            XCTAssertFalse(book.canReceiveNewAudio)
+        }
+    }
+
+    func testMissingOrCorruptReferencesNeverAuthorizeDeletionOrNewAudio() throws {
+        let root = try temporaryDirectory(); defer { try? FileManager.default.removeItem(at: root) }
+        let database = try container()
+        _ = try seedBook(in: database)
+        let store = try LibraryStore(container: database, audioRoot: root)
+        let book = try XCTUnwrap(store.books.first)
+        let originalData = book.tracksData
+        XCTAssertThrowsError(try store.remove(book, deleteAudio: true))
+        XCTAssertFalse(book.canReceiveNewAudio)
+        try createManagedFiles(for: book, store: store)
+        let files = store.urls(for: book)
+        try FileManager.default.removeItem(at: files[0])
+        XCTAssertThrowsError(try store.remove(book, deleteAudio: true))
+        XCTAssertEqual(book.tracksData, originalData)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: files[1].path))
+        book.tracksData = Data("corrupt".utf8)
+        XCTAssertThrowsError(try store.remove(book, deleteAudio: true))
+        XCTAssertFalse(book.canReceiveNewAudio)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: files[1].path))
+    }
+
+    func testReservedFolderImportIDCannotClaimAnExistingDirectory() async throws {
+        let root = try temporaryDirectory(); defer { try? FileManager.default.removeItem(at: root) }
+        let store = try LibraryStore(container: container(), audioRoot: root.appending(path: "Audio"))
+        let id = UUID().uuidString
+        let orphan = store.audioRoot.appending(path: id).appending(path: "0000.wav")
+        try FileManager.default.createDirectory(at: orphan.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("kept".utf8).write(to: orphan)
+        let input = root.appending(path: "one.wav")
+        try writeWAV(at: input)
+        do {
+            try await store.importFolderAudio([input], title: "One", importBookID: id)
+            XCTFail("An import claimed an unrelated existing folder.")
+        } catch LibraryError.unsafePath { }
+        XCTAssertTrue(store.books.isEmpty)
+        XCTAssertTrue(try store.readState().pendingAudioImports.isEmpty)
+        XCTAssertTrue(try store.readState().ownedAudioDirectories.isEmpty)
+        XCTAssertEqual(try Data(contentsOf: orphan), Data("kept".utf8))
+    }
+
+    func testLegacyFileReferencesCannotClaimUntrackedSiblingOnRelinkOrDeletion() async throws {
+        let root = try temporaryDirectory(); defer { try? FileManager.default.removeItem(at: root) }
+        let store = try LibraryStore(container: container(), audioRoot: root.appending(path: "Audio"))
+        let book = LibraryBook(title: "Legacy", tracks: [AudioTrack(filename: "one.wav", title: "one", duration: 4)])
+        store.context.insert(book)
+        try store.context.save()
+        try store.reload()
+        try createManagedFiles(for: book, store: store)
+        let legacy = try XCTUnwrap(store.urls(for: book).first)
+        let sibling = legacy.deletingLastPathComponent().appending(path: "other.wav")
+        try Data("unrelated".utf8).write(to: sibling)
+        XCTAssertThrowsError(try store.remove(book, deleteAudio: true))
+        XCTAssertTrue(store.hasAudio(book))
+        let original = root.appending(path: "one.wav")
+        try writeWAV(at: original)
+        let id = await store.importAudio([original], relinkBookID: book.id)
+        XCTAssertEqual(id, book.id)
+        XCTAssertFalse((try store.readState().ownedAudioDirectories[book.id] ?? []).contains(book.id))
+        try store.remove(book, deleteAudio: true)
+        XCTAssertEqual(try Data(contentsOf: sibling), Data("unrelated".utf8))
+        XCTAssertEqual(try Data(contentsOf: legacy), Data("managed fixture".utf8))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: original.path))
+    }
+
+    func testRedownloadPreservesEditionAndElapsedTimeWithoutClaimingOrphanedFolder() async throws {
+        let root = try temporaryDirectory(); defer { try? FileManager.default.removeItem(at: root) }
+        let database = try container()
+        let store = try LibraryStore(container: database, audioRoot: root.appending(path: "Audio"))
+        let book = LibraryBook(title: "Restored", author: "Writer", tracks: [
+            AudioTrack(filename: "", title: "Part 1", duration: 2, originalFilename: "01.wav"),
+            AudioTrack(filename: "", title: "Part 2", duration: 2, originalFilename: "02.wav")
+        ])
+        book.trackIndex = 1
+        book.positionSeconds = 1.25
+        book.sourceID = "librofm"
+        book.sourceBookID = "original"
+        store.context.insert(book)
+        try store.context.save()
+        try store.reload()
+        let originalID = book.id
+        let bookmark = try store.addBookmark(bookID: originalID, trackIndex: 1, positionSeconds: 0.5, note: "Keep me")
+        let event = PlaybackHistoryEvent(bookID: originalID, kind: "seek",
+            location: PlaybackLocation(trackIndex: 1, positionSeconds: 1, chapterTitle: "Second"),
+            before: PlaybackLocation(trackIndex: 0, positionSeconds: 0.25))
+        try store.recordHistory(event: event)
+        let orphan = store.audioRoot.appending(path: book.id).appending(path: "unrelated.wav")
+        try FileManager.default.createDirectory(at: orphan.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("unrelated".utf8).write(to: orphan)
+        try store.remove(book, deleteAudio: true)
+        XCTAssertTrue(book.canReceiveNewAudio)
+        let source = root.appending(path: "whole.wav")
+        try writeWAV(at: source)
+        let file = DownloadedAudioFile(url: source, title: "Whole", filename: "whole.wav")
+        let wrong = SourceBook(sourceID: "librofm", bookID: "another-edition", title: book.title, author: book.author,
+            summary: "", coverURL: nil, series: nil, narrator: nil, releaseDate: nil, durationSeconds: 4, sizeBytes: 0,
+            price: nil, availability: nil, tags: [])
+        XCTAssertThrowsError(try store.acquisitionTarget(for: wrong, targetBookID: originalID))
+        do {
+            try await store.attachDownloadedAudio([file], to: originalID, acquisitionBook: wrong) { true }
+            XCTFail("A different edition replaced the restored recording.")
+        } catch LibraryError.staleAttachment { }
+        XCTAssertTrue(book.canReceiveNewAudio)
+        let edition = book.sourceSeed
+        book.portableFields["tags"] = .array([.string("Existing tag")])
+        XCTAssertEqual(try store.acquisitionTarget(for: edition).id, originalID)
+        try await store.attachDownloadedAudio([file], to: originalID, acquisitionBook: edition) { true }
+        XCTAssertEqual(book.sourceSeed.tags, ["Existing tag"])
+        XCTAssertTrue(store.hasAudio(book))
+        XCTAssertEqual(book.trackIndex, 0)
+        XCTAssertEqual(book.positionSeconds, 3.25, accuracy: 0.01)
+        let moved = try XCTUnwrap(store.bookmarks(for: originalID).first)
+        XCTAssertEqual(moved.id, bookmark.id)
+        XCTAssertEqual(moved.note, "Keep me")
+        XCTAssertEqual(moved.trackIndex, 0)
+        XCTAssertEqual(moved.positionSeconds, 2.5)
+        let movedEvent = try XCTUnwrap(store.history(for: originalID).first)
+        XCTAssertEqual(movedEvent.id, event.id)
+        XCTAssertEqual(movedEvent.location, PlaybackLocation(trackIndex: 0, positionSeconds: 3, chapterTitle: "Second"))
+        XCTAssertEqual(movedEvent.before, event.before)
+        XCTAssertEqual(store.acquisitionSourceID(for: originalID), "librofm")
+        XCTAssertFalse(try store.readState().ownedAudioDirectories[originalID]?.contains(originalID) == true)
+        try store.remove(book, deleteAudio: true)
+        let reopened = try LibraryStore(container: database, audioRoot: store.audioRoot)
+        let kept = try XCTUnwrap(reopened.books.first)
+        XCTAssertNil(kept.audioDirectory)
+        XCTAssertTrue(kept.canReceiveNewAudio)
+        XCTAssertNil(reopened.acquisitionSourceID(for: originalID))
+        XCTAssertEqual(kept.sourceBookID, "original")
+        XCTAssertEqual(kept.tracks.first?.originalFilename, "whole.wav")
+        try await reopened.attachDownloadedAudio([file], to: originalID, acquisitionBook: edition) { true }
+        XCTAssertEqual(kept.positionSeconds, 3.25, accuracy: 0.01)
+        XCTAssertEqual(try Data(contentsOf: orphan), Data("unrelated".utf8))
     }
 
     func testDeleteAudioCleansPersistedSupersededCopiesWithoutTouchingOriginal() async throws {
@@ -359,7 +520,7 @@ final class LibraryStoreTests: XCTestCase {
     func testRestartRecoversOnlyJournaledUncommittedImportDirectory() throws {
         let root = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: root) }
-        let databaseURL = root.appending(path: "library.store")
+        let databaseURL = TemporaryLibraryDatabase.makeURL()
         let audioRoot = root.appending(path: "Audio")
         let pending = UUID().uuidString
         let retained = UUID().uuidString
@@ -388,6 +549,27 @@ final class LibraryStoreTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: audioRoot.appending(path: retained).path))
         XCTAssertEqual(try Data(contentsOf: external), Data("original".utf8))
         XCTAssertTrue(try restarted.readState().pendingAudioImports.isEmpty)
+    }
+
+    func testRecoveryKeepsNonImportPathsAndConflictingOwnershipEvenWithNoLiveBook() throws {
+        let root = try temporaryDirectory(); defer { try? FileManager.default.removeItem(at: root) }
+        let database = try container()
+        let store = try LibraryStore(container: database, audioRoot: root)
+        var state = try store.readState()
+        let retained = UUID().uuidString
+        state.ownedAudioDirectories["former-book"] = [retained]
+        for name in [retained, "other-files"] {
+            let directory = root.appending(path: name)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try Data("keep".utf8).write(to: directory.appending(path: "audio.wav"))
+            state.pendingAudioImports[name] = "stale-import"
+        }
+        try store.writeState(state)
+        let restarted = try LibraryStore(container: database, audioRoot: root)
+        XCTAssertTrue(try restarted.readState().pendingAudioImports.isEmpty)
+        for name in [retained, "other-files"] {
+            XCTAssertEqual(try Data(contentsOf: root.appending(path: name).appending(path: "audio.wav")), Data("keep".utf8))
+        }
     }
 
     func testRecoveryNeverDeletesCommittedAudioEvenWithStaleJournal() throws {

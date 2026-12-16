@@ -9,13 +9,13 @@ settings:
     IPHONEOS_DEPLOYMENT_TARGET: '26.0'
     TARGETED_DEVICE_FAMILY: '1'
     ENABLE_USER_SCRIPT_SANDBOXING: NO
-    MARKETING_VERSION: '0.6.3'
+    MARKETING_VERSION: '0.7.0'
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
     "CODE_SIGNING_ALLOWED[sdk=iphonesimulator*]": YES
     "CODE_SIGNING_REQUIRED[sdk=iphonesimulator*]": NO
-    CURRENT_PROJECT_VERSION: '26'
+    CURRENT_PROJECT_VERSION: '27'
 packages:
   GoogleCast:
     path: Packages/GoogleCastBinary
@@ -79,18 +79,50 @@ targets:
             CFBundleURLSchemes: [myaudiobooks]
         UILaunchScreen: {}
         UIApplicationSceneManifest:
-          UIApplicationSupportsMultipleScenes: false
-          UISceneConfigurations: {}
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations:
+            # Visibility requires Apple's CarPlay Audio approval and a matching profile.
+            CPTemplateApplicationSceneSessionRoleApplication:
+              - UISceneClassName: CPTemplateApplicationScene
+                UISceneConfigurationName: CarPlay
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlaySceneDelegate
         NSLocalNetworkUsageDescription: Kvekk uses your local network to discover Cast devices and stream the downloaded book you choose to them.
         NSBonjourServices: [_googlecast._tcp, _CC1AD845._googlecast._tcp]
         UIBackgroundModes: [audio, processing]
-        BGTaskSchedulerPermittedIdentifiers: ["$(PRODUCT_BUNDLE_IDENTIFIER).download.*"]
+        BGTaskSchedulerPermittedIdentifiers: ["$(PRODUCT_BUNDLE_IDENTIFIER).download.*", "$(PRODUCT_BUNDLE_IDENTIFIER).weekly-backup"]
         UISupportsDocumentBrowser: false
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
     settings:
+      configs:
+        Release:
+          # Keep bundled marketplace packages and unit-test resources intact.
+          EXCLUDED_SOURCE_FILE_NAMES:
+            - $(inherited)
+            # The dormant provider remains available to isolated Debug tests.
+            - HooplaClient.swift
+            - HooplaModels.swift
+            - HooplaProtocol.swift
+            - HooplaProvider.swift
+            - HooplaViews.swift
+            # Only DEBUG source transports and the isolated playback seed read these.
+            - chapters.m4b
+            - public-shelf-page.xml
+            - public-shelf-empty.xml
+            - abb-login-required.html
+            - abb-public-detail.html
+            - abb-public-search.html
+            - abb-public-generic-search-20261024.html
+            - goodreads-space-opera-shelf.html
+            - goodreads-best-books-list.html
+            - goodreads-fantasy-tag.html
+            - archive-librivox-search.json
+            - librivox-api-search-pride.json
+            - archive-metadata-pride-and-prejudice.json
+            - openlibrary-search.json
+            - deichman-libby-search.json
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.mybooks.ios
         "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": Simulator.entitlements
@@ -110,17 +142,13 @@ targets:
     platform: iOS
     sources:
       - path: MyAudiobooksTests
-        excludes: ["PlaybackPerformanceTests.swift", "**/*.md", "**/*.py", "**/LICENSE*", "**/SHA256SUMS", "Fixtures/NativeOpus/PROVENANCE.json", "Fixtures/FiniteStreams", "Fixtures/HTMLSources", "Fixtures/Playback", "Fixtures/PublicLibrary"]
+        # Playback and PublicLibrary use ordinary root-level Bundle lookups.
+        # Only directory-based fixture sets need folder references below.
+        excludes: ["PlaybackPerformanceTests.swift", "**/*.md", "**/*.py", "**/LICENSE*", "**/SHA256SUMS", "Fixtures/NativeOpus/PROVENANCE.json", "Fixtures/FiniteStreams", "Fixtures/HTMLSources"]
       - path: MyAudiobooksTests/Fixtures/FiniteStreams
         type: folder
         buildPhase: resources
       - path: MyAudiobooksTests/Fixtures/HTMLSources
-        type: folder
-        buildPhase: resources
-      - path: MyAudiobooksTests/Fixtures/Playback
-        type: folder
-        buildPhase: resources
-      - path: MyAudiobooksTests/Fixtures/PublicLibrary
         type: folder
         buildPhase: resources
     dependencies:

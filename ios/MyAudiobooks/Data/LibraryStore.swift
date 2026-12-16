@@ -1,4 +1,5 @@
 import AVFoundation
+import Darwin
 import Foundation
 import Observation
 import SwiftData
@@ -6,13 +7,30 @@ import SwiftData
 @MainActor @Observable final class LibraryStore {
     let context: ModelContext
     let audioRoot: URL
+    let frogRewards: FrogRewards?
     private(set) var books: [LibraryBook] = []
+    var listInventory = LibraryListInventory()
+    private(set) var listAliases: [String: String] = [:]
+    private(set) var libraryCompanions: [String: LibraryBook] = [:]
+    private var acquisitionSources: [String: String] = [:]
+    func acquisitionSourceID(for bookID: String) -> String? { acquisitionSources[bookID] }
+    /// A restored or re-imported row may reuse a public ID. Never read an invalidated
+    /// SwiftData row or let a stale screen operate on its replacement.
+    func requireCurrent(_ book: LibraryBook) throws {
+        guard books.contains(where: { $0 === book }) else { throw LibraryError.missingBook }
+    }
     private(set) var isImporting = false
     private(set) var stateRevision: UInt64 = 0
+    @ObservationIgnored private(set) var removalGeneration = UUID()
     func didPersistState() { stateRevision &+= 1 }
+    func didRemoveLibraryData() {
+        removalGeneration = UUID()
+        didPersistState()
+    }
     var errorMessage: String?
 
-    init(container: ModelContainer, audioRoot: URL? = nil) throws {
+    init(container: ModelContainer, audioRoot: URL? = nil, frogRewards: FrogRewards? = nil) throws {
+        self.frogRewards = frogRewards
         context = ModelContext(container)
         context.autosaveEnabled = false
         self.audioRoot = audioRoot ?? URL.applicationSupportDirectory.appending(path: "Audio", directoryHint: .isDirectory)
@@ -22,7 +40,19 @@ import SwiftData
     }
 
     func reload() throws {
-        books = try context.fetch(FetchDescriptor<LibraryBook>(sortBy: [SortDescriptor(\LibraryBook.addedAt, order: .reverse)]))
+        let fetched = try context.fetch(FetchDescriptor<LibraryBook>(sortBy: [SortDescriptor(\LibraryBook.addedAt, order: .reverse)]))
+        let state = try readState()
+        let inventory = try LibraryListInventory(portable: state.portable, bookIDs: Set(fetched.map(\.id)), local: state.listLayout)
+        books = fetched
+        listInventory = inventory
+        if !inventory.lists.isEmpty { frogRewards?.earn(.firstList) }
+        if state.portable["bookmarks"]?.array?.isEmpty == false { frogRewards?.earn(.firstBookmark) }
+        acquisitionSources = state.acquisitionSources
+        let aliases = LibraryListIdentity.aliases(for: fetched)
+        listAliases = aliases
+        libraryCompanions = aliases.isEmpty ? [:] : Dictionary(uniqueKeysWithValues: fetched.compactMap { book in
+            aliases[book.id].map { ($0, book) }
+        })
     }
     private func managedDirectory(for id: String) throws -> URL {
         guard Self.safeComponent(id) else { throw LibraryError.unsafePath }
@@ -57,6 +87,37 @@ import SwiftData
         }
     }
 
+    /// A public book ID alone is not evidence that its similarly named directory is ours.
+    /// Legacy recordings may use that location only while their file references are verifiable.
+    private func verifiedAudioDirectory(_ book: LibraryBook, tracks: [AudioTrack], owned: Set<String>) -> String? {
+        let count = tracks.filter { !$0.filename.isEmpty }.count
+        guard count > 0 else { return nil }
+        let files = urls(for: book)
+        guard files.count == count, files.allSatisfy({ file in
+            guard let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]) else { return false }
+            return values.isRegularFile == true && values.isSymbolicLink == false
+        }) else { return nil }
+        let name = book.audioDirectory ?? book.id
+        if !owned.contains(name) {
+            // A pre-journal book proves ownership of its referenced files only. Do
+            // not adopt a mixed folder on relink or recursively delete its siblings.
+            guard let directory = try? managedDirectory(for: name),
+                  let entries = try? FileManager.default.contentsOfDirectory(atPath: directory.path),
+                  Set(entries) == Set(files.map(\.lastPathComponent)) else { return nil }
+        }
+        return name
+    }
+
+    private func managedDirectoryExists(_ url: URL) throws -> Bool {
+        var info = stat()
+        if lstat(url.path, &info) == 0 {
+            guard (info.st_mode & S_IFMT) == S_IFDIR else { throw LibraryError.unsafePath }
+            return true
+        }
+        guard errno == ENOENT else { throw LibraryError.unsafePath }
+        return false
+    }
+
     @discardableResult
     func importAudio(_ selected: [URL], relinkBookID: String? = nil, titleOverride: String? = nil) async -> String? {
         errorMessage = nil
@@ -65,9 +126,10 @@ import SwiftData
     }
 
     func attachDownloadedAudio(_ files: [DownloadedAudioFile], to bookID: String, acquisitionBook: SourceBook? = nil,
-                               stillCurrent: @escaping @MainActor () -> Bool) async throws {
+                               acquisitionSourceID: String? = nil, stillCurrent: @escaping @MainActor () -> Bool) async throws {
         try await attachAudio(files.map(\.url), relinkBookID: bookID, ordered: true,
-            titles: files.map(\.title), originalNames: files.map(\.filename), allowReplacement: true, acquisitionBook: acquisitionBook, stillCurrent: stillCurrent)
+            titles: files.map(\.title), originalNames: files.map(\.filename), allowReplacement: true, acquisitionBook: acquisitionBook,
+            acquisitionSourceID: acquisitionSourceID ?? acquisitionBook?.sourceID, stillCurrent: stillCurrent)
     }
 
     /// A durable folder registry reserves this identity before copying begins.
@@ -83,7 +145,7 @@ import SwiftData
     private func attachAudio(_ selected: [URL], relinkBookID: String?, ordered: Bool = false,
                              titles: [String]? = nil, originalNames: [String]? = nil,
                              allowReplacement: Bool = false, newBookID: String? = nil, newBookTitle: String? = nil, expectedRoot: URL? = nil, acquisitionBook: SourceBook? = nil,
-                             stillCurrent: @escaping @MainActor () -> Bool = { true }) async throws -> String {
+                             acquisitionSourceID: String? = nil, stillCurrent: @escaping @MainActor () -> Bool = { true }) async throws -> String {
         guard !isImporting else { throw LibraryError.importBusy }
         guard !selected.isEmpty, selected.allSatisfy(\.isFileURL) else { throw LibraryError.unsupportedAudio }
         guard stillCurrent() else { throw LibraryError.staleAttachment }
@@ -94,19 +156,31 @@ import SwiftData
         var importedDirectory: URL?
         var committed = false
         do {
-            if let relinkBookID {
-                guard let target = books.first(where: { $0.id == relinkBookID }) else { throw LibraryError.missingBook }
-                if !allowReplacement && !target.tracks.isEmpty {
+            let target = relinkBookID.flatMap { id in books.first { $0.id == id } }
+            let targetRecord = target?.persistentModelID
+            let targetEdition = target?.sourceSeed.recordingID
+            let priorDirectory = target?.audioDirectory
+            let priorData = target?.tracksData
+            let priorTracks = try target?.decodedAudioReferences() ?? []
+            if relinkBookID != nil {
+                guard let target else { throw LibraryError.missingBook }
+                if let acquisitionBook, !target.matchesRedownload(acquisitionBook) { throw LibraryError.staleAttachment }
+                if !allowReplacement && !priorTracks.isEmpty {
                     let actual = selected.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-                    guard target.tracks.count == actual.count,
-                          zip(target.tracks, actual).allSatisfy({ track, url in
+                    guard priorTracks.count == actual.count,
+                          zip(priorTracks, actual).allSatisfy({ track, url in
                               if let original = track.originalFilename { return original == url.lastPathComponent }
                               return track.title == url.deletingPathExtension().lastPathComponent
                           }) else { throw LibraryError.relinkMismatch }
                 }
             }
             let directory = try managedDirectory(for: directoryName)
+            // A reserved folder-import ID may outlive its library row. Never journal an
+            // existing directory as a new import or erase it as a failed partial copy.
+            guard try managedDirectoryExists(directory) == false else { throw LibraryError.unsafePath }
             var pendingState = try readState()
+            guard pendingState.pendingAudioImports[directoryName] == nil,
+                  !(try protectedAudioDirectories(pendingState)).contains(directoryName) else { throw LibraryError.unsafePath }
             pendingState.pendingAudioImports[directoryName] = id
             try writeState(pendingState)
             importedDirectory = directory
@@ -116,18 +190,27 @@ import SwiftData
             try Task.checkCancellation()
             guard stillCurrent() else { throw LibraryError.staleAttachment }
             var state = try readState()
+            guard state.pendingAudioImports[directoryName] == id else { throw LibraryError.staleAttachment }
             var ownedDirectories = Set(state.ownedAudioDirectories[id] ?? [])
             ownedDirectories.insert(directoryName)
             let book: LibraryBook
             if relinkBookID != nil {
                 guard let existing = books.first(where: { $0.id == id }) else { throw LibraryError.missingBook }
+                guard existing.persistentModelID == targetRecord, existing.sourceSeed.recordingID == targetEdition,
+                      existing.tracksData == priorData, existing.audioDirectory == priorDirectory else { throw LibraryError.staleAttachment }
+                if let acquisitionBook, !existing.matchesRedownload(acquisitionBook) { throw LibraryError.staleAttachment }
                 book = existing
-                ownedDirectories.insert(existing.audioDirectory ?? existing.id)
+                if let verified = verifiedAudioDirectory(existing, tracks: priorTracks, owned: ownedDirectories) {
+                    ownedDirectories.insert(verified)
+                }
                 var tracks = imported.tracks
-                for index in tracks.indices where existing.tracks.indices.contains(index) {
-                    if !allowReplacement || existing.tracks[index].originalFilename == tracks[index].originalFilename {
-                        tracks[index].portableData = existing.tracks[index].portableData
+                for index in tracks.indices where priorTracks.indices.contains(index) {
+                    if !allowReplacement || priorTracks[index].originalFilename == tracks[index].originalFilename {
+                        tracks[index].portableData = priorTracks[index].portableData
                     }
+                }
+                if existing.canReceiveNewAudio, !priorTracks.isEmpty, priorTracks.count != tracks.count {
+                    try restorePositions(of: book, from: priorTracks, to: tracks, state: &state)
                 }
                 book.tracks = tracks
                 book.audioDirectory = directoryName
@@ -135,6 +218,7 @@ import SwiftData
                 let duration = tracks[book.trackIndex].duration
                 book.positionSeconds = min(max(0, book.positionSeconds.isFinite ? book.positionSeconds : 0), duration)
             } else {
+                guard !books.contains(where: { $0.id == id }) else { throw LibraryError.staleAttachment }
                 book = LibraryBook(id: id, title: newBookTitle?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false ? newBookTitle! : imported.title, author: imported.author, tracks: imported.tracks)
                 context.insert(book)
             }
@@ -145,11 +229,13 @@ import SwiftData
                 if let value = acquisitionBook.language { fields["language"] = .string(value) }
                 if let value = acquisitionBook.uploadDate { fields["uploadDate"] = .string(value) }
                 if let value = acquisitionBook.seeders { fields["seeders"] = .integer(Int64(value)) }
-                fields["tags"] = .array(acquisitionBook.tags.map(JSONValue.string))
+                if !acquisitionBook.tags.isEmpty { fields["tags"] = .array(acquisitionBook.tags.map(JSONValue.string)) }
                 book.portableFields = fields
             }
+            book.promoteToLibrary()
             book.recordingDurationSeconds = imported.tracks.reduce(0) { $0 + $1.duration }
             book.recordingSizeBytes = imported.tracks.reduce(0) { $0 + $1.sizeBytes }
+            state.acquisitionSources[id] = acquisitionSourceID
             state.ownedAudioDirectories[id] = ownedDirectories.sorted()
             state.pendingAudioImports.removeValue(forKey: directoryName)
             do { try writeState(state, save: false); try context.save(); didPersistState() }
@@ -159,14 +245,18 @@ import SwiftData
             return id
         } catch {
             // A reload error after a successful save must never delete a persisted book's audio.
-            if !committed, let directory = importedDirectory {
+            if !committed, let directory = importedDirectory, let state = try? readState(),
+               state.pendingAudioImports[directoryName] == id,
+               let protected = try? protectedAudioDirectories(state), !protected.contains(directoryName) {
                 await AudioImportWorker.shared.removePartialImport(directory)
                 // Failure to clear a journal is safe: next startup retries only this owned path.
-                if !FileManager.default.fileExists(atPath: directory.path) {
+                if (try? managedDirectoryExists(directory)) == false {
                     do {
                         var state = try readState()
-                        state.pendingAudioImports.removeValue(forKey: directoryName)
-                        try writeState(state)
+                        if state.pendingAudioImports[directoryName] == id {
+                            state.pendingAudioImports.removeValue(forKey: directoryName)
+                            try writeState(state)
+                        }
                     } catch { /* Preserve the original import error and durable recovery entry. */ }
                 }
             }
@@ -174,18 +264,51 @@ import SwiftData
         }
     }
 
-    // Recover only explicitly journaled paths. An interrupted post-commit cleanup must
-    // never remove an attachment or an older copy still owned by any live record.
+    /// A provider may now deliver the same recording in a different number of parts.
+    /// Keep the elapsed listening time instead of treating a former track offset as absolute.
+    private func restorePositions(of book: LibraryBook, from previous: [AudioTrack], to next: [AudioTrack],
+                                  state: inout StoredLibraryState) throws {
+        let timeline = RedownloadTimeline(previous: previous, next: next)
+        let current = PlaybackLocation(trackIndex: book.trackIndex, positionSeconds: book.positionSeconds)
+        guard let restored = timeline.map(current) else { throw LibraryError.relinkMismatch }
+        if let bookmarks = state.portable["bookmarks"]?.array {
+            state.portable["bookmarks"] = .array(bookmarks.map { value in
+                guard var mark = value.object, mark.text("bookId") == book.id,
+                      let index = mark["trackIndex"]?.int64, let offset = mark["positionMs"]?.int64,
+                      let moved = timeline.map(PlaybackLocation(trackIndex: Int(index), positionSeconds: Double(offset) / 1_000))
+                else { return value }
+                mark["trackIndex"] = .integer(Int64(moved.trackIndex))
+                mark["positionMs"] = .integer(Self.positionMilliseconds(moved.positionSeconds))
+                return .object(mark)
+            })
+        }
+        for index in state.history.indices where state.history[index].bookID == book.id {
+            var event = state.history[index]
+            if let moved = timeline.map(event.location) { event.location = moved }
+            if let before = event.before, let moved = timeline.map(before) { event.before = moved }
+            state.history[index] = event
+        }
+        book.trackIndex = restored.trackIndex
+        book.positionSeconds = restored.positionSeconds
+    }
+
+    private func protectedAudioDirectories(_ state: StoredLibraryState) throws -> Set<String> {
+        let live = try context.fetch(FetchDescriptor<LibraryBook>())
+        var protected = Set(live.map { $0.audioDirectory ?? $0.id })
+        for names in state.ownedAudioDirectories.values { protected.formUnion(names) }
+        return protected
+    }
+
+    // Only generated UUID directories may be partial imports. Ambiguous ownership
+    // always wins over a stale pending journal, including on the first launch.
     private func recoverPendingAudioImports() throws {
         var state = try readState()
         guard !state.pendingAudioImports.isEmpty else { return }
-        let live = try context.fetch(FetchDescriptor<LibraryBook>())
-        var protected = Set(live.map { $0.audioDirectory ?? $0.id })
-        for book in live { protected.formUnion(state.ownedAudioDirectories[book.id] ?? []) }
+        let protected = try protectedAudioDirectories(state)
         for name in state.pendingAudioImports.keys.sorted() {
-            let directory = try managedDirectory(for: name)
-            if !protected.contains(name), FileManager.default.fileExists(atPath: directory.path) {
-                try FileManager.default.removeItem(at: directory)
+            if UUID(uuidString: name) != nil, !protected.contains(name) {
+                let directory = try managedDirectory(for: name)
+                if try managedDirectoryExists(directory) { try FileManager.default.removeItem(at: directory) }
             }
             state.pendingAudioImports.removeValue(forKey: name)
         }
@@ -208,19 +331,29 @@ import SwiftData
     }
 
     func setFinished(_ book: LibraryBook, _ finished: Bool) {
-        do { try protectRatingRecord(book, completion: true) }
-        catch { context.rollback(); errorMessage = error.localizedDescription; return }
-        book.finished = finished
-        do { try context.save(); didPersistState() } catch { context.rollback(); errorMessage = error.localizedDescription }
+        do { try setLibraryFinished(book, finished) }
+        catch { errorMessage = error.localizedDescription }
     }
     func remove(_ book: LibraryBook, deleteAudio: Bool) throws {
+        try requireCurrent(book)
         if deleteAudio {
+            guard !isImporting else { throw LibraryError.importBusy }
+            let references = try book.decodedAudioReferences()
+            if book.canReceiveNewAudio { return }
             var state = try readState()
-            let names = Set((state.ownedAudioDirectories[book.id] ?? []) + [book.audioDirectory ?? book.id])
+            var names = Set(state.ownedAudioDirectories[book.id] ?? [])
+            guard let active = verifiedAudioDirectory(book, tracks: references, owned: names) else { throw LibraryError.unsafePath }
+            names.insert(active)
             // Validate every path before deleting any copy. Never delete a directory another live
             // book uses, even if an old ownership journal also associates it with this record.
-            let directories = try names.sorted().map { ($0, try managedDirectory(for: $0)) }
+            let directories = try names.sorted().compactMap { name -> (String, URL)? in
+                let directory = try managedDirectory(for: name)
+                if try managedDirectoryExists(directory) { return (name, directory) }
+                guard name != active else { throw LibraryError.unsafePath }
+                return nil
+            }
             let liveBooks = try context.fetch(FetchDescriptor<LibraryBook>())
+            guard liveBooks.contains(where: { $0.persistentModelID == book.persistentModelID }) else { throw LibraryError.missingBook }
             let shared = directories.contains { name, _ in
                 liveBooks.contains { other in
                     other.id != book.id && ((other.audioDirectory ?? other.id) == name ||
@@ -229,15 +362,28 @@ import SwiftData
             }
             guard !shared else { throw LibraryError.sharedAudio }
             for (_, directory) in directories {
-                if FileManager.default.fileExists(atPath: directory.path) { try FileManager.default.removeItem(at: directory) }
+                try FileManager.default.removeItem(at: directory)
+                guard try managedDirectoryExists(directory) == false else { throw LibraryError.unsafePath }
             }
+            state.acquisitionSources.removeValue(forKey: book.id)
             state.ownedAudioDirectories.removeValue(forKey: book.id)
             try writeState(state, save: false)
             // Keep chapter/duration metadata and progress so deleted audio can be relinked later.
+            book.tracks = references.map { item in
+                var copy = item
+                copy.filename = ""
+                return copy
+            }
+            book.audioDirectory = nil
         } else {
             // Removing a record never grants permission to delete imported originals or managed files.
             var state = try readState()
+            var inventory = listInventory
+            inventory.removeBook(book.id)
+            try inventory.write(to: &state.portable)
+            state.listLayout = inventory.layout
             state.history.removeAll { $0.bookID == book.id }
+            state.acquisitionSources.removeValue(forKey: book.id)
             state.ownedAudioDirectories.removeValue(forKey: book.id)
             state.portable["bookmarks"] = .array((state.portable["bookmarks"]?.array ?? []).filter { $0.object?.text("bookId") != book.id })
             try writeState(state, save: false)
@@ -332,7 +478,7 @@ enum LibraryError: LocalizedError {
         case .importBusy: return "Another audio import is running. Try again when it finishes."
         case .staleAttachment: return "This download was cancelled or its book was removed. Audio was not attached."
         case .sharedAudio: return "Another library book still uses these audio files. They have been kept."
-        case .missingBook: return "This book was removed. Add it again before attaching audio."
+        case .missingBook: return "Your library changed. Review the book in your library and try again."
         case .relinkMismatch: return "Choose the same audio filenames and file count to preserve this book’s listening positions."
         case .unsafePath: return "This book has an invalid audio location. Its files have been kept."
         }

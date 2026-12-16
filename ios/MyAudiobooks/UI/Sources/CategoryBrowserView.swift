@@ -17,7 +17,7 @@ struct CategoryBrowserView: View {
     @Environment(\.listenerPalette) private var palette
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        List {
+        ListenerList {
             Text("Browse Audible’s category catalog in your selected marketplace. Other sources can be searched by topic.").font(ListenerTypography.bodySmall).foregroundStyle(palette.onSurfaceVariant)
             if !catalog.enabledIDs.contains("audible") { Text("Enable Audible in Sources to browse categories.") }
             else {
@@ -84,7 +84,7 @@ private struct CategoryBooksView: View {
     @Environment(\.listenerPalette) private var palette
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        List {
+        ListenerList {
             if loading { ProgressView("Loading audiobooks…") }
             if let error { Text(error).foregroundStyle(palette.onSurfaceVariant) }
             ForEach(books) { book in

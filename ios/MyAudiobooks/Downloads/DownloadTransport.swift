@@ -16,7 +16,7 @@ protocol DownloadTransferring: AnyObject {
 
 extension DownloadTransferring { func setUnmeteredOnly(_ value: Bool) {} }
 
-/// Default sessions allow a redirect decision at every hop. Apple's background sessions do not.
+/// Ephemeral foreground sessions let us authorize each redirect without storing credentials.
 final class GuardedDownloadTransport: NSObject, DownloadTransferring, URLSessionDownloadDelegate, @unchecked Sendable {
     private let inbox: URL
     private let lock = NSLock()
@@ -34,7 +34,7 @@ final class GuardedDownloadTransport: NSObject, DownloadTransferring, URLSession
     private lazy var ordinarySession = makeSession(unmeteredOnly: false)
     private lazy var unmeteredSession = makeSession(unmeteredOnly: true)
     static func configuration(unmeteredOnly: Bool) -> URLSessionConfiguration {
-        let configuration = URLSessionConfiguration.default
+        let configuration = URLSessionConfiguration.ephemeral
         configuration.httpShouldSetCookies = false
         configuration.httpCookieStorage = nil
         configuration.urlCredentialStorage = nil
@@ -48,8 +48,10 @@ final class GuardedDownloadTransport: NSObject, DownloadTransferring, URLSession
     }
     static func restricted(_ request: URLRequest, unmeteredOnly: Bool) -> URLRequest {
         var request = request
-        request.allowsCellularAccess = !unmeteredOnly
-        request.allowsExpensiveNetworkAccess = !unmeteredOnly
+        if unmeteredOnly {
+            request.allowsCellularAccess = false
+            request.allowsExpensiveNetworkAccess = false
+        }
         return request
     }
     private func makeSession(unmeteredOnly: Bool) -> URLSession {
@@ -59,40 +61,49 @@ final class GuardedDownloadTransport: NSObject, DownloadTransferring, URLSession
     func setUnmeteredOnly(_ value: Bool) { lock.withLock { unmeteredOnly = value } }
     init(inbox: URL) { self.inbox = inbox; super.init() }
     func start(url: URL, token: DownloadToken, resumeData: Data? = nil, policy: DownloadRedirectPolicy = .publicHTTPS) -> Int {
-        let restricted = lock.withLock { unmeteredOnly }
-        let session = restricted ? unmeteredSession : ordinarySession
-        let task: URLSessionDownloadTask
-        if let resumeData { task = session.downloadTask(withResumeData: resumeData) }
-        else {
-            var request = URLRequest(url: url)
-            request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-            task = session.downloadTask(with: Self.restricted(request, unmeteredOnly: restricted))
-        }
-        task.taskDescription = token.description
-        let handle = lock.withLock { nextHandle += 1; handles[nextHandle] = task; policies[ObjectIdentifier(task)] = policy; return nextHandle }
-        do { try policy.validate(url) } catch {
-            task.cancel()
+        let (handle, restricted) = lock.withLock { nextHandle += 1; return (nextHandle, unmeteredOnly) }
+        let request: URLRequest
+        do {
+            request = try DownloadURLPolicy.request(url, policy: policy)
+        } catch {
             onEvent?(.failed(token, cancelled: false, resumeData: nil))
             return handle
         }
+        let session = restricted ? unmeteredSession : ordinarySession
+        let task: URLSessionDownloadTask
+        if policy.allowsResumeData, let resumeData {
+            task = session.downloadTask(withResumeData: resumeData)
+        } else {
+            task = session.downloadTask(with: Self.restricted(request, unmeteredOnly: restricted))
+        }
+        task.taskDescription = token.description
+        lock.withLock { handles[handle] = task; policies[ObjectIdentifier(task)] = policy }
         task.resume()
         return handle
     }
     func cancel(id: Int) {
-        guard let task = lock.withLock({ handles[id] }), let token = DownloadToken(task.taskDescription) else { return }
-        let first = lock.withLock { explicitlyCancelled.insert(ObjectIdentifier(task)).inserted }
-        guard first else { return }
-        task.cancel(byProducingResumeData: { [weak self] data in
-            self?.onEvent?(.failed(token, cancelled: true, resumeData: data))
-        })
+        let cancellation = lock.withLock { () -> (URLSessionDownloadTask, DownloadToken, Bool)? in
+            guard let task = handles[id], let token = DownloadToken(task.taskDescription),
+                  explicitlyCancelled.insert(ObjectIdentifier(task)).inserted else { return nil }
+            return (task, token, policies[ObjectIdentifier(task)]?.allowsResumeData == true)
+        }
+        guard let (task, token, allowsResume) = cancellation else { return }
+        if allowsResume {
+            task.cancel(byProducingResumeData: { [weak self] data in
+                self?.onEvent?(.failed(token, cancelled: true, resumeData: data))
+            })
+        } else {
+            task.cancel()
+            onEvent?(.failed(token, cancelled: true, resumeData: nil))
+        }
     }
     func invalidate() { ordinarySession.invalidateAndCancel(); unmeteredSession.invalidateAndCancel() }
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         let count = lock.withLock { redirectCounts[ObjectIdentifier(task), default: 0] += 1; return redirectCounts[ObjectIdentifier(task)]! }
         let policy = lock.withLock { policies[ObjectIdentifier(task)] }
-        guard let policy, let url = request.url, (try? policy.validate(url)) != nil else { completionHandler(nil); return }
-        let clean = try? DownloadURLPolicy.redirected(request, count: count)
+        guard let policy else { completionHandler(nil); return }
+        let clean = try? DownloadURLPolicy.redirected(request, count: count, policy: policy)
         completionHandler(clean.map { Self.restricted($0, unmeteredOnly: !session.configuration.allowsCellularAccess) })
     }
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
@@ -109,22 +120,30 @@ final class GuardedDownloadTransport: NSObject, DownloadTransferring, URLSession
             }
             guard let policy = lock.withLock({ policies[ObjectIdentifier(downloadTask)] }) else { throw TorBoxError.unsafeAddress }
             try policy.validate(url)
+            if case .downpour = policy { try DownpourDelivery.validate(response) }
             let destination = inbox.appending(path: UUID().uuidString + ".part")
             try FileManager.default.moveItem(at: location, to: destination)
-            try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: destination.path)
+            do {
+                try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: destination.path)
+            } catch {
+                try? FileManager.default.removeItem(at: destination)
+                throw error
+            }
             onEvent?(.finished(token, file: destination))
         } catch { onEvent?(.failed(token, cancelled: false, resumeData: nil)) }
     }
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        let explicit = lock.withLock {
+        let (explicit, allowsResume) = lock.withLock {
             let explicit = explicitlyCancelled.remove(ObjectIdentifier(task)) != nil
-            redirectCounts.removeValue(forKey: ObjectIdentifier(task)); policies.removeValue(forKey: ObjectIdentifier(task)); handles = handles.filter { $0.value !== task }
-            return explicit
+            let policy = policies.removeValue(forKey: ObjectIdentifier(task))
+            redirectCounts.removeValue(forKey: ObjectIdentifier(task))
+            handles = handles.filter { $0.value !== task }
+            return (explicit, policy?.allowsResumeData == true)
         }
-        // Explicit cancellation acknowledges only after resume data is produced.
+        // Explicit cancellation has a single acknowledgement in cancel(id:).
         guard !explicit else { return }
         guard let error = error as NSError?, let token = DownloadToken(task.taskDescription) else { return }
-        let resume = error.userInfo[NSURLSessionDownloadTaskResumeData] as? Data
+        let resume = allowsResume ? error.userInfo[NSURLSessionDownloadTaskResumeData] as? Data : nil
         onEvent?(.failed(token, cancelled: error.code == NSURLErrorCancelled, resumeData: resume))
     }
 }

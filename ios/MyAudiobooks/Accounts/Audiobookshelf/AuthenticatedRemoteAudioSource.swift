@@ -30,7 +30,13 @@ import UniformTypeIdentifiers
         self.reference = reference; self.client = client; self.isCurrent = isCurrent
     }
     func invalidate() { valid = false; for task in tasks.values { task.cancel() }; tasks.removeAll() }
-    func resourceLoader(_ resourceLoader: AVAssetResourceLoader, shouldWaitForLoadingOfRequestedResource loading: AVAssetResourceLoadingRequest) -> Bool {
+    // AVFoundation invokes both synchronous callbacks on the delegate queue
+    // installed above (.main). Register the task before acknowledging the request,
+    // so a subsequent cancellation can always find it.
+    nonisolated func resourceLoader(_ resourceLoader: AVAssetResourceLoader, shouldWaitForLoadingOfRequestedResource loading: AVAssetResourceLoadingRequest) -> Bool {
+        MainActor.assumeIsolated { begin(loading) }
+    }
+    private func begin(_ loading: AVAssetResourceLoadingRequest) -> Bool {
         guard valid, isCurrent() else { loading.finishLoading(with: AudiobookshelfError.staleAccount); return false }
         let key = ObjectIdentifier(loading)
         tasks[key] = Task { [weak self] in
@@ -69,11 +75,16 @@ import UniformTypeIdentifiers
                 }
                 var chunk = Data(), received: Int64 = 0
                 for try await byte in opened.0 {
-                    try Task.checkCancellation(); guard valid, isCurrent() else { throw AudiobookshelfError.staleAccount }
                     received += 1; guard received <= count else { throw AudiobookshelfError.invalidResponse }
                     chunk.append(byte)
-                    if chunk.count >= 65536 { data?.respond(with: chunk); chunk.removeAll(keepingCapacity: true) }
+                    if chunk.count >= 65536 {
+                        try Task.checkCancellation()
+                        guard valid, isCurrent() else { throw AudiobookshelfError.staleAccount }
+                        data?.respond(with: chunk); chunk.removeAll(keepingCapacity: true)
+                    }
                 }
+                try Task.checkCancellation()
+                guard valid, isCurrent() else { throw AudiobookshelfError.staleAccount }
                 if !chunk.isEmpty { data?.respond(with: chunk) }
                 loading.finishLoading()
             } catch is CancellationError { loading.finishLoading(with: CancellationError()) }
@@ -81,20 +92,28 @@ import UniformTypeIdentifiers
         }
         return true
     }
-    func resourceLoader(_ resourceLoader: AVAssetResourceLoader, didCancel loadingRequest: AVAssetResourceLoadingRequest) {
-        tasks.removeValue(forKey: ObjectIdentifier(loadingRequest))?.cancel()
+    nonisolated func resourceLoader(_ resourceLoader: AVAssetResourceLoader, didCancel loadingRequest: AVAssetResourceLoadingRequest) {
+        let key = ObjectIdentifier(loadingRequest)
+        MainActor.assumeIsolated {
+            if let task = tasks.removeValue(forKey: key) { task.cancel() }
+        }
     }
 }
 extension AudiobookshelfService {
     func streamSource(bookID: String, trackIndex: Int) async throws -> AuthenticatedRemoteAudioSource {
-        guard let client, let connection, let mapping = mappings.first(where: { $0.bookID == bookID && $0.connectionID == connection.id && $0.userID == connection.userID }),
+        guard let client, let scope, let mapping = mapping(bookID: bookID),
               trackIndex >= 0 else { throw AudiobookshelfError.notConnected }
-        let token = generation, item = try await client.item(mapping.itemID)
-        guard token == generation else { throw AudiobookshelfError.staleAccount }
+        let item = try await client.item(mapping.itemID)
+        try requireCurrent(scope)
+        guard self.mapping(bookID: bookID)?.id == mapping.id else { throw AudiobookshelfError.staleAccount }
         try adoptExpandedMedia(item, bookID: bookID)
         guard item.tracks.indices.contains(trackIndex) else { throw AudiobookshelfError.invalidResponse }
         let track = item.tracks[trackIndex], url = try client.policy.resolve(track.reference)
-        return AuthenticatedRemoteAudioSource(identity: mapping.id.uuidString + ":" + mapping.revision + ":" + String(trackIndex),
-            durationSeconds: track.duration, reference: url, client: client) { [weak self] in self?.generation == token }
+        let revision = item.mediaRevision
+        return AuthenticatedRemoteAudioSource(identity: mapping.id.uuidString + ":" + revision + ":" + String(trackIndex),
+            durationSeconds: track.duration, reference: url, client: client) { [weak self] in
+                guard let self, self.scope == scope, let current = self.mapping(bookID: bookID) else { return false }
+                return current.id == mapping.id && current.revision == revision
+            }
     }
 }
