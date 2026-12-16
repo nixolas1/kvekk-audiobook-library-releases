@@ -1,8 +1,8 @@
 # App screenshot provenance
 
-## Current gallery: 6 December 2026
+## Current Android gallery: 6 December 2026
 
-The 16 displayed gallery images and thumbnails come from one complete successful `WebsiteGalleryCaptureTest#captureGallery` run on a fresh task-owned Pixel 6 API 36 emulator (`emulator-5556`, AVD `Kvekk_Libby_Dec06_QA`), at normal text size (`fontScale=1.0`). The run passed `OK (1 test)`. These are full-window native Compose captures in a fixture shell; comparison images render actual `DiscoverDetail`. There is no reconstructed UI, compositing or retouching.
+The 16 displayed Android gallery images and thumbnails come from one complete successful `WebsiteGalleryCaptureTest#captureGallery` run on a fresh task-owned Pixel 6 API 36 emulator (`emulator-5556`, AVD `Kvekk_Libby_Dec06_QA`), at normal text size (`fontScale=1.0`). The run passed `OK (1 test)`. These are full-window native Compose captures in a fixture shell; comparison images render actual `DiscoverDetail`. There is no reconstructed UI, compositing or retouching.
 
 ### Capture identity
 
@@ -49,6 +49,25 @@ All full frames are 1080×2400; thumbnails are 540×1200. Both are encoded direc
 | `profile` | `866755a47da5779294ab726a8cb013766f81c9305cd316d397bd901df0df5015` |
 | `listening-history` | `4cce31b4fa97e7bf5f1386c8287d9c15ad188fe81def44ac8bbfe0ac876b6477` |
 | `player-dark` | `ad1d985f4ddb06770ccd31694928ed70dea3b425e8af6c4f0e567391980ef543` |
+
+## iPhone gallery: 16 December 2026
+
+The ten `ios-*` images are full-window simulator captures of Kvekk iOS 0.7.0 (27) taken during the parity QA runs on 16 December 2026 (iOS 26.5 simulator, 1206×2622 at 3×). Only captures attached by passing tests are used: `DesignBooksTests.testLibraryLight` and `testLibraryDark` (eight views of the fifteen-book design fixture with real science fiction and fantasy titles and staged progress), `FiveFeatureJourneyTests.testSoundControls` (the Sound sheet) and `FrogAvatarJourneyTests.testPreviewUndoShuffleSaveRelaunchCancelAndReset` (Profile). The app source is `ios/main` at `a8f7a525`; it is the same QA build that passed the 1,137 native tests. There is no reconstructed UI, compositing or retouching.
+
+Full frames are scaled to 1080×2348 and thumbnails to 540×1174, then encoded with WebP quality 88, method 6. A platform toggle above the gallery switches between the Android and iPhone sets; iPhone and iPad visitors start on the iPhone set. The sample-data disclosure applies to both sets.
+
+| Public image stem | Source capture | Original PNG SHA256 |
+|---|---|---|
+| `ios-library` | `design-library-list-light.png` | `0ba54148bdb09effa3fd44f703d271e5fad6fbe010cf4713ada79725a26f020f` |
+| `ios-library-lists` | `design-library-lists-light.png` | `dbf68272e57bad1f94b9478e0631bfdf3a305a946f68f7f1df52384d7633e4de` |
+| `ios-library-shelves` | `design-library-bookshelf-light.png` | `e5d3f7aca33ed138a88728720c54920d92d26e3b1b83a6a1d148fdca913c2be7` |
+| `ios-library-named` | `design-library-named-light.png` | `080bffe16025bbb062ade77a2f9e7dc41197363623788bd54d52a05a7479d051` |
+| `ios-series` | `design-library-series-light.png` | `4fdb432248d53f74af61ecd0f06dac1421cc2e2afc28c331d536e1dbcc080c04` |
+| `ios-equalizer` | `fixture-sound-expanded-bands.png` | `f0062ca42d1e6d86fa58344caa56e6e565befe6c9741df0772afed16e3562b05` |
+| `ios-profile-frog` | `frog-pond-light.png` | `656d64bdf09ddeaefee73f8b5d83c1aae34944c4ba1cb5778def24167b7bf0a9` |
+| `ios-library-dark` | `design-library-list-dark.png` | `f60e871315e84b1c20476e81ac1d25696610896eb1673b50f41f79427f87a5be` |
+| `ios-library-shelves-dark` | `design-library-bookshelf-dark.png` | `bf6326d74bcc0e8efcb88e9f2fc654288ee073b45d980dafaf7fa9b71f176600` |
+| `ios-series-dark` | `design-library-series-dark.png` | `15c590d28d9bafdad27a4114bac636201016cdc1809ef153b209ed5b925fff32` |
 
 ## Earlier galleries
 

@@ -1,5 +1,17 @@
 import {test,expect} from 'bun:test';
 import {createWordShot,wordShotPose,createConfettiBurst,confettiPose,CONFETTI_GRAVITY} from './pond-life';
+
+test('the pond frog has an explicit square SVG viewport for canvas drawing', async () => {
+ const svg=await Bun.file(new URL('../../public/kvekk.svg',import.meta.url)).text();
+ const root=svg.match(/<svg\b[^>]*>/)?.[0] ?? '';
+ const width=Number(root.match(/\bwidth=["']([\d.]+)["']/)?.[1]);
+ const height=Number(root.match(/\bheight=["']([\d.]+)["']/)?.[1]);
+ const viewBox=root.match(/\bviewBox=["']([^"']+)["']/)?.[1].trim().split(/[\s,]+/).map(Number);
+ expect(width).toBeGreaterThan(0);
+ expect(height).toBe(width);
+ expect(viewBox?.slice(2)).toEqual([width,height]);
+});
+
 test('word cannon ports app leftward velocity, gravity, spin and growth',()=>{
  const shot=createWordShot(4,2,()=>.5);
  expect(shot.vx).toBe(-280);expect(shot.vy).toBe(-105);expect(shot.spin).toBe(0);

@@ -1,9 +1,8 @@
-import {createHmac, createHash, randomBytes} from 'node:crypto';
+import {createHmac, randomBytes} from 'node:crypto';
 
 export const PREFIX = 'kvekk:v1:';
 export const RETENTION_SECONDS = 365 * 24 * 60 * 60;
 const RATE_SCRIPT = `local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end; return n`;
-const ANONYMOUS_SCRIPT = `if redis.call('SET',KEYS[1],ARGV[1],'NX','EX',ARGV[2]) then redis.call('HINCRBY',KEYS[2],'anonymousTotal',1); return 1 end; return 0`;
 const WITHDRAW_SCRIPT = `local saved=redis.call('GET',KEYS[1]); if not saved then return 0 end; local record=cjson.decode(saved); if record.receiptHash==ARGV[1] then return redis.call('DEL',KEYS[1]) end; return 0`;
 const CLICK_SCRIPT = `if redis.call('SET',KEYS[1],'1','NX','EX',60) then redis.call('HINCRBY',KEYS[2],'total',1); redis.call('HINCRBY',KEYS[2],ARGV[1],1); return 1 end; return 0`;
 
@@ -30,14 +29,7 @@ export function createStore(env = process.env, fetcher = fetch) {
       if (!ip) return false; // A real Vercel request has a trusted edge client-IP header.
       const hour = now.toISOString().slice(0,13);
       const count = await command(['EVAL',RATE_SCRIPT,'1',`${PREFIX}limit:${action}:${digest(`${hour}:${ip}`)}`,'3600']);
-      return Number(count) <= (['signup','anonymous'].includes(action) ? 5 : 15);
-    },
-    async registerAnonymous(nonce, now = new Date()) {
-      if (typeof nonce !== 'string' || !/^[a-f0-9]{64}$/.test(nonce)) throw new Error('Invalid browser nonce');
-      const id = createHash('sha256').update(`anonymous:${nonce}`).digest('hex');
-      const record = {registeredAt:now.toISOString(), source:'kvekk-website', expiresAt:new Date(now.getTime()+RETENTION_SECONDS*1000).toISOString()};
-      const result = await command(['EVAL',ANONYMOUS_SCRIPT,'2',`${PREFIX}ios:anonymous:${id}`,`${PREFIX}ios:interest-counts`,JSON.stringify(record),String(RETENTION_SECONDS)]);
-      if (result !== 0 && result !== 1) throw new Error('Storage unavailable');
+      return Number(count) <= (action==='signup' ? 5 : 15);
     },
     async subscribe(email, existingReceipt, now = new Date(), nonce) {
       const id = digest(`email:${email}`);

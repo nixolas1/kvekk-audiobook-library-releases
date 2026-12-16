@@ -13,6 +13,7 @@ const description = release
       <img src="/ios/kvekk.png" alt="" width="80" height="80" />
       <h1 id="iphone">Kvekk for iPhone</h1>
       <p class="requirement">Requires iOS 26 or later and SideStore.</p>
+      <p class="duration">Plan on about 45 minutes for the first setup. After that, refreshing takes a few minutes a week.</p>
       {release && <p>Kvekk is available as an IPA for SideStore. It isn’t listed on the App Store.</p>}
       {release ? (
         <>
@@ -38,6 +39,7 @@ const description = release
       <ol>
         <li>
           <h2>Set up SideStore</h2>
+          <p class="estimate"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>About 30–45 minutes the first time</p>
           <p>You’ll need Wi-Fi, an Apple Account, a computer and a USB cable for the first setup.</p>
           <p>Follow <a href="https://docs.sidestore.io/docs/installation/prerequisites">SideStore’s prerequisites</a> to get iloader on your computer and LocalDevVPN on your iPhone.</p>
           <p>Use the <a href="https://docs.sidestore.io/docs/installation/install">official installation guide</a> to install SideStore, trust your developer profile and enable Developer Mode. Connect LocalDevVPN, then refresh SideStore once in <strong>My Apps</strong>.</p>
@@ -45,12 +47,14 @@ const description = release
         </li>
         <li id="install">
           <h2>Install Kvekk</h2>
+          <p class="estimate"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>About 5 minutes</p>
           {release && <p>With SideStore installed, tap <strong>Add to SideStore</strong>, review the source and install Kvekk from it. Or use the IPA directly.</p>}
           <p>Save the Kvekk <strong>.ipa</strong> in Files on your iPhone. You can transfer it from a computer with AirDrop or iCloud Drive.</p>
           <p>On Wi-Fi with LocalDevVPN connected, open SideStore, go to <strong>My Apps</strong> and tap <strong>+</strong>. Choose Files if prompted, select the IPA and let SideStore sign and install it.</p>
         </li>
         <li>
           <h2>Keep it running</h2>
+          <p class="estimate"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>About 2 minutes a week</p>
           <p>With a free Apple Account, apps expire after seven days. In <strong>My Apps</strong>, check the days left for both Kvekk and SideStore. Connect to Wi-Fi and LocalDevVPN and tap each countdown to refresh before it reaches zero.</p>
           <p>Refreshing renews the signature. To update Kvekk, install the newer version with the same account and app ID. Keep the existing app and back up your library first.</p>
         </li>
@@ -81,6 +85,9 @@ const description = release
   .guide strong, .guide a:not(.button) { color: var(--ink); }
   .guide a:not(.button):hover, summary:hover { color: var(--accent); }
   .guide .requirement { margin-top: 18px; font-size: 17px; }
+  .guide .duration { margin-top: 10px; font-size: 15px; }
+  .guide .estimate { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--accent); }
+  .guide .estimate svg { flex: 0 0 auto; }
   .guide .availability, .actions { margin-top: 24px; }
   .availability strong { display: block; margin-bottom: 4px; }
   .guide .hint, .file, .skip-setup, details p { font-size: 14px; }
@@ -103,6 +110,7 @@ const description = release
     .intro img { width: 60px; height: 60px; margin-bottom: 14px; }
     h1 { max-width: none; font-size: clamp(34px, 8.5vw, 44px); }
     .guide .requirement { margin-top: 10px; font-size: 16px; }
+    .guide .duration { font-size: 14px; }
     .guide .availability, .actions { margin-top: 16px; }
     ol { padding-inline-start: 1.55rem; }
     li::marker { font-size: 22px; }

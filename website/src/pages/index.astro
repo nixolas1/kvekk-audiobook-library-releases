@@ -15,12 +15,38 @@ const releases = 'https://github.com/nixolas1/kvekk-audiobook-library-releases/r
 const obtainium = 'obtainium://add/https://github.com/nixolas1/kvekk-audiobook-library-releases';
 ---
 <Page description={description}><main id="main"><section class="hero"><div class="hero-wordmark" role="img" aria-label="Kvekk"><BrandMark class="hero-mark"/><span aria-hidden="true">vekk</span></div><h1>Your audiobook library</h1><p class="lede">{iosRelease ? 'Find, download and listen on Android and iPhone.' : 'Find, download and listen on Android.'}</p></section><section class="beta section" id="beta"><div><h2><span class="chapter-phrase">The first chapter</span> <span class="chapter-phrase">of a small app</span></h2><p>Open Beta · Suggestions and feedback welcome :)</p></div><div class="download">
-  {iosRelease && <strong>Android 8.0 or later</strong>}
-  <div class="download-actions">{release ? <><a class="button" id="download-apk" data-state="idle" href="/api/download"><span class="download-icon" aria-hidden="true"><svg class="icon-download" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-4-4 4 4 4-4M4 17v4h16v-4"/></svg><svg class="icon-spinner" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="8" stroke-opacity=".28"/><path d="M12 4a8 8 0 0 1 6.93 12"/></svg><svg class="icon-check" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg></span>Download APK</a><a class="button secondary" href={obtainium}><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 7 9-4 9 4v10l-9 4-9-4Z M3 7l9 4 9-4M12 11v10M7.5 5l9 4"/></svg>Add to Obtainium</a></> : <><button class="button" disabled>APK coming soon</button><button class="button secondary" disabled>Obtainium coming soon</button></>}</div>{!release && <p>The first public APK is being prepared.</p>}
-  {iosRelease && (
-    <p><a class="button secondary" href="/ios/">Install on iPhone with SideStore</a></p>
+  <div class="download-actions">
+    {release ? (
+      <a class="button" id="download-apk" data-state="idle" href="/api/download"><span class="download-icon" aria-hidden="true"><svg class="icon-download" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-4-4 4 4 4-4M4 17v4h16v-4"/></svg><svg class="icon-spinner" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="8" stroke-opacity=".28"/><path d="M12 4a8 8 0 0 1 6.93 12"/></svg><svg class="icon-check" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 13 4 4L19 7"/></svg></span>Download APK</a>
+    ) : (
+      <button class="button" disabled>APK coming soon</button>
+    )}
+    {iosRelease && <a class="button secondary" id="download-ios" href="/ios/">Get on iOS</a>}
+  </div>
+  <script is:inline>
+    // Move the link itself so keyboard and reading order match the visible buttons.
+    if (/iPhone/i.test(navigator.userAgent)) {
+      const ios = document.getElementById('download-ios');
+      const android = document.getElementById('download-apk');
+      if (ios && android) {
+        android.before(ios);
+        ios.classList.remove('secondary');
+        android.classList.add('secondary');
+      }
+    }
+  </script>
+  {release ? (
+    <a class="obtainium-link" href={obtainium}>
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 7 9-4 9 4v10l-9 4-9-4Z M3 7l9 4 9-4M12 11v10M7.5 5l9 4"/></svg>
+      Add to Obtainium
+    </a>
+  ) : (
+    <>
+      <button class="text-button" disabled>Obtainium coming soon</button>
+      <p>The first public APK is being prepared.</p>
+    </>
   )}
-  <div class="download-links"><a href={release?.releaseUrl || releases}>{release ? (iosRelease ? "Android release notes" : "Release notes") : "All releases"}</a>{feedbackUrl && <a href={feedbackUrl}>Send feedback</a>}{community && <a href={community.url}>Source code</a>}<IosInterest available={Boolean(iosRelease)}/></div></div></section><Gallery/><FeaturesFaq/><Pond/></main></Page>
+  <div class="download-links"><a href={release?.releaseUrl || releases}>{release ? (iosRelease ? "Android release notes" : "Release notes") : "All releases"}</a>{feedbackUrl && <a href={feedbackUrl}>Send feedback</a>}{community && <a href={community.url}>Source code</a>}<IosInterest/></div></div></section><Gallery/><FeaturesFaq/><Pond/></main></Page>
 <script>
 import {createConfettiBurst, confettiPose, type ConfettiPiece} from '../lib/pond-life';
 
