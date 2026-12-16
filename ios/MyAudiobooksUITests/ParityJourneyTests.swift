@@ -804,6 +804,7 @@ final class ParityJourneyTests: XCTestCase {
         XCTAssertTrue(profile.isSelected || profile.wait(for: \.isSelected, toEqual: true, timeout: 5))
         waitForSettledBars(app)
         capture("display-pure-black", app)
+        try checkDisplayTitle(app, choice: "Pure black (OLED)")
         tap(app.buttons["player-expand"])
         ready(cover)
         ready(app.buttons["player-toggle"])
@@ -841,7 +842,43 @@ final class ParityJourneyTests: XCTestCase {
             waitForSettledBars(app)
             if choice == "Light" { try checkTabBar(app, dark: false, name: "display-light-after-pure-black") }
             else { capture("display-system-after-light", app) }
+            try checkDisplayTitle(app, choice: choice)
         }
+    }
+
+    /// A picker can resolve to the correct theme while the inline navigation
+    /// title still uses the previous theme's foreground. Exclude the toolbar
+    /// buttons and use the 2nd/98th percentiles to ignore stray antialiasing.
+    @MainActor private func checkDisplayTitle(_ app: XCUIApplication, choice: String) throws {
+        let bar = app.navigationBars["Storage and Display"]
+        ready(bar)
+        let image = try XCTUnwrap(bar.screenshot().image.cgImage)
+        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        let title = try XCTUnwrap(image.cropping(to: bounds.insetBy(dx: bounds.width * 0.25,
+                                                                     dy: bounds.height * 0.20).integral))
+        let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+        let context = try XCTUnwrap(CGContext(data: nil, width: title.width, height: title.height,
+            bitsPerComponent: 8, bytesPerRow: 4 * title.width, space: space,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue))
+        context.draw(title, in: CGRect(x: 0, y: 0, width: title.width, height: title.height))
+        let rgba = try XCTUnwrap(context.data?.assumingMemoryBound(to: UInt8.self))
+        func linear(_ v: UInt8) -> Double {
+            let c = Double(v) / 255
+            return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        var samples: [Double] = []
+        withExtendedLifetime(context) {
+            for i in stride(from: 0, to: title.width * title.height * 4, by: 4) {
+                let red = 0.2126 * linear(rgba[i])
+                let green = 0.7152 * linear(rgba[i + 1])
+                let blue = 0.0722 * linear(rgba[i + 2])
+                samples.append(red + green + blue)
+            }
+        }
+        samples.sort()
+        let edge = samples.count / 50
+        let ratio = (samples[samples.count - edge - 1] + 0.05) / (samples[edge] + 0.05)
+        XCTAssertGreaterThanOrEqual(ratio, 4.5, "Storage and Display title contrast after choosing \(choice)")
     }
 
     /// Sample the inactive Library tab away from the glyph and label. The glass

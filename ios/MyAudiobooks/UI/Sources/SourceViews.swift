@@ -1078,7 +1078,10 @@ struct SourceCover: View {
             .accessibilityHidden(true)
             .task(id: book.coverURL) {
                 image = nil
-                guard !ProcessInfo.processInfo.arguments.contains("-source-fixtures"), let raw = book.coverURL, let url = URL(string: raw) else { return }
+                #if DEBUG
+                guard !ProcessInfo.processInfo.arguments.contains("-source-fixtures") else { return }
+                #endif
+                guard let raw = book.coverURL, let url = URL(string: raw) else { return }
                 let imageHosts = allowsExternal ? Set(url.host.map { [$0] } ?? []) : hosts
                 do { image = UIImage(data: try await URLSessionSourceTransport(accept: "image/*").fetch(url, hosts: imageHosts)) } catch { image = nil }
             }

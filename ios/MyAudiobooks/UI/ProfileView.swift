@@ -125,7 +125,10 @@ struct AppearanceStorageView: View {
     @AppStorage(ListenerAppearance.key) private var appearance = ListenerAppearance.system
     @Environment(\.dismiss) private var dismiss
     @Environment(\.listenerPalette) private var palette
-    private var barScheme: ColorScheme? { appearance.resolved(nighttimeBlackActive: player.nighttimeBlackActive).scheme }
+    @Environment(\.colorScheme) private var colorScheme
+    private var barScheme: ColorScheme {
+        appearance.resolved(nighttimeBlackActive: player.nighttimeBlackActive).scheme ?? colorScheme
+    }
     init(store: LibraryStore, player: PlaybackService) { self.store = store; self.player = player; _service = State(initialValue: FolderImportService(library: store)) }
     var body: some View {
         ListenerFlow {
