@@ -55,7 +55,9 @@ actor SourceMarketplace {
         guard root["catalogVersion"].text == "1", root["plugins"].array.count <= 200,
               case .array = root["plugins"] else { throw SourceError.invalid("Unsupported source catalog.") }
         var seen = Set<String>()
-        return try root["plugins"].array.map { row in
+        return try root["plugins"].array.compactMap { row in
+            if let id = row["id"].text, NativeSourceProviders.isHidden(id) { return nil }
+            if let name = row["name"].text, NativeSourceProviders.isHiddenListing(name: name) { return nil }
             guard let id = row["id"].text, id.range(of: "^[a-z0-9][a-z0-9._-]{2,63}$", options: .regularExpression) != nil,
                   seen.insert(id).inserted, let name = row["name"].text, !sourceText(name).isEmpty,
                   let version = row["version"].text, version.range(of: "^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$", options: .regularExpression) != nil,
@@ -72,6 +74,7 @@ actor SourceMarketplace {
         return try Self.parse(await transport.fetch(url, hosts: [url.host!]), baseURL: url)
     }
     func package(_ listing: SourceListing) async throws -> Data {
+        guard !NativeSourceProviders.isHidden(listing.id) else { throw SourceError.invalid("This source is unavailable.") }
         let data = try await transport.fetch(listing.packageURL, hosts: [listing.packageURL.host!])
         try Self.verify(data, listing: listing)
         return data
@@ -96,7 +99,7 @@ actor SourceMarketplace {
     private(set) var errors: [String] = []
     private(set) var isLoading = false
     @ObservationIgnored private var startupTask: Task<Void, Never>?
-    var initialSourceIDs: Set<String> { Set(packages.map(\.id)).union(installed.keys.filter { !removed.contains($0) }) }
+    var initialSourceIDs: Set<String> { Set(packages.map(\.id)).union(installed.keys.filter { !removed.contains($0) && !NativeSourceProviders.isHidden($0) }) }
     func ready() async { await startupTask?.value }
     init(bundle: Bundle = .main, defaults: UserDefaults = .standard, packages: [SourcePackage]? = nil) {
         self.defaults = defaults
@@ -110,14 +113,15 @@ actor SourceMarketplace {
         self.removed = Set(defaults.stringArray(forKey: "sources.removed.v1") ?? []).union(Self.retiredSourceIDs)
         // Old releases accepted native IDs as community packages. Remove those
         // declarations so genuine native catalogs are restored without touching books.
-        let obsolete = Self.retiredSourceIDs.union(SourcePackage.reservedNativeIDs).intersection(installed.keys)
-        self.removed.subtract(SourcePackage.reservedNativeIDs)
+        let activeNativeIDs = SourcePackage.reservedNativeIDs.subtracting(NativeSourceProviders.hiddenIDs)
+        let obsolete = Self.retiredSourceIDs.union(activeNativeIDs).intersection(installed.keys)
+        self.removed.subtract(activeNativeIDs)
         if !obsolete.isEmpty {
             for id in obsolete { installed[id] = nil }
             defaults.set(installed, forKey: "sources.installed.v1")
             defaults.set(Array(removed), forKey: "sources.removed.v1")
         }
-        if let packages { self.packages = packages.filter { !Self.retiredSourceIDs.contains($0.id) } }
+        if let packages { self.packages = packages.filter { !Self.retiredSourceIDs.contains($0.id) && !NativeSourceProviders.isHidden($0.id) } }
         else { rebuild(); loadInstalled() }
     }
     nonisolated static func parse(_ data: Data) throws -> SourcePackage {
@@ -162,8 +166,8 @@ actor SourceMarketplace {
         }
     }
     private func loadInstalled() {
-        guard !installed.isEmpty else { return }
-        let ids = installed.keys.sorted()
+        let ids = installed.keys.filter { !NativeSourceProviders.isHidden($0) }.sorted()
+        guard !ids.isEmpty else { return }
         var startupBytes: [String: Data] = [:]
         for id in ids.prefix(50) { startupBytes[id] = installed[id] }
         let snapshot = startupBytes
@@ -189,7 +193,7 @@ actor SourceMarketplace {
                     self.packages.append(package)
                 }
                 self.errors += parsed.1
-                if self.installed.count > 50 { self.errors.append("Only the first 50 saved sources could be loaded.") }
+                if ids.count > 50 { self.errors.append("Only the first 50 saved sources could be loaded.") }
                 self.sortPackages()
                 self.isLoading = false; self.startupTask = nil
                 NotificationCenter.default.post(name: Self.changed, object: self)

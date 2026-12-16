@@ -5,15 +5,26 @@ struct FollowingPartialResult: Error, Sendable { let books: [SourceBook]; let wa
 
 struct FollowingAuthorShelf: Identifiable, Sendable {
     let name: String
-    var books: [SourceBook]
-    var metadataOnly = Set<String>()
-    var id: String { LibraryProjection.normalize(name) }
-    var newest: String { books.filter { !metadataOnly.contains($0.sourceID) }.compactMap(\.releaseDate).filter { $0 <= String(ISO8601DateFormatter().string(from: Date()).prefix(10)) }.max() ?? "" }
+    let books: [SourceBook]
+    let id: String
+    let newest: String
+
+    init(name: String, books: [SourceBook], metadataOnly: Set<String> = [], today: String = ReleaseDay.today().text) {
+        self.name = name
+        self.books = books
+        id = LibraryProjection.normalize(name)
+        newest = books.compactMap { FollowingShelfProjection.recordingDay($0, metadataOnly: metadataOnly) }
+            .filter { $0 <= today }.max() ?? ""
+    }
 }
+
 @MainActor @Observable final class FollowingCatalogStore {
     private(set) var shelves: [FollowingAuthorShelf] = []
     private(set) var loading = false
     private(set) var errors: [String] = []
+    private(set) var failed = Set<String>()
+    private(set) var checking = Set<String>()
+    private(set) var queried = Set<String>()
     private(set) var checked = 0
     private(set) var total = 0
     private(set) var hasMore = false
@@ -21,27 +32,61 @@ struct FollowingAuthorShelf: Identifiable, Sendable {
     @ObservationIgnored private var task: Task<Void, Never>?
     private let defaults: UserDefaults
     private var limit = 12
+    private var currentScope = ""
+
     init(defaults: UserDefaults) { self.defaults = defaults }
-    func cancel() { generation = UUID(); task?.cancel(); task = nil; loading = false }
+    func cancel() { generation = UUID(); task?.cancel(); task = nil; loading = false; checking = [] }
     func extend() { limit += 12 }
+
     func refresh(authors: [String], scope: String, metadataOnly: Set<String> = [], force: Bool = false,
-                 fetch: @escaping @MainActor (String) async throws -> [SourceBook]) {
-        cancel(); let token = generation
-        let names = authors.reduce(into: [String]()) { result, name in if !result.contains(where: { LibraryProjection.normalize($0) == LibraryProjection.normalize(name) }) { result.append(name) } }
+                 retryAuthor: String? = nil, fetch: @escaping @MainActor (String) async throws -> [SourceBook]) {
+        cancel()
+        let token = generation
         let cacheKey = "following.catalog.v1." + Data(scope.utf8).base64EncodedString()
-        let cached = defaults.data(forKey: cacheKey).flatMap { try? JSONDecoder().decode([String: [SourceBook]].self, from: $0) } ?? [:]
-        shelves = names.map { FollowingAuthorShelf(name: $0, books: cached[$0] ?? [], metadataOnly: metadataOnly) }
-        var checkedDates = defaults.data(forKey: cacheKey + ".dates").flatMap { try? JSONDecoder().decode([String: Date].self, from: $0) } ?? [:]
-        let selected = Array(names.prefix(limit))
-        let requests = selected.filter { name in
-            force || cached[name] == nil || (checkedDates[name].map { Date().timeIntervalSince($0) >= 12 * 3600 } ?? true)
+        let cacheData = defaults.data(forKey: cacheKey), datesData = defaults.data(forKey: cacheKey + ".dates")
+        let limit = self.limit
+        if scope != currentScope {
+            currentScope = scope
+            shelves = []; failed = []; errors = []; queried = []
         }
-        total = selected.count; checked = selected.count - requests.count
-        hasMore = names.count > limit; errors = []; loading = !requests.isEmpty
-        guard !requests.isEmpty else { return }
+        if retryAuthor == nil { failed = []; errors = [] }
+        else if let retryAuthor {
+            failed.remove(retryAuthor)
+            errors.removeAll { $0.hasPrefix(retryAuthor + ": ") }
+        }
+        loading = true
+        checked = 0
+        total = min(limit, authors.count)
         task = Task { [weak self] in
             guard let self else { return }
-            var resultCache = cached
+            let prepared = await Task.detached(priority: .userInitiated) {
+                var seen = Set<String>()
+                let names = authors.filter { name in
+                    let key = LibraryProjection.normalize(name)
+                    return !key.isEmpty && seen.insert(key).inserted
+                }
+                let cached = cacheData.flatMap { try? JSONDecoder().decode([String: [SourceBook]].self, from: $0) } ?? [:]
+                let dates = datesData.flatMap { try? JSONDecoder().decode([String: Date].self, from: $0) } ?? [:]
+                let shelves = names.map { name in
+                    let books = FollowingShelfProjection.books(author: name, candidates: cached[name] ?? [], metadataOnly: metadataOnly)
+                    return FollowingAuthorShelf(name: name, books: books, metadataOnly: metadataOnly)
+                }
+                return (names, cached, dates, shelves)
+            }.value
+            guard !Task.isCancelled, generation == token else { return }
+            let names = prepared.0
+            var resultCache = prepared.1, checkedDates = prepared.2
+            shelves = prepared.3
+            let selected = Array(names.prefix(limit))
+            let requests = selected.filter { name in
+                if let retryAuthor { return name == retryAuthor }
+                return force || resultCache[name] == nil || (checkedDates[name].map { Date().timeIntervalSince($0) >= 12 * 3600 } ?? true)
+            }
+            total = selected.count; checked = selected.count - requests.count
+            hasMore = names.count > limit
+            checking = Set(requests)
+            queried = Set(selected).subtracting(checking)
+            guard !requests.isEmpty else { loading = false; return }
             await withTaskGroup(of: (String, [SourceBook]?, String?).self) { group in
                 var next = 0
                 @MainActor func add() {
@@ -56,47 +101,71 @@ struct FollowingAuthorShelf: Identifiable, Sendable {
                 }
                 for _ in 0..<min(2, requests.count) { add() }
                 for await (name, books, error) in group {
-                    guard !Task.isCancelled, generation == token else { group.cancelAll(); return }
-                    checked += 1
+                    guard !Task.isCancelled, self.generation == token else { group.cancelAll(); return }
                     if let books {
-                        let matched = await Task.detached { FollowingShelfProjection.books(author: name, candidates: books, metadataOnly: metadataOnly) }.value
-                        guard !Task.isCancelled, generation == token else { group.cancelAll(); return }
-                        if !matched.isEmpty || resultCache[name] == nil { resultCache[name] = matched }
-                        if let index = shelves.firstIndex(where: { $0.name == name }) { shelves[index].books = resultCache[name] ?? [] }
+                        let previous = error == nil ? [] : (resultCache[name] ?? [])
+                        let shelf = await Task.detached(priority: .userInitiated) {
+                            var seen = Set<String>()
+                            let merged = (books + previous).filter { seen.insert($0.id).inserted }
+                            let matched = FollowingShelfProjection.books(author: name, candidates: merged, metadataOnly: metadataOnly)
+                            return FollowingAuthorShelf(name: name, books: matched, metadataOnly: metadataOnly)
+                        }.value
+                        guard !Task.isCancelled, self.generation == token else { group.cancelAll(); return }
+                        resultCache[name] = shelf.books
+                        if let index = self.shelves.firstIndex(where: { $0.name == name }) { self.shelves[index] = shelf }
                     }
-                    if let error { errors.append(name + ": " + error) }
-                    else if books != nil { checkedDates[name] = Date() }
+                    self.checked += 1; self.checking.remove(name); self.queried.insert(name)
+                    if let error {
+                        self.failed.insert(name)
+                        self.errors.append(name + ": " + error)
+                        checkedDates[name] = nil
+                    } else if books != nil { checkedDates[name] = Date() }
                     add()
                 }
             }
             guard generation == token, !Task.isCancelled else { return }
+            // Persist metadata without acquisition URLs, credentials or account authority.
+            let snapshot = resultCache
+            let encoded = await Task.detached(priority: .utility) {
+                let clean = snapshot.mapValues { books in books.compactMap { book -> SourceBook? in
+                    guard let json = try? book.portableFeedbackJSON() else { return nil }
+                    return SourceBook.decodePortableCatalogJSON(json)
+                } }
+                return try? JSONEncoder().encode(clean)
+            }.value
+            guard generation == token, !Task.isCancelled else { return }
+            if let encoded, encoded.count <= 8 * 1024 * 1024 {
+                defaults.set(encoded, forKey: cacheKey)
+                if let dates = try? JSONEncoder().encode(checkedDates) { defaults.set(dates, forKey: cacheKey + ".dates") }
+            }
             loading = false
-            // Never cache acquisition locators or credentials from source offers.
-            let clean: [String: [SourceBook]] = resultCache.mapValues { books in books.compactMap { book -> SourceBook? in
-                guard let json = try? book.portableFeedbackJSON() else { return nil }
-                return SourceBook.decodePortableCatalogJSON(json)
-            } }
-            if let data = try? JSONEncoder().encode(clean), data.count <= 8 * 1024 * 1024 { defaults.set(data, forKey: cacheKey); if let dates = try? JSONEncoder().encode(checkedDates) { defaults.set(dates, forKey: cacheKey + ".dates") } }
         }
     }
 }
 
-struct FollowingShelfProjection {
-    static func books(author: String, candidates: [SourceBook], metadataOnly: Set<String>, today: String = String(ISO8601DateFormatter().string(from: Date()).prefix(10))) -> [SourceBook] {
+enum FollowingShelfProjection {
+    static func recordingDay(_ book: SourceBook, metadataOnly: Set<String>) -> String? {
+        guard !metadataOnly.contains(book.sourceID), let raw = book.releaseDate else { return nil }
+        let value = String(raw.prefix(10))
+        guard raw.count == 10 || (raw.dropFirst(10).first == "T" && ISO8601DateFormatter().date(from: raw) != nil) else { return nil }
+        return ReleaseDay.parse(value)?.text
+    }
+
+    static func books(author: String, candidates: [SourceBook], metadataOnly: Set<String>, today: String = ReleaseDay.today().text) -> [SourceBook] {
         let name = LibraryProjection.normalize(author)
-        let matched = candidates.filter { LibraryPresentation.authors($0.author).contains(name) }
-        func rank(_ book: SourceBook) -> (Int, String) {
-            guard !metadataOnly.contains(book.sourceID), let date = book.releaseDate, date.count >= 10 else { return (2, "") }
-            let day = String(date.prefix(10))
-            return (day > today ? 1 : 0, day)
+        guard !name.isEmpty else { return [] }
+        let matched = candidates.filter { !NativeSourceProviders.isHidden($0.sourceID) && LibraryPresentation.authors($0.author).contains(name) }
+        let entries = matched.map { book -> (book: SourceBook, group: Int, date: String, key: String) in
+            guard let day = recordingDay(book, metadataOnly: metadataOnly) else { return (book, 2, "", book.workKey) }
+            return (book, day > today ? 1 : 0, day, book.workKey)
         }
-        func earlier(_ a: SourceBook, _ b: SourceBook) -> Bool {
-            let lhs = rank(a), rhs = rank(b)
-            if lhs.0 != rhs.0 { return lhs.0 < rhs.0 }
-            if lhs.1 != rhs.1 { return lhs.0 == 0 ? lhs.1 > rhs.1 : lhs.1 < rhs.1 }
-            if a.title != b.title { return a.title < b.title }
-            return a.id < b.id
+        let sorted = entries.sorted { lhs, rhs in
+            if lhs.group != rhs.group { return lhs.group < rhs.group }
+            if lhs.date != rhs.date { return lhs.group == 0 ? lhs.date > rhs.date : lhs.date < rhs.date }
+            if lhs.book.title != rhs.book.title { return lhs.book.title < rhs.book.title }
+            return lhs.book.id < rhs.book.id
         }
-        return Dictionary(grouping: matched, by: \.workKey).values.compactMap { $0.sorted(by: earlier).first }.sorted(by: earlier)
+        var seen = Set<String>()
+        return sorted.filter { seen.insert($0.key).inserted }.map(\.book)
     }
 }

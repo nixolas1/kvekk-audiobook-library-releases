@@ -1,7 +1,8 @@
 import Foundation
 
 @MainActor enum SourceTorrentAcquisitionAdapter {
-    static func start(acquisition: TorrentAcquisition, book: SourceBook, store: LibraryStore, torrents: NativeTorrentStore, targetBookID: String? = nil, allowLocalTorrentFixture: Bool = false) async throws -> String {
+    static func normalizedMagnet(acquisition: TorrentAcquisition, book: SourceBook,
+                                 allowLocalTorrentFixture: Bool = false) throws -> (hash: String, magnet: String) {
         let hash = try NativeTorrentMagnet.infoHash(acquisition.magnet.absoluteString)
         guard hash == acquisition.infoHash.lowercased(), !book.sourceID.isEmpty, !book.bookID.isEmpty,
               !book.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -28,18 +29,30 @@ import Foundation
         parts.queryItems = [URLQueryItem(name: "xt", value: "urn:btih:" + hash)] + trackers.map { URLQueryItem(name: "tr", value: $0) }
         parts.percentEncodedQuery = parts.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         guard let magnet = parts.url else { throw SourceError.invalid("The source torrent could not be represented safely.") }
+        return (hash, magnet.absoluteString)
+    }
+    static func start(acquisition: TorrentAcquisition, book: SourceBook, store: LibraryStore, torrents: NativeTorrentStore, targetBookID: String? = nil, allowLocalTorrentFixture: Bool = false) async throws -> String {
+        let (hash, magnet) = try normalizedMagnet(acquisition: acquisition, book: book, allowLocalTorrentFixture: allowLocalTorrentFixture)
         try Task.checkCancellation()
         if let targetBookID, !store.books.contains(where: { $0.id == targetBookID }) { throw LibraryError.missingBook }
-        if let existing = torrents.existingJob(infoHash: hash) { return existing.id }
+        let targetID = targetBookID ?? store.books.first(where: { $0.sourceSeed.recordingID == book.recordingID })?.id
+        if let existing = try torrents.reusableJob(infoHash: hash, targetBookID: targetID, acquisitionBook: book) { return existing.id }
         let saved = try store.acquisitionTarget(for: book, targetBookID: targetBookID)
         if saved.sourceID == book.sourceID, saved.sourceBookID == book.bookID { try store.setSourceFacts(bookID: saved.id, from: book) }
-        let jobID = try await torrents.start(bookID: saved.id, title: saved.title, magnet: magnet.absoluteString, awaitMetadata: false, acquisitionBook: book)
+        let savedID = saved.id, recordID = saved.persistentModelID, recordingID = saved.sourceSeed.recordingID
+        let priorJobIDs = Set(torrents.jobs.map(\.id))
+        let jobID = try await torrents.start(bookID: savedID, title: saved.title, magnet: magnet, awaitMetadata: false, acquisitionBook: book)
         do {
             try Task.checkCancellation()
             // Admission may suspend; never hand a job to a deleted/replaced destination.
-            guard store.books.contains(where: { $0.id == saved.id && $0.persistentModelID == saved.persistentModelID }) else { throw LibraryError.missingBook }
+            guard store.books.contains(where: { $0.id == savedID && $0.persistentModelID == recordID && $0.sourceSeed.recordingID == recordingID }),
+                  let job = torrents.jobs.first(where: { $0.id == jobID }),
+                  job.libraryRecordID == recordID, job.acquisitionBook?.recordingID == book.recordingID else { throw LibraryError.missingBook }
+            guard job.state != .cancelled else { throw CancellationError() }
         } catch {
-            torrents.cancel(id: jobID)
+            if !priorJobIDs.contains(jobID), let job = torrents.jobs.first(where: { $0.id == jobID }),
+               job.libraryRecordID == recordID, job.acquisitionBook?.recordingID == book.recordingID,
+               job.state != .ready, job.state != .cancelled { torrents.cancel(id: jobID) }
             throw error
         }
         return jobID

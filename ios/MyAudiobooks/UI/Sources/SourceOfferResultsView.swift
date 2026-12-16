@@ -19,15 +19,20 @@ struct SourceOfferResultsView: View {
 
     var body: some View {
         Group {
-            List {
+            ListenerList {
                     if source.metadataOnly { Text("Book metadata only; this source does not supply audiobook downloads.").font(ListenerTypography.sans(12)).foregroundStyle(palette.onSurfaceVariant) }
                     if let session {
                         if session.isLoading { ProgressView("Checking \(source.name)…") }
-                        if let error = session.errors[source.id] { Text(error).font(ListenerTypography.sans(14)).foregroundStyle(palette.onSurfaceVariant) }
+                        if let error = session.errors[source.id], catalog.enabledIDs.contains(source.id) {
+                            Text(error).font(ListenerTypography.sans(14)).foregroundStyle(palette.onSurfaceVariant)
+                            if source.id == "kobo" {
+                                KoboSearchFallback(query: session.searchedQuery, catalog: catalog, store: store)
+                            }
+                        }
                         if !session.enabledIDs.contains(source.id) { Text("This source is disabled.") }
                         else if session.books.isEmpty && !session.isLoading && session.errors[source.id] == nil { Text("No results found. Try a different title or author.").font(ListenerTypography.sans(14)) }
                     }
-                    ForEach(session.map { $0.enabledIDs.contains(source.id) ? $0.books : [] } ?? initialBooks) { book in
+                    ForEach(catalog.enabledIDs.contains(source.id) ? (session.map { $0.enabledIDs.contains(source.id) ? $0.books : [] } ?? initialBooks) : []) { book in
                         Button { selected = book } label: {
                             HStack(alignment: .top, spacing: 12) {
                                 SourceCover(book: book, hosts: catalog.package(book.sourceID)?.hosts ?? [], allowsExternal: catalog.package(book.sourceID)?.raw["coverPolicy"].text == "any-https").frame(width: 48, height: 64)
@@ -39,7 +44,7 @@ struct SourceOfferResultsView: View {
                             }.frame(maxWidth: .infinity, minHeight: 64, alignment: .leading).contentShape(Rectangle())
                         }.buttonStyle(.automatic)
                     }
-            }.listStyle(.plain).listenerPage().navigationTitle(source.name).navigationBarTitleDisplayMode(.inline)
+            }.listStyle(.plain).navigationTitle(source.name).navigationBarTitleDisplayMode(.inline)
                 .searchable(text: $query, prompt: "Search This Source").onSubmit(of: .search, submit)
         }
         .task {
@@ -50,6 +55,11 @@ struct SourceOfferResultsView: View {
             isolated.search(query, sourceID: source.id)
         }
         .onAppear { active = true }
+        .onChange(of: catalog.enabledIDs, initial: true) { _, enabled in
+            guard !enabled.contains(source.id) else { return }
+            session?.cancel()
+            selected = nil
+        }
         .onChange(of: session?.terminalSearch) { _, event in
             guard let event, active, selected == nil else { return }
             let summary = "\(event.bookCount) results from " + source.name + "." + (event.errorCount == 0 ? "" : " The source couldn’t be fully checked.")

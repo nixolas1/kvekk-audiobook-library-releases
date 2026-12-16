@@ -17,14 +17,15 @@ private actor UnifiedOfferTransport: SourceTransport {
     }
 }
 
-private final class OfferMountDefaults: UserDefaults, @unchecked Sendable {
-    private(set) var writes = 0
+private final class OfferMountDefaults: UserDefaults {
+    private let writeCount = OfferMountCounter()
+    var writes: Int { writeCount.value }
     override func set(_ value: Any?, forKey defaultName: String) {
-        writes += 1
+        writeCount.increment()
         super.set(value, forKey: defaultName)
     }
 }
-private final class OfferInvalidationCounter: @unchecked Sendable {
+private final class OfferMountCounter: @unchecked Sendable {
     private let lock = NSLock()
     private var storage = 0
     func increment() { lock.lock(); storage += 1; lock.unlock() }
@@ -66,7 +67,7 @@ private final class OfferInvalidationCounter: @unchecked Sendable {
         defer { try? FileManager.default.removeItem(at: root) }
         let store = try LibraryStore(container: container, audioRoot: root)
         let writes = defaults.writes
-        let invalidations = OfferInvalidationCounter()
+        let invalidations = OfferMountCounter()
         withObservationTracking {
             _ = catalog.enabledIDs
             _ = catalog.books

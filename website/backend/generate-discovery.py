@@ -7,7 +7,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[1]
 SITE = 'https://kvekk.no'
-PAGES = [('index', '/', 'index.html'), ('about', '/about/', 'about/index.html'), ('privacy', '/privacy/', 'privacy/index.html')]
+PAGES = [('index', '/', 'index.html'), ('ios', '/ios/', 'ios/index.html'), ('about', '/about/', 'about/index.html'), ('privacy', '/privacy/', 'privacy/index.html')]
 VOID = {'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr'}
 IGNORE = {'script', 'style', 'svg', 'dialog', 'canvas', 'noscript'}
 
@@ -46,7 +46,7 @@ class Markdown(HTMLParser):
                 self.emit('\n')
             elif tag == 'a' and a.get('href'):
                 candidate = urljoin(self.canonical, a['href'])
-                if urlparse(candidate).scheme in {'https', 'obtainium'}:
+                if urlparse(candidate).scheme in {'https', 'obtainium', 'sidestore'}:
                     href = candidate
                     self.emit('[')
             elif tag == 'img' and a.get('alt') and a.get('src'):
@@ -82,6 +82,8 @@ class Markdown(HTMLParser):
         content = ''.join(self.parts)
         content = re.sub(r' *\n *', '\n', content)
         content = re.sub(r'\n{3,}', '\n\n', content).strip()
+        # A list item that starts with a heading already has a block marker.
+        content = re.sub(r'(?m)^-\n\n(?=#{1,6} )', '', content)
         return f'# {self.title.strip()}\n\nCanonical page: [{self.canonical}]({self.canonical})\n\n{content}\n'
 
 

@@ -45,6 +45,7 @@ struct SourceFeedbackButtons: View {
 }
 
 struct SavedRecordingSourcesView: View {
+    @Environment(\.listenerPalette) private var palette
     let book: LibraryBook
     @Bindable var store: LibraryStore
     @Bindable var player: PlaybackService
@@ -69,12 +70,12 @@ struct SavedRecordingSourcesView: View {
                     NavigationLink { SourceDetailView(group: group, catalog: session, store: store) } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(group.book.title).font(.subheadline.bold())
-                            Text(group.offers.map { session.package($0.sourceID)?.name ?? $0.sourceID }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                            Text(group.offers.map { session.package($0.sourceID)?.name ?? $0.sourceID }.joined(separator: " · ")).font(.caption).foregroundStyle(palette.onSurfaceVariant)
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 6)
                     }
                 }
-                if !session.isLoading && matches.isEmpty { Text("No matching recordings returned. More results may include other editions.").font(.footnote).foregroundStyle(.secondary) }
-                ForEach(session.errors.keys.sorted(), id: \.self) { id in Text("\(session.package(id)?.name ?? id): \(session.errors[id] ?? "")").font(.footnote).foregroundStyle(.secondary) }
+                if !session.isLoading && matches.isEmpty { Text("No matching recordings returned. More results may include other editions.").font(.footnote).foregroundStyle(palette.onSurfaceVariant) }
+                ForEach(session.errors.keys.sorted(), id: \.self) { id in Text("\(session.package(id)?.name ?? id): \(session.errors[id] ?? "")").font(.footnote).foregroundStyle(palette.onSurfaceVariant) }
                 NavigationLink("More results") { CatalogBrowseView(query: book.title, catalog: session, store: store, player: player, showPlayer: $showPlayer) }
             }
         }.task { if session.searchedQuery.isEmpty { session.search(book.title) } }

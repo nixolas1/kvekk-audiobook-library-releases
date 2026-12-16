@@ -17,6 +17,7 @@ struct PlaybackPreferences: Codable, Equatable, Sendable {
     var adjustTimeForRate = false
     var resumeRewindEnabled = true
     var resumeRewindMaxSeconds = 30
+    var resumeRewindMaxPauseMinutes = 60
     var sleepFadeSeconds = 30
     var sleepModeEnabled = false
     var sleepRate: Float = 0.85
@@ -24,6 +25,7 @@ struct PlaybackPreferences: Codable, Equatable, Sendable {
 
     var sleepMinutes = 30
     var autoSleep = false
+    var autoSleepOnlyWhileCharging = false
     var sleepHour = 22
     var shakeSnooze = true
     var sleepSnoozeSound = true
@@ -35,6 +37,7 @@ struct PlaybackPreferences: Codable, Equatable, Sendable {
         case rate, pitchSemitones, eqGains, eqEnabled, balance, loudnessLevel, rememberOutputEQ, backwardSeconds, forwardSeconds
         case timeMode, leftTime, middleTime, rightTime, adjustTimeForRate, resumeRewindEnabled, resumeRewindMaxSeconds, sleepFadeSeconds
         case sleepModeEnabled, sleepRate, sleepPitchFactor
+        case resumeRewindMaxPauseMinutes, autoSleepOnlyWhileCharging
         case sleepMinutes, autoSleep, sleepHour, shakeSnooze, sleepSnoozeSound, nighttimeBlackTheme, hideNowPlayingMetadata
     }
     init(from decoder: Decoder) throws {
@@ -56,12 +59,14 @@ struct PlaybackPreferences: Codable, Equatable, Sendable {
         adjustTimeForRate = try values.decodeIfPresent(Bool.self, forKey: .adjustTimeForRate) ?? adjustTimeForRate
         resumeRewindEnabled = try values.decodeIfPresent(Bool.self, forKey: .resumeRewindEnabled) ?? resumeRewindEnabled
         resumeRewindMaxSeconds = try values.decodeIfPresent(Int.self, forKey: .resumeRewindMaxSeconds) ?? resumeRewindMaxSeconds
+        resumeRewindMaxPauseMinutes = try values.decodeIfPresent(Int.self, forKey: .resumeRewindMaxPauseMinutes) ?? resumeRewindMaxPauseMinutes
         sleepFadeSeconds = try values.decodeIfPresent(Int.self, forKey: .sleepFadeSeconds) ?? sleepFadeSeconds
         sleepModeEnabled = try values.decodeIfPresent(Bool.self, forKey: .sleepModeEnabled) ?? sleepModeEnabled
         sleepRate = try values.decodeIfPresent(Float.self, forKey: .sleepRate) ?? sleepRate
         sleepPitchFactor = try values.decodeIfPresent(Float.self, forKey: .sleepPitchFactor) ?? sleepPitchFactor
         sleepMinutes = try values.decodeIfPresent(Int.self, forKey: .sleepMinutes) ?? sleepMinutes
         autoSleep = try values.decodeIfPresent(Bool.self, forKey: .autoSleep) ?? autoSleep
+        autoSleepOnlyWhileCharging = try values.decodeIfPresent(Bool.self, forKey: .autoSleepOnlyWhileCharging) ?? autoSleepOnlyWhileCharging
         sleepHour = try values.decodeIfPresent(Int.self, forKey: .sleepHour) ?? sleepHour
         shakeSnooze = try values.decodeIfPresent(Bool.self, forKey: .shakeSnooze) ?? shakeSnooze
         sleepSnoozeSound = try values.decodeIfPresent(Bool.self, forKey: .sleepSnoozeSound) ?? sleepSnoozeSound
@@ -83,12 +88,17 @@ struct PlaybackPreferences: Codable, Equatable, Sendable {
         value.forwardSeconds = min(300, max(1, forwardSeconds))
         value.timeMode = ["file", "chapter", "book"].contains(timeMode) ? timeMode : "chapter"
         value.resumeRewindMaxSeconds = min(60, max(0, resumeRewindMaxSeconds))
+        value.resumeRewindMaxPauseMinutes = Self.snappedPauseMinutes(resumeRewindMaxPauseMinutes)
         value.sleepMinutes = min(180, max(5, sleepMinutes))
         value.sleepHour = min(23, max(0, sleepHour))
         value.sleepFadeSeconds = min(300, max(0, sleepFadeSeconds))
         value.sleepRate = sleepRate.isFinite ? min(1, max(0.65, sleepRate)) : 0.85
         value.sleepPitchFactor = sleepPitchFactor.isFinite ? min(1, max(0.85, sleepPitchFactor)) : 0.95
         return value
+    }
+
+    static func snappedPauseMinutes(_ minutes: Int) -> Int {
+        ((min(720, max(15, minutes)) + 7) / 15) * 15
     }
 }
 

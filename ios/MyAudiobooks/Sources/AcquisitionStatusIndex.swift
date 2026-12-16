@@ -12,7 +12,7 @@ struct AcquisitionStatusIndex: Sendable {
         let book: SourceBook
         let route: ExistingAcquisitionRoute
     }
-    private var exact: [String: ExistingAcquisitionRoute] = [:]
+    private var routesByTarget: [String: [String: ExistingAcquisitionRoute]] = [:]
     private var works: [String: [String: ExistingAcquisitionRoute]] = [:]
     private static func target(_ route: ExistingAcquisitionRoute) -> String {
         switch route {
@@ -22,7 +22,8 @@ struct AcquisitionStatusIndex: Sendable {
     init(entries: [Entry] = []) {
         for entry in entries {
             let key = Self.identity(entry.book)
-            if exact[key] == nil { exact[key] = entry.route }
+            let destination = Self.target(entry.route)
+            if routesByTarget[key]?[destination] == nil { routesByTarget[key, default: [:]][destination] = entry.route }
             let work = entry.book.workKey
             if !entry.book.author.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 let target = Self.target(entry.route)
@@ -34,8 +35,10 @@ struct AcquisitionStatusIndex: Sendable {
         let source = book.isAudibleRecording ? "audible" : book.sourceID
         return source + "\u{1f}" + book.bookID + "\u{1f}" + (book.isAudibleRecording ? book.recordingMarketplace ?? "unknown" : "")
     }
-    func route(for book: SourceBook, metadataOnly: Bool = false) -> ExistingAcquisitionRoute? {
-        if let route = exact[Self.identity(book)] { return route }
+    func route(for book: SourceBook, metadataOnly: Bool = false, targetBookID: String? = nil) -> ExistingAcquisitionRoute? {
+        let identity = Self.identity(book)
+        if let targetBookID { return routesByTarget[identity]?[targetBookID] }
+        if let matches = routesByTarget[identity] { return matches.count == 1 ? matches.values.first : nil }
         guard metadataOnly, !book.author.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               let candidates = works[book.workKey], candidates.count == 1 else { return nil }
         return candidates.values.first
@@ -43,7 +46,7 @@ struct AcquisitionStatusIndex: Sendable {
     @MainActor static func revisionKey(library: LibraryStore, downloads: DownloadStore, torrents: NativeTorrentStore) -> String {
         let books = library.books.map { book in
             [book.id, String(describing: book.persistentModelID), book.sourceID ?? "", book.sourceBookID ?? "",
-             book.sourceMarketplace ?? "", book.audioDirectory ?? "", String(book.tracksData.hashValue)].joined(separator: "~")
+             book.sourceMarketplace ?? "", book.audioDirectory ?? "", library.acquisitionSourceID(for: book.id) ?? "", String(book.tracksData.hashValue)].joined(separator: "~")
         }.joined(separator: ",")
         let http = downloads.jobs.map { [$0.id, $0.state.rawValue, $0.generation].joined(separator: "~") }.joined(separator: ",")
         let native = torrents.jobs.map { [$0.id, $0.state.rawValue, $0.generation.uuidString].joined(separator: "~") }.joined(separator: ",")
@@ -52,8 +55,10 @@ struct AcquisitionStatusIndex: Sendable {
     @MainActor static func snapshot(library: LibraryStore, downloads: DownloadStore, torrents: NativeTorrentStore) async -> Self {
         let records = library.books.map { (SourceBook(libraryBook: $0), $0.id, $0.persistentModelID, library.urls(for: $0), $0.tracks.count) }
         let valid = Dictionary(uniqueKeysWithValues: records.map { ($0.1, $0.2) })
-        let http = downloads.jobs.filter { valid[$0.bookID] == $0.libraryRecordID }
-        let native = torrents.jobs.filter { valid[$0.bookID] == $0.libraryRecordID }
+        let http = downloads.jobs.filter {
+            $0.state != .cancelled && valid[$0.bookID] == $0.libraryRecordID && $0.isVisible(in: library)
+        }
+        let native = torrents.jobs.filter { torrents.isCurrentTransfer($0) }
         return await Task.detached {
             var entries: [Entry] = []
             var playableIDs = Set<String>()

@@ -34,3 +34,24 @@ enum ExplicitVolumeOfferMatching {
         return true
     }
 }
+
+extension ExplicitVolumeOfferMatching {
+    /// One automatic ABB-only recovery query. Keep the ordinary results and apply
+    /// the same author, work and volume checks to every additional candidate.
+    static func alternateQuery(for seed: SourceBook, checked: Bool, offers: [SourceBook]) -> String? {
+        guard checked, !offers.contains(where: { $0.sourceID == "audiobookbay" && seed.matchesDetailOffer($0) }) else { return nil }
+        return DetailOfferMatchingKt.detailAbbAlternateQuery(book: seed.shared)
+    }
+}
+
+extension BookOfferProjectionRequest {
+    func addingABB(_ additional: [SourceBook]) -> Self {
+        guard !additional.isEmpty, sources.contains(where: { $0.id == "audiobookbay" }) else { return self }
+        // Suppress identical rows only. A corrected hit for the same ID must
+        // still reach the projection's author and volume checks.
+        var seen = Set(results.filter { $0.sourceID == "audiobookbay" })
+        let extra = additional.filter { $0.sourceID == "audiobookbay" && seen.insert($0).inserted }
+        return Self(seed: seed, seeds: seeds, results: results + extra, sources: sources, errors: errors, loading: loading,
+                    completedSourceIDs: completedSourceIDs, ownedAudibleIDs: ownedAudibleIDs, marketplace: marketplace, sourceOrder: sourceOrder)
+    }
+}

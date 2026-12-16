@@ -44,12 +44,21 @@ actor BookArtworkLoader {
         guard let url = parts.url, (try? DownloadURLPolicy.publicHTTPS(url)) != nil else { return nil }
         return url
     }
-    func image(for url: URL) async throws -> BookArtworkImage {
-        try DownloadURLPolicy.publicHTTPS(url)
+    /// CarPlay must not start a network request while enumerating the library.
+    func cachedImage(for url: URL) -> BookArtworkImage? {
+        guard (try? DownloadURLPolicy.publicHTTPS(url)) != nil else { return nil }
+        if let data = KoboCoverCache.shared.data(for: url), let image = Self.decode(data) { return image }
         let request = URLRequest(url: url)
         for candidate in [cache.cachedResponse(for: request), URLCache.shared.cachedResponse(for: request)].compactMap({ $0 }) {
-            if let image = Self.decode(candidate.data) { try Task.checkCancellation(); return image }
+            if let image = Self.decode(candidate.data) { return image }
         }
+        return nil
+    }
+    func image(for url: URL) async throws -> BookArtworkImage {
+        try DownloadURLPolicy.publicHTTPS(url)
+        try Task.checkCancellation()
+        if let image = cachedImage(for: url) { try Task.checkCancellation(); return image }
+        let request = URLRequest(url: url)
         let (data, response) = try await fetcher.fetch(url)
         try Task.checkCancellation()
         guard let response = response as? HTTPURLResponse, (200..<300).contains(response.statusCode),

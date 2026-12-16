@@ -4,6 +4,8 @@ import android.app.Application
 import android.net.Uri
 import app.mybooks.data.LibraryRepository
 import app.mybooks.data.AudioTrack
+import app.mybooks.data.FrogReward
+import app.mybooks.data.FrogRewards
 import app.mybooks.data.Preferences
 import app.mybooks.downloads.DownloadCoordinator
 import app.mybooks.downloads.HttpFileInput
@@ -34,6 +36,14 @@ class AudiobookApp : CompanionApplication(), coil.ImageLoaderFactory {
         app.mybooks.data.ListeningActivityRepository.get(this) // Establish the local tracking boundary on first launch.
         // Older installs have tracks without measured duration/size; fill them in without blocking the UI.
         background.launch { runCatching { library.enrichMissingMetadata() } }
+        background.launch {
+            // Credit existing installations without loading a listener's books or bookmark notes.
+            runCatching {
+                val rewards = FrogRewards(this@AudiobookApp)
+                if (FrogReward.FIRST_LIST !in rewards.earned && library.dao.hasCustomList()) rewards.earn(FrogReward.FIRST_LIST)
+                if (FrogReward.FIRST_BOOKMARK !in rewards.earned && library.dao.hasBookmark()) rewards.earn(FrogReward.FIRST_BOOKMARK)
+            }
+        }
         weeklyBackup.ensureScheduled()
         nativeSources.start(background)
         background.launch { libby.cards.collect { cards -> if (cards.isNotEmpty()) sources.syncConnectedLibbyLibraries(cards) } }

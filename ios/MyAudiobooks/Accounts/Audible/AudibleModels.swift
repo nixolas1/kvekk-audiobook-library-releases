@@ -11,7 +11,15 @@ struct AudibleMarket: Identifiable, Codable, Equatable, Sendable {
     static let all = [
         AudibleMarket(id: "us", label: "United States", domain: "com", marketplaceID: "AF2M0KC94RCEA"),
         AudibleMarket(id: "uk", label: "United Kingdom", domain: "co.uk", marketplaceID: "A2I9A3Q2GNFNGQ"),
-        AudibleMarket(id: "de", label: "Germany", domain: "de", marketplaceID: "AN7V1F1VY261K")
+        AudibleMarket(id: "de", label: "Germany", domain: "de", marketplaceID: "AN7V1F1VY261K"),
+        AudibleMarket(id: "ca", label: "Canada", domain: "ca", marketplaceID: "A2CQZ5RBY40XE"),
+        AudibleMarket(id: "br", label: "Brazil", domain: "com.br", marketplaceID: "A10J1VAYUDTYRN"),
+        AudibleMarket(id: "fr", label: "France", domain: "fr", marketplaceID: "A2728XDNODOQ8T"),
+        AudibleMarket(id: "it", label: "Italy", domain: "it", marketplaceID: "A2N7FU2W2BU2ZC"),
+        AudibleMarket(id: "es", label: "Spain", domain: "es", marketplaceID: "ALMIKO4SZCSAR"),
+        AudibleMarket(id: "au", label: "Australia", domain: "com.au", marketplaceID: "AN7EY7DTAW63G"),
+        AudibleMarket(id: "in", label: "India", domain: "in", marketplaceID: "AJO3FBRUE6J4S"),
+        AudibleMarket(id: "jp", label: "Japan", domain: "co.jp", marketplaceID: "A1QAP3MOU4173J")
     ]
 }
 

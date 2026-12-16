@@ -47,6 +47,30 @@ final class HTMLSourceParserTests: XCTestCase {
         XCTAssertFalse(torrent.magnet.absoluteString.contains("file.mp3"))
         XCTAssertFalse(torrent.magnet.absoluteString.contains("javascript"))
     }
+    func testLateInfoHashAfterHundredsOfTrackersAndFilesRemainsAuthoritative() throws {
+        let files = String(repeating: "<tr><td>File:</td><td>Track.mp3</td></tr>", count: 340)
+        let invalid = String(repeating: "<tr><td>Tracker:</td><td>http://127.0.0.1/announce</td></tr>", count: 240)
+        let rows = (0..<300).map {
+            "<tr><td>Tracker:</td><td>https://t\($0 / 2).example.org/announce</td></tr>"
+        }.joined()
+        let page = "<div class='postTitle'><h1>Original</h1></div><table>" + files + invalid + rows +
+            "<tr><td>Info Hash:</td><td>\(fixtureHash.uppercased())</td></tr></table>"
+        let recording = try book()
+        var raw = try XCTUnwrap(JSONSerialization.jsonObject(with: resource("audiobookbay-html.source", "json")) as? [String: Any])
+        var detail = try XCTUnwrap(raw["detail"] as? [String: Any])
+        for limit in [0, 3, 12] {
+            detail["maxTrackers"] = limit
+            raw["detail"] = detail
+            let source = try SourcePackage(data: JSONSerialization.data(withJSONObject: raw))
+            guard case .torrent(let result) = try HTMLSourceRuntime.torrent(Data(page.utf8), book: recording, package: source)
+            else { return XCTFail("Missing hash after a long file list") }
+            XCTAssertEqual(result.infoHash, fixtureHash)
+            XCTAssertEqual(result.trackers.compactMap(\.host), (0..<limit).map { "t\($0).example.org" })
+        }
+        let conflict = "<a href='magnet:?xt=urn:btih:\(String(repeating: "0", count: 40))'>Magnet</a>" + page
+        guard case .unavailable = try HTMLSourceRuntime.torrent(Data(conflict.utf8), book: recording, package: package())
+        else { return XCTFail("A late conflicting hash must prevent acquisition") }
+    }
     func testNumericTrackerHostSpellingsAreRejected() {
         for host in ["127.0.0.1", "0177.0.0.1", "127.0x1", "0x7f.0x0.0x0.0x1", "0x7f000001", "::1"] {
             XCTAssertFalse(SourceURLPolicy.validateHost(host), host)

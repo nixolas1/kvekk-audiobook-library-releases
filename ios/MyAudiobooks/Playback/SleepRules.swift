@@ -1,4 +1,33 @@
 import Foundation
+import UIKit
+
+/// Only opt-in automatic timers need the system battery observer. Share a lease
+/// across services and leave any pre-existing app-wide monitoring alone.
+@MainActor final class SleepPowerMonitor {
+    private static var users = 0
+    private static var enabledByUs = false
+    init() {
+        if Self.users == 0 {
+            Self.enabledByUs = !UIDevice.current.isBatteryMonitoringEnabled
+            if Self.enabledByUs { UIDevice.current.isBatteryMonitoringEnabled = true }
+        }
+        Self.users += 1
+    }
+    deinit {
+        Task { @MainActor in
+            SleepPowerMonitor.users -= 1
+            if SleepPowerMonitor.users == 0, SleepPowerMonitor.enabledByUs {
+                UIDevice.current.isBatteryMonitoringEnabled = false
+            }
+        }
+    }
+    var connected: Bool {
+        switch UIDevice.current.batteryState {
+        case .charging, .full: return true
+        default: return false
+        }
+    }
+}
 
 enum SleepNightWindow {
     static func contains(hour: Int, startsAt: Int) -> Bool {

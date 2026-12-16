@@ -18,9 +18,17 @@ final class SpeakerLoudnessTests: XCTestCase {
         value.loudnessLevel = 99; XCTAssertEqual(value.sanitized().loudnessLevel, 5)
         value.loudnessLevel = -2; XCTAssertEqual(value.sanitized().loudnessLevel, 0)
     }
-    func testOnlyAnEntireKnownBuiltInSpeakerRouteEnablesBoost() {
-        XCTAssertEqual(SpeakerLoudness.effectiveLevel(4, ports: [.builtInSpeaker]), 4)
-        let inactive: [[AVAudioSession.Port]] = [[], [.builtInReceiver], [.headphones], [.bluetoothA2DP], [.airPlay], [.builtInSpeaker, .headphones]]
+    func testLoudnessAppliesToKnownLocallyRenderedRoutesIncludingHeadphonesAndUSB() {
+        let active: [[AVAudioSession.Port]] = [
+            [.builtInSpeaker], [.builtInReceiver], [.headphones], [.bluetoothA2DP],
+            [.bluetoothHFP], [.usbAudio], [.carAudio], [.builtInSpeaker, .headphones]
+        ]
+        for ports in active {
+            XCTAssertEqual(SpeakerLoudness.effectiveLevel(4, ports: ports), 4)
+            XCTAssertEqual(SpeakerLoudness.effectiveLevel(7, ports: ports), 5)
+            XCTAssertEqual(SpeakerLoudness.effectiveLevel(-1, ports: ports), 0)
+        }
+        let inactive: [[AVAudioSession.Port]] = [[], [.airPlay], [.builtInMic], [.headphones, .airPlay]]
         for ports in inactive {
             XCTAssertEqual(SpeakerLoudness.effectiveLevel(4, ports: ports), 0)
         }

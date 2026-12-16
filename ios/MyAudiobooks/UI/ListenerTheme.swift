@@ -10,16 +10,136 @@ struct ListenerPalette {
     let tertiary: Color
     let onPrimary: Color
     let onSurface: Color
-    let onSurfaceVariant: Color
-    let outlineVariant: Color
+    var onSurfaceVariant: Color
+    var outlineVariant: Color
     let secondaryContainer: Color
     let primaryContainer: Color
     let onPrimaryContainer: Color
-    static let adaptive = Self(background: Color(uiColor: .systemBackground), surface: Color(uiColor: .secondarySystemBackground), surfaceContainer: Color(uiColor: .secondarySystemGroupedBackground), surfaceContainerHigh: Color(uiColor: .tertiarySystemGroupedBackground), primary: Color("AccentColor"), tertiary: Color("AccentColor"), onPrimary: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? .black : .white }), onSurface: .primary, onSurfaceVariant: .secondary, outlineVariant: Color(uiColor: .separator), secondaryContainer: Color(uiColor: .tertiarySystemFill), primaryContainer: Color("AccentColor").opacity(0.12), onPrimaryContainer: .primary)
-    // Compatibility aliases while individual screens migrate; system traits own appearance.
-    static let light = adaptive
-    static let dark = adaptive
-    static let black = adaptive
+    let isOLED: Bool
+    var compactPlayerFill: Color { isOLED ? Color(hex: 0x1B1511) : surfaceContainer }
+
+    func playerTintOpacity(enabled: Bool, expansion: CGFloat, contrast: ColorSchemeContrast) -> Double {
+        guard enabled, !isOLED, contrast != .increased else { return 0 }
+        return 0.38 * Double(min(1, max(0, expansion)))
+    }
+
+    static let light = Self(
+        background: Color(hex: 0xF6EBDD), surface: Color(hex: 0xFFF8EF),
+        surfaceContainer: Color(hex: 0xF0E4D3), surfaceContainerHigh: Color(hex: 0xEADBC6),
+        primary: Color(hex: 0x9A4C1F), tertiary: Color(hex: 0x786017), onPrimary: Color(hex: 0xFFF8EF),
+        onSurface: Color(hex: 0x38281F), onSurfaceVariant: Color(hex: 0x715B4C), outlineVariant: Color(hex: 0xD1BEA8),
+        secondaryContainer: Color(hex: 0xECDCC9), primaryContainer: Color(hex: 0xF3D7BD),
+        onPrimaryContainer: Color(hex: 0x51270F), isOLED: false
+    )
+    static let dark = walnut(oled: false)
+    static let black = walnut(oled: true)
+
+    private static func walnut(oled: Bool) -> Self {
+        Self(background: oled ? .black : Color(hex: 0x241C17), surface: oled ? .black : Color(hex: 0x241C17),
+             surfaceContainer: oled ? .black : Color(hex: 0x30261E),
+             surfaceContainerHigh: oled ? .black : Color(hex: 0x392D23),
+             primary: Color(hex: 0xF1B278), tertiary: Color(hex: 0xDDC183), onPrimary: Color(hex: 0x40220F),
+             onSurface: Color(hex: 0xF2E4D2), onSurfaceVariant: Color(hex: 0xC8AF98), outlineVariant: Color(hex: 0x604B3B),
+             secondaryContainer: Color(hex: 0x514034), primaryContainer: Color(hex: 0x654124),
+             onPrimaryContainer: Color(hex: 0xFFE4C8), isOLED: oled)
+    }
+}
+
+enum ListenerAppearance: String, CaseIterable {
+    case system, light, dark, black
+    static let key = "appearance"
+    static let gradientKey = "playerArtworkGradient"
+    static let defaultGradient = true
+
+    var label: String {
+        switch self {
+        case .system: "System"
+        case .light: "Light"
+        case .dark: "Dark"
+        case .black: "Pure black (OLED)"
+        }
+    }
+
+    var scheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark, .black: .dark
+        }
+    }
+
+    func resolved(nighttimeBlackActive: Bool) -> Self { nighttimeBlackActive ? .black : self }
+
+    func palette(system: ColorScheme, contrast: ColorSchemeContrast) -> ListenerPalette {
+        var palette: ListenerPalette
+        switch self {
+        case .system: palette = system == .dark ? .dark : .light
+        case .light: palette = .light
+        case .dark: palette = .dark
+        case .black: palette = .black
+        }
+        if contrast == .increased {
+            palette.outlineVariant = palette.onSurfaceVariant
+            palette.onSurfaceVariant = palette.onSurface
+        }
+        return palette
+    }
+}
+
+struct ListenerAppearancePicker: View {
+    @AppStorage(ListenerAppearance.key) private var appearance = ListenerAppearance.system
+    @Environment(\.listenerPalette) private var palette
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var choosing = false
+
+    var body: some View {
+        Button { choosing = true } label: {
+            ListenerAdaptiveRow {
+                Text("Appearance").foregroundStyle(palette.onSurface)
+                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                HStack(spacing: 6) {
+                    Text(appearance.label)
+                    Image(systemName: "chevron.up.chevron.down").font(.caption).accessibilityHidden(true)
+                }.foregroundStyle(palette.primary)
+            }
+            .font(.body)
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Appearance")
+        .accessibilityValue(appearance.label)
+        .confirmationDialog("Appearance", isPresented: $choosing, titleVisibility: .visible) {
+            ForEach(ListenerAppearance.allCases, id: \.self) { choice in
+                Button(choice.label) { appearance = choice }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("\(appearance.label) selected")
+        }
+    }
+}
+
+struct PlayerAppearanceControls: View {
+    @AppStorage(ListenerAppearance.gradientKey) private var gradient = ListenerAppearance.defaultGradient
+    @Environment(\.listenerPalette) private var palette
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        Toggle(isOn: $gradient) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Use cover colors in player")
+                if gradient && (palette.isOLED || contrast == .increased) {
+                    Text(palette.isOLED ? "Pure black keeps the background solid." : "Increase Contrast keeps the background solid.")
+                        .font(.footnote).foregroundStyle(palette.onSurfaceVariant)
+                }
+            }
+        }
+        .accessibilityHint("Blends the cover into the player background.")
+        .accessibilityIdentifier("player-artwork-gradient")
+    }
 }
 private struct ListenerPaletteKey: EnvironmentKey { static let defaultValue = ListenerPalette.light }
 extension EnvironmentValues {
@@ -42,7 +162,7 @@ enum ListenerTypography {
         }
     }
     static func sans(_ size: CGFloat, weight: Font.Weight = .regular) -> Font { .system(style(size)).weight(weight) }
-    static func serif(_ size: CGFloat, weight: Font.Weight = .regular) -> Font { .system(style(size)).weight(weight) }
+    static func serif(_ size: CGFloat, weight: Font.Weight = .regular) -> Font { .system(style(size), design: .serif).weight(weight) }
     static let headlineSmall = sans(24, weight: .semibold)
     static let titleLarge = serif(22)
     static let titleMedium = serif(16, weight: .medium)
@@ -84,10 +204,36 @@ struct ListenerIconButton: View {
     var body: some View { Button(action: action) { Image(systemName: symbol).font(.title3).frame(width: 48, height: 48).contentShape(Rectangle()) }.buttonStyle(.borderless).accessibilityLabel(label) }
 }
 struct ListenerPageStyle: ViewModifier {
+    let nativeControlColors: Bool
     @Environment(\.listenerPalette) private var palette
-    func body(content: Content) -> some View { content.font(.body).scrollContentBackground(.hidden) }
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        let page = content.font(.body)
+            .scrollContentBackground(.hidden)
+            .background { palette.background.ignoresSafeArea() }
+        // A native Stepper uses the page's secondary foreground for its entire
+        // track. Keep semantic fills on forms that use these controls.
+        if nativeControlColors { page }
+        else { page.foregroundStyle(palette.onSurface, palette.onSurfaceVariant) }
+    }
 }
-extension View { func listenerPage() -> some View { modifier(ListenerPageStyle()) } }
+private struct ListenerProminentStyle: ViewModifier {
+    @Environment(\.listenerPalette) private var palette
+
+    func body(content: Content) -> some View {
+        // A parent page can supply a foreground that overrides the system button label.
+        content.buttonStyle(.borderedProminent)
+            .tint(palette.primary)
+            .foregroundStyle(palette.onPrimary)
+    }
+}
+
+extension View {
+    func listenerPage(nativeControlColors: Bool = false) -> some View {
+        modifier(ListenerPageStyle(nativeControlColors: nativeControlColors))
+    }
+    func listenerProminent() -> some View { modifier(ListenerProminentStyle()) }
+}
 
 struct ListenerSearchField: View {
     @Binding var text: String
@@ -104,6 +250,7 @@ struct ListenerSearchField: View {
 }
 struct ListenerEmptyShelf: View {
     let action: () -> Void
+    let importAudio: () -> Void
     @Environment(\.listenerPalette) private var palette
     var body: some View {
         VStack(spacing: 0) {
@@ -115,7 +262,10 @@ struct ListenerEmptyShelf: View {
             }.frame(height: 80, alignment: .bottom).padding(.bottom, 20)
             Text("Find your first listen").font(ListenerTypography.serif(25))
             Text("Books you download appear here, ready to play.").font(ListenerTypography.sans(14)).foregroundStyle(palette.onSurfaceVariant).padding(.top, 12).padding(.bottom, 24)
-            Button("Browse Books", action: action).buttonStyle(.borderedProminent).controlSize(.large).foregroundStyle(palette.onPrimary).frame(minHeight: 44).contentShape(Rectangle())
+            Button("Browse Books", action: action).listenerProminent().controlSize(.large).frame(minHeight: 44).contentShape(Rectangle())
+            Button("Import Audio Files", action: importAudio)
+                .buttonStyle(.borderless).foregroundStyle(palette.primary)
+                .frame(minHeight: 44).padding(.top, 4)
         }.frame(maxWidth: .infinity).padding(28)
     }
 }

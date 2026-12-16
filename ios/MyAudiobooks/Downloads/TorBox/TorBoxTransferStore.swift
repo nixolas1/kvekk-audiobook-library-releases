@@ -9,6 +9,9 @@ struct TorBoxDraft: Identifiable, Codable, Sendable {
     let libraryRecordID: PersistentIdentifier
     let title: String
     var admittedInfoHash: String? = nil
+    var admittedAccountScope: UUID? = nil
+    var targetRecordingIdentity: String? = nil
+    var acquisitionBook: SourceBook? = nil
     let createdAt: Date
     var generation: UUID
     var reference: TorBoxRemoteReference?
@@ -17,6 +20,19 @@ struct TorBoxDraft: Identifiable, Codable, Sendable {
     var cloudDownloadedBytes: Int64 = 0
     var totalBytes: Int64 = 0
     var errorMessage: String?
+
+    /// The queue commits the selected files before the draft is marked queued.
+    /// Recover that exact receipt even if saving the draft was interrupted.
+    func acceptedJob(in jobs: [DownloadJob]) -> DownloadJob? {
+        guard let reference else { return nil }
+        return jobs.first { job in
+            job.acquisitionRequestID == id && job.acquisitionProvider == "torbox" &&
+                job.bookID == bookID && job.libraryRecordID == libraryRecordID &&
+                job.torBoxAcquisition?.remote == reference &&
+                job.acquisitionBook?.recordingID == acquisitionBook?.recordingID &&
+                (targetRecordingIdentity == nil || targetRecordingIdentity == job.targetRecordingIdentity)
+        }
+    }
 }
 extension TorBoxFileReference {
     var isAudio: Bool {
@@ -62,27 +78,57 @@ extension TorBoxFileReference {
             }
         } catch { available = false; drafts = []; errorMessage = "TorBox transfers could not open. Saved records were kept." }
     }
+    func reusableDraft(infoHash: String, targetBookID: String?, acquisitionBook: SourceBook?) throws -> TorBoxDraft? {
+        guard let draft = drafts.first(where: { draft in
+            draft.state != .cancelled && draft.state != .queued &&
+            (draft.admittedInfoHash ?? draft.reference?.infoHash) == infoHash &&
+            library.books.contains { $0.id == draft.bookID && $0.persistentModelID == draft.libraryRecordID }
+        }) else { return nil }
+        guard validBook(draft), targetBookID.map({ $0 == draft.bookID }) ?? (acquisitionBook != nil),
+              acquisitionBook.map({ $0.recordingID == draft.acquisitionBook?.recordingID }) ?? true else {
+            throw NativeTorrentError.conflictingDestination
+        }
+        guard let scope = account.accountScope, scope == (draft.admittedAccountScope ?? draft.reference?.accountScope) else {
+            throw TorBoxError.staleAccount
+        }
+        return draft
+    }
     @discardableResult
-    func start(bookID: String, title: String, magnet: String) async throws -> String {
+    func start(bookID: String, title: String, magnet: String, acquisitionBook: SourceBook? = nil,
+               waitForFiles: Bool = true) async throws -> String {
+        try Task.checkCancellation()
         guard available else { throw TorBoxError.storage }
         let hash = try TorBoxAccountService.infoHash(magnet)
         guard let book = library.books.first(where: { $0.id == bookID }) else { throw LibraryError.missingBook }
-        if let existing = drafts.first(where: { validBook($0) && ($0.admittedInfoHash ?? $0.reference?.infoHash) == hash }) { return existing.id }
+        if let existing = try reusableDraft(infoHash: hash, targetBookID: bookID, acquisitionBook: acquisitionBook) { return existing.id }
+        guard let scope = account.accountScope else { throw TorBoxError.notSignedIn }
+        guard book.canReceiveNewAudio else { throw NativeTorrentError.audioAlreadyAttached }
+        if let acquisitionBook, !book.matchesTorrentOffer(acquisitionBook) { throw NativeTorrentError.staleBook }
         guard drafts.count < 1000 else { throw TorBoxError.limited }
         let id = UUID().uuidString, generation = UUID()
         drafts.insert(TorBoxDraft(id: id, bookID: bookID, libraryRecordID: book.persistentModelID, title: title,
             createdAt: Date(), generation: generation, reference: nil, files: [], state: .creating), at: 0)
         drafts[0].admittedInfoHash = hash
+        drafts[0].admittedAccountScope = scope
+        drafts[0].targetRecordingIdentity = book.sourceSeed.recordingID
+        drafts[0].acquisitionBook = acquisitionBook?.torrentRecording
         do { try persist() } catch { drafts.removeAll { $0.id == id }; throw error }
         let task = Task { try await account.create(magnet: magnet) }; creations[id] = task
         do {
             let reference = try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
             try Task.checkCancellation()
-            guard let index = index(id), drafts[index].generation == generation, validBook(drafts[index]) else { throw TorBoxError.staleAccount }
+            guard let index = index(id), drafts[index].generation == generation, validBook(drafts[index]),
+                  reference.accountScope == scope, account.accountScope == scope else { throw TorBoxError.staleAccount }
             // Save the remote ID before polling; never replay create after an uncertain outcome.
             drafts[index].reference = reference; drafts[index].state = .waiting
             try persist(); creations[id] = nil
-            await check(id: id)
+            if waitForFiles { await check(id: id) }
+            else {
+                Task { @MainActor [weak self] in
+                    guard let self, self.drafts.first(where: { $0.id == id })?.generation == generation else { return }
+                    await self.check(id: id)
+                }
+            }
             return id
         } catch {
             creations[id] = nil
@@ -94,7 +140,8 @@ extension TorBoxFileReference {
         }
     }
     func check(id: String) async {
-        guard let index = index(id), let reference = drafts[index].reference, validBook(drafts[index]), drafts[index].state != .queued else { return }
+        guard let index = index(id), let reference = drafts[index].reference, validBook(drafts[index]),
+              reference.accountScope == account.accountScope, drafts[index].state != .queued, drafts[index].state != .cancelled else { return }
         checks[id]?.cancel()
         let generation = UUID(); drafts[index].generation = generation; drafts[index].state = .waiting
         drafts[index].errorMessage = nil; saveOrReport()
@@ -127,10 +174,12 @@ extension TorBoxFileReference {
     @discardableResult
     func enqueue(id: String, selectedFileIDs: Set<Int64>, downloads: DownloadStore) throws -> String {
         guard let index = index(id), validBook(drafts[index]), let remote = drafts[index].reference,
+              drafts[index].state == .choosing || drafts[index].state == .queued,
               account.accountScope == remote.accountScope, !selectedFileIDs.isEmpty,
-              selectedFileIDs.isSubset(of: Set(drafts[index].files.map(\.id))) else { throw TorBoxError.staleAccount }
+              selectedFileIDs.isSubset(of: Set(drafts[index].files.filter { $0.isAudio && $0.expectedBytes > 0 }.map(\.id))) else { throw TorBoxError.staleAccount }
         let reference = TorBoxAcquisitionReference(remote: remote, selected: drafts[index].files.filter { selectedFileIDs.contains($0.id) })
-        let job = try downloads.enqueueAcquisition(bookID: drafts[index].bookID, title: drafts[index].title, reference: reference, requestID: drafts[index].id)
+        let job = try downloads.enqueueAcquisition(bookID: drafts[index].bookID, title: drafts[index].title,
+            reference: reference, requestID: drafts[index].id, acquisitionBook: drafts[index].acquisitionBook)
         drafts[index].state = .queued; drafts[index].errorMessage = nil
         do { try persist() } catch {
             errorMessage = "The download is already queued. The transfer list could not be saved; use Downloads to continue."
@@ -151,7 +200,11 @@ extension TorBoxFileReference {
         }
         saveOrReport()
     }
-    private func validBook(_ draft: TorBoxDraft) -> Bool { library.books.first(where: { $0.id == draft.bookID })?.persistentModelID == draft.libraryRecordID }
+    private func validBook(_ draft: TorBoxDraft) -> Bool {
+        guard let book = library.books.first(where: { $0.id == draft.bookID && $0.persistentModelID == draft.libraryRecordID }),
+              draft.targetRecordingIdentity.map({ $0 == book.sourceSeed.recordingID }) ?? true else { return false }
+        return draft.acquisitionBook.map { book.matchesTorrentOffer($0) } ?? true
+    }
     private func index(_ id: String) -> Int? { drafts.firstIndex { $0.id == id } }
     private func persist() throws {
         guard available else { throw TorBoxError.storage }

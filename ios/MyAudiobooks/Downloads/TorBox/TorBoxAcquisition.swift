@@ -41,13 +41,27 @@ struct TorBoxAcquisitionReference: Codable, Sendable, Equatable {
 /// Per-task immutable policy. This is transient and deliberately has no Codable conformance.
 enum DownloadRedirectPolicy: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible {
     case publicHTTPS
+    case kobo(KoboDownloadAuthorization)
+    case downpour
+    case libroFM
     case torBox(TorBoxSecret)
     func validate(_ url: URL) throws {
         switch self {
         case .publicHTTPS: try DownloadURLPolicy.publicHTTPS(url)
+        case .kobo(let authorization): try authorization.validate(url)
+        case .downpour: try DownpourDelivery.validate(url)
+        case .libroFM: try LibroDelivery.validate(url)
         case .torBox(let secret): try TorBoxLinkPolicy.validate(url, secret: secret)
         }
     }
-    var description: String { switch self { case .publicHTTPS: "publicHTTPS"; case .torBox: "torBox(redacted)" } }
+    var description: String {
+        switch self {
+        case .publicHTTPS: "publicHTTPS"
+        case .kobo: "kobo(redacted)"
+        case .downpour: "downpour"
+        case .libroFM: "libroFM"
+        case .torBox: "torBox(redacted)"
+        }
+    }
     var debugDescription: String { description }
 }

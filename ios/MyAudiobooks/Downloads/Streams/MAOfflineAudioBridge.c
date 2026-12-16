@@ -78,6 +78,12 @@ static int sameAAC(const AVCodecParameters *first, const AVCodecParameters *next
         first->extradata_size == next->extradata_size && first->extradata_size > 0 &&
         memcmp(first->extradata, next->extradata, first->extradata_size) == 0;
 }
+static int sameLibbyMP3(const AVCodecParameters *first, const AVCodecParameters *next) {
+    return first->codec_id == AV_CODEC_ID_MP3 && next->codec_id == AV_CODEC_ID_MP3 &&
+        first->sample_rate == next->sample_rate && first->sample_rate >= 16000 &&
+        first->ch_layout.nb_channels >= 1 && first->ch_layout.nb_channels <= 2 &&
+        av_channel_layout_compare(&first->ch_layout, &next->ch_layout) == 0;
+}
 static int drainEncoder(AVCodecContext *encoder, AVPacket *packet, AVFormatContext *output, AVStream *destination, int64_t maximum) {
     int status;
     while ((status = avcodec_receive_packet(encoder, packet)) >= 0) {
@@ -173,7 +179,8 @@ int32_t MAPrepareOfflineAudioChapteredParts(const char *const *paths, int32_t co
     AVFrame *frame = NULL;
     AVPacket *packet = NULL, *encoded = NULL;
     AVStream *destination = NULL;
-    int result = -1, stage = 10, outputOpened = 0, remux = !forceTranscode;
+    const int copyMP3 = forceTranscode == MA_OFFLINE_LIBBY_MP3_COPY;
+    int result = -1, stage = 10, outputOpened = 0, remux = !forceTranscode || copyMP3;
     int64_t position = 0, packetCount = 0;
     double duration = 0;
     if (!first) goto cleanup;
@@ -190,14 +197,17 @@ int32_t MAPrepareOfflineAudioChapteredParts(const char *const *paths, int32_t co
         if (!isfinite(partDuration) || partDuration <= 0 || partDuration > 7 * 86400 || duration > 7 * 86400 - partDuration) goto cleanup;
         duration += partDuration;
         if (part == 0 && avcodec_parameters_copy(first, source->codecpar) < 0) goto cleanup;
-        if (!sameAAC(first, source->codecpar)) remux = 0;
+        if (copyMP3) {
+            if (!sameLibbyMP3(first, source->codecpar)) goto cleanup;
+        } else if (!sameAAC(first, source->codecpar)) remux = 0;
         avformat_close_input(&input);
     }
     // Conservative encoded budget (192 kbit/s) includes container margin. No whole-book PCM expansion.
     stage = 12;
     if (!remux && duration * 24000.0 + 32 * 1024 * 1024 > maximum) goto cleanup;
     stage = 20;
-    if (avformat_alloc_output_context2(&output, NULL, "ipod", outputPath) < 0 || !output) goto cleanup;
+    // The ipod muxer excludes MP3. ISO MP4 permits it, with the same chapter metadata.
+    if (avformat_alloc_output_context2(&output, NULL, copyMP3 ? "mp4" : "ipod", outputPath) < 0 || !output) goto cleanup;
     output->interrupt_callback = (AVIOInterruptCB){stop, &work};
     destination = avformat_new_stream(output, NULL); if (!destination) goto cleanup;
     if (remux) {
@@ -242,6 +252,7 @@ int32_t MAPrepareOfflineAudioChapteredParts(const char *const *paths, int32_t co
         input = openLocal(paths[part], &work); if (!input) goto cleanup;
         int index = av_find_best_stream(input, AVMEDIA_TYPE_AUDIO, -1, -1, NULL, 0); if (index < 0) goto cleanup;
         AVStream *source = input->streams[index];
+        if (copyMP3 && !sameLibbyMP3(first, source->codecpar)) goto cleanup;
         if (!remux) {
             stage = 31;
             const AVCodec *codec = avcodec_find_decoder(source->codecpar->codec_id);
@@ -262,6 +273,7 @@ int32_t MAPrepareOfflineAudioChapteredParts(const char *const *paths, int32_t co
             if (packet->stream_index == index) {
                 if (packet->flags & AV_PKT_FLAG_CORRUPT) goto cleanup;
                 if (remux) {
+                    if (copyMP3 && packet->duration <= 0) goto cleanup;
                     int64_t samples = packet->duration > 0 ? av_rescale_q(packet->duration, source->time_base, destination->time_base) : 1024;
                     if (samples <= 0 || position > INT64_MAX - samples) goto cleanup;
                     packet->pts = packet->dts = position; packet->duration = samples;

@@ -11,15 +11,25 @@ import Observation
     private var generation = UUID()
     private var task: Task<Void, Never>?
     private var queries: [DiscoveryQuery] = []
+    private var loadedScope: String?
+    private var activeScope = ""
     private var nextQuery = 0
     private var activeCatalog: SourceCatalog?
     private enum Request: Sendable {
         case releases(String), search(String, String), browse(String, String)
         var label: String { switch self { case .releases(let author): return author; case .search(_, let source), .browse(_, let source): return source } }
     }
-    func refresh(catalog: SourceCatalog, authors: [String], series: [String], topics: [String] = []) {
-        cancel(); activeCatalog = catalog
-        errors = []; candidates = []; nextQuery = 0
+    func refresh(catalog: SourceCatalog, authors: [String], series: [String], topics: [String] = [], force: Bool = true) {
+        let scope = [DiscoveryRules.catalogScope(catalog, market: catalog.topicMarketID),
+                     authors.joined(separator: "|"), series.joined(separator: "|"), topics.joined(separator: "|")]
+            .joined(separator: "::")
+        if !force && (loadedScope == scope || (loading && activeScope == scope)) { return }
+        cancel()
+        activeCatalog = catalog
+        if activeScope != scope || force { candidates = [] }
+        activeScope = scope
+        loadedScope = nil
+        errors = []; nextQuery = 0
         queries = Array(DiscoveryQueryPlanner.queries(authors: authors, series: series, topics: topics).prefix(24))
         let authorSeeds = Array(Set(authors.flatMap(LibraryPresentation.authors))).sorted().prefix(4)
         let releaseRequests = catalog.enabledIDs.contains(AudibleCatalog.sourceID) && catalog.package(AudibleCatalog.sourceID) != nil ? authorSeeds.map { Request.releases($0) } : []
@@ -64,6 +74,7 @@ import Observation
                 }
             }
             guard token == generation, !Task.isCancelled else { return }; loading = false
+            loadedScope = activeScope
             terminalEvent = TerminalEvent(id: operation, summary: "Suggestions updated. \(candidates.count) books found." + (errors.isEmpty ? "" : " Some sources couldn’t be checked."))
         }
     }

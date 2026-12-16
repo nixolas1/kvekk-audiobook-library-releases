@@ -8,15 +8,17 @@ final class IOSCatchupJourneyTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-qa-library", namespace, "-source-fixtures"]
         if seeded { app.launchArguments.append("-seed-fixture") }
-        app.launchArguments += ["-AppleInterfaceStyle", dark ? "Dark" : "Light"]
+        app.launchArguments += ["-appearance", dark ? "dark" : "light"]
         app.launch()
         return app
     }
     @MainActor private func capture(_ name: String, _ app: XCUIApplication) {
-        let image = XCTAttachment(screenshot: app.screenshot())
+        let screenshot = app.screenshot()
+        let image = XCTAttachment(screenshot: screenshot)
         image.name = name
         image.lifetime = .keepAlways
         add(image)
+        saveLiveCapture(screenshot, name: name)
     }
     @MainActor private func skipWelcome(_ app: XCUIApplication) {
         let skip = app.buttons["Skip setup"]
@@ -61,13 +63,18 @@ final class IOSCatchupJourneyTests: XCTestCase {
         XCTAssertTrue(cannon.exists)
         app.terminate()
     }
-    @MainActor func testFreshWelcomeFourStepsCompletionAndReplay() {
+    @MainActor func testFreshWelcomeFourStepsCompletionAndReplay() throws {
         let namespace = UUID().uuidString
         let app = launch(namespace)
         XCTAssertTrue(app.staticTexts["Welcome to Kvekk"].waitForExistence(timeout: 15))
         capture("fresh-welcome-1-light", app)
         app.buttons["Continue"].tap()
         XCTAssertTrue(app.staticTexts["Choose your sources"].waitForExistence(timeout: 5))
+        assertHooplaHidden(app)
+        let server = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@",
+                                                     "Audiobookshelf", "Connect server")).firstMatch
+        XCTAssertTrue(server.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.switches["source-enabled-audiobookshelf"].exists)
         capture("fresh-welcome-2-sources-light", app)
         app.buttons["Continue"].tap()
         XCTAssertTrue(app.staticTexts["Bring your own books"].waitForExistence(timeout: 5))
@@ -82,10 +89,9 @@ final class IOSCatchupJourneyTests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Library"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["Welcome to Kvekk"].exists)
         app.tabBars.buttons["Profile"].tap()
-        app.buttons["About and Help"].tap()
+        try SourceJourneyHelper.reveal(app.buttons["About and Help"], in: app).tap()
         let replay = app.buttons["Replay welcome setup"]
-        if !replay.isHittable { app.swipeUp() }
-        XCTAssertTrue(replay.waitForExistence(timeout: 5)); replay.tap()
+        try SourceJourneyHelper.reveal(replay, in: app).tap()
         XCTAssertTrue(app.staticTexts["Welcome to Kvekk"].waitForExistence(timeout: 5))
         app.buttons["Close setup"].tap()
         XCTAssertTrue(app.buttons["Replay welcome setup"].waitForExistence(timeout: 5))
@@ -125,7 +131,7 @@ final class IOSCatchupJourneyTests: XCTestCase {
         capture("fixture-player-background-return-paused-light", app)
         let cover = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Current Book,")).firstMatch
         XCTAssertTrue(cover.exists); cover.press(forDuration: 0.7)
-        XCTAssertTrue(app.navigationBars["Cover Art"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Change cover"].waitForExistence(timeout: 5))
         capture("fixture-cover-selection-light", app)
         app.buttons["Cancel"].tap()
         XCTAssertEqual(toggle.label, "Play", "Long press must not toggle playback")
@@ -145,13 +151,19 @@ final class IOSCatchupJourneyTests: XCTestCase {
         XCTAssertTrue(toggle.waitForExistence(timeout: 15))
         XCTAssertEqual(toggle.label, "Play")
         XCTAssertEqual(seconds(timeline.value as? String), expected, accuracy: 2)
-        app.buttons["Minimize"].tap()
+        app.buttons["player-collapse"].tap()
+        XCTAssertTrue(app.buttons["player-expand"].waitForExistence(timeout: 8))
         app.tabBars.buttons["Profile"].tap()
         capture("fixture-profile-top-light", app)
         app.buttons["Manage Sources"].tap()
         XCTAssertTrue(app.navigationBars["Sources"].waitForExistence(timeout: 5))
+        assertHooplaHidden(app)
+        // Setup and Manage Sources both link to the server account. It must
+        // never appear as a switchable discovery catalog.
+        let server = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Audiobookshelf")).firstMatch
+        XCTAssertTrue(server.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.switches["source-enabled-audiobookshelf"].exists)
         capture("fixture-sources-rows-light", app)
-        XCTAssertFalse(app.staticTexts["Audiobookshelf"].exists)
         app.terminate()
     }
     @MainActor func testDarkProfileAndPondContext() {
@@ -160,29 +172,30 @@ final class IOSCatchupJourneyTests: XCTestCase {
         app.tabBars.buttons["Profile"].tap()
         XCTAssertTrue(app.navigationBars["Profile"].waitForExistence(timeout: 5))
         capture("fixture-profile-top-dark", app)
-        app.swipeUp()
+        let game = app.buttons["profile-frog-game"]
+        for _ in 0..<5 where !game.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(game.isHittable)
+        XCTAssertEqual(game.label, "Play the frog game")
+        XCTAssertTrue(app.buttons["Kvekk!"].isHittable)
         capture("fixture-profile-pond-dark", app)
         app.terminate()
     }
-    @MainActor func testCatalogRecordingAndSavedState() {
+    @MainActor func testCatalogRecordingAndSavedState() throws {
+        continueAfterFailure = false
         let app = launch()
+        defer { app.terminate() }
         skipWelcome(app)
         app.tabBars.buttons["Discover"].tap()
-        app.buttons["Search"].tap()
-        let field = app.searchFields.firstMatch
-        XCTAssertTrue(field.waitForExistence(timeout: 8))
-        field.tap(); field.typeText("Pride\n")
-        let result = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Pride and Prejudice")).firstMatch
-        XCTAssertTrue(result.waitForExistence(timeout: 15)); result.tap()
-        let save = app.buttons["Add to library"]
-        for _ in 0..<3 { if save.exists && save.isHittable { break }; app.swipeUp() }
-        XCTAssertTrue(save.waitForExistence(timeout: 8))
+        let result = try SourceJourneyHelper.search("Pride and Prejudice version 4", title: SourceJourneyHelper.pride,
+                                                    source: "LibriVox", in: app)
+        result.tap()
+        try SourceJourneyHelper.reveal(app.buttons["Add to library"].firstMatch, in: app)
         capture("fixture-catalog-recording-detail-light", app)
-        save.tap()
-        XCTAssertTrue(app.staticTexts["Added to library"].waitForExistence(timeout: 5))
+        try SourceJourneyHelper.addToLibrary(in: app)
         capture("fixture-catalog-added-state-light", app)
         XCTAssertFalse(app.buttons["Add to library"].exists)
-        app.terminate()
+        try SourceJourneyHelper.reveal(app.buttons["Open saved book"].firstMatch, in: app).tap()
+        XCTAssertTrue(app.staticTexts["Added to library"].waitForExistence(timeout: 8))
     }
     @MainActor func testSelectedPhotoCoverRendersAndSurvivesRelaunch() {
         // Setup: one original three-band QA PNG is added to this disposable
@@ -205,7 +218,7 @@ final class IOSCatchupJourneyTests: XCTestCase {
         // derive the touch from that live semantic element's frame.
         photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let closed = NSPredicate(format: "exists == false")
-        expectation(for: closed, evaluatedWith: app.navigationBars["Cover Art"])
+        expectation(for: closed, evaluatedWith: app.navigationBars["Change cover"])
         waitForExpectations(timeout: 10)
         XCTAssertEqual(toggle.label, "Play")
         Thread.sleep(forTimeInterval: 0.4)
@@ -213,7 +226,7 @@ final class IOSCatchupJourneyTests: XCTestCase {
         cover.press(forDuration: 0.7)
         XCTAssertTrue(app.buttons["Use Original Cover"].waitForExistence(timeout: 5))
         app.buttons["Cancel"].tap()
-        app.buttons["Minimize"].tap()
+        app.buttons["player-collapse"].tap()
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 8))
         let libraryOptions = app.buttons["Library Options"]
         expectation(for: NSPredicate { _, _ in libraryOptions.isHittable && !toggle.isHittable }, evaluatedWith: app)

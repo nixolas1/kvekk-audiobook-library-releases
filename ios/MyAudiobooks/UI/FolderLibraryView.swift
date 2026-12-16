@@ -18,7 +18,7 @@ struct FolderLibraryView: View {
     @Environment(\.listenerPalette) private var palette
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        List {
+        ListenerList {
             Section {
                 Button("Choose audiobook folder", systemImage: "folder.badge.plus") { replacingID = nil; choosing = true }.disabled(service.isWorking || library.isImporting)
                 Text("Audio is copied into this app. Root audio files become individual books; nested folders containing audio become one book; original files are kept. Rescanning finds new folders without replacing existing recordings.").font(ListenerTypography.bodySmall).foregroundStyle(palette.onSurfaceVariant)

@@ -186,12 +186,13 @@ struct GoodreadsTerminalEvent: Equatable { let id: UUID; let summary: String }
                 }
                 for _ in 0..<min(2, selected.count) { addNext() }
                 for await (book, state) in group {
-                    guard let self, sourceGeneration == token, sourceFingerprint == fingerprint, onlyWithSources, enabled, !Task.isCancelled else { group.cancelAll(); return }
-                    sourceStates[book.id] = state
+                    guard let self, self.sourceGeneration == token, self.sourceFingerprint == fingerprint,
+                          self.onlyWithSources, self.enabled, !Task.isCancelled else { group.cancelAll(); return }
+                    self.sourceStates[book.id] = state
                     switch state {
                     case .available, .noMatch:
-                        if sourceCache.count >= 500 { sourceCache.removeAll() }
-                        sourceCache[cacheKey(book)] = state
+                        if self.sourceCache.count >= 500 { self.sourceCache.removeAll() }
+                        self.sourceCache[self.cacheKey(book)] = state
                     case .unchecked, .checking, .failed: break
                     }
                     addNext()

@@ -47,6 +47,7 @@ extension LibraryStore {
                 book.sourceBookID = entry.asin
                 context.insert(book); existing[entry.asin] = book; added += 1
             }
+            book.promoteToLibrary()
             book.title = entry.title; book.author = entry.author; book.summary = entry.summary
             book.coverURL = entry.coverURL
             if let series = entry.series, !series.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { book.series = series }

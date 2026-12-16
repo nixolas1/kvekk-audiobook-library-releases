@@ -16,6 +16,13 @@ import XCTest
             XCTAssertEqual(PlaybackHistoryPresentation.returnLabel(target: location, current: current), "Unknown file")
         }
     }
+    func testNewBookmarkTitleUsesTheSameClockAsItsPosition() {
+        let boundary = PlaybackLocation(trackIndex: 0, positionSeconds: 30)
+        let inside = PlaybackLocation(trackIndex: 0, positionSeconds: 45)
+        XCTAssertEqual(BookmarkPositionPresentation.defaultTitle(location: boundary, chapters: chapters), "Bookmark at 0:00")
+        XCTAssertEqual(BookmarkPositionPresentation.defaultTitle(location: inside, chapters: chapters), "Bookmark at 0:15")
+        XCTAssertEqual(BookmarkPositionPresentation.defaultTitle(location: inside, chapters: []), "Bookmark at 0:45")
+    }
     func testKnownChapterUsesRelativePositionAndBoundaryChoosesNewChapter() {
         XCTAssertEqual(BookmarkPositionPresentation.label(location: .init(trackIndex: 0, positionSeconds: 45), chapters: chapters), "The journey, 0:15")
         XCTAssertEqual(BookmarkPositionPresentation.label(location: .init(trackIndex: 0, positionSeconds: 30), chapters: chapters), "The journey, 0:00")

@@ -15,8 +15,32 @@ struct PortableBackup {
     var follows: [[String: JSONValue]] { root["follows"]?.array?.compactMap(\.object) ?? [] }
     var feedback: [[String: JSONValue]] { root["feedback"]?.array?.compactMap(\.object) ?? [] }
 
+    /// Match Android's depth limit before the recursive decoder sees any untrusted JSON.
+    /// The portable format is UTF-8. An unescaped NUL cannot occur in a valid JSON text.
+    private static func checkNesting(_ data: Data) throws {
+        var depth = 0, quoted = false, escaped = false
+        for byte in data {
+            guard byte != 0 else { throw BackupError.invalid("This backup is not a UTF-8 document.") }
+            if quoted {
+                if escaped { escaped = false }
+                else if byte == 92 { escaped = true }
+                else if byte == 34 { quoted = false }
+            } else {
+                switch byte {
+                case 34: quoted = true
+                case 91, 123:
+                    depth += 1
+                    guard depth <= 64 else { throw BackupError.invalid("This backup is nested too deeply.") }
+                case 93, 125: depth -= 1
+                default: break
+                }
+            }
+        }
+    }
+
     static func decode(_ data: Data) throws -> Self {
         guard data.count <= maximumBytes else { throw BackupError.invalid("Choose a backup smaller than 32 MB.") }
+        try checkNesting(data)
         let value: JSONValue
         do { value = try JSONDecoder().decode(JSONValue.self, from: data) }
         catch { throw BackupError.invalid("This file is not a readable Kvekk backup.") }
@@ -37,7 +61,7 @@ struct PortableBackup {
         var ids = Set<String>(), markIDs = Set<String>()
         for book in books {
             let id = book.text("id"), title = book.text("title")
-            try validateFields(book, strings: ["author", "description"], nullableStrings: ["coverUrl", "sourceId", "sourceBookId", "series", "acquisitionId", "acquisitionUri", "acquisitionKind", "releaseDate", "narrator"], integers: ["addedAt", "lastPlayedAt"], bools: ["finished"])
+            try validateFields(book, strings: ["author", "description"], nullableStrings: ["coverUrl", "sourceId", "sourceBookId", "sourceMarketplace", "series", "acquisitionId", "acquisitionUri", "acquisitionKind", "releaseDate", "narrator"], integers: ["addedAt", "lastPlayedAt"], bools: ["finished"])
             let tracks = book["tracks"]?.array ?? []
             guard validID(id), ids.insert(id).inserted, !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   title.count <= 10_000, (book["tracks"] == nil || book["tracks"]?.array != nil), tracks.count <= 5_000,
@@ -53,6 +77,7 @@ struct PortableBackup {
                 try validateFields(t, bools: ["managed", "offlinePackage"])
             }
         }
+        _ = try LibraryListInventory(portable: root, bookIDs: ids, restoring: true)
         for mark in marks {
             try validateFields(mark, strings: ["note"], integers: ["createdAt"])
             guard let id = mark["id"]?.string, !id.isEmpty, markIDs.insert(id).inserted,
@@ -66,24 +91,37 @@ struct PortableBackup {
               feedback.allSatisfy({ $0["workKey"]?.string != nil && $0["bookJson"]?.string != nil && $0["verdict"]?.string != nil && $0["updatedAt"]?.int64 != nil }) else {
             throw BackupError.invalid("This backup has invalid follows or discovery feedback.")
         }
+        for row in feedback { try checkNesting(Data(row.text("bookJson").utf8)) }
         for key in ["settings", "sound"] {
             if let value = root[key], value.object == nil { throw BackupError.invalid("This backup has invalid \(key).") }
         }
         if let settings = root["settings"]?.object {
             try validateFields(settings, strings: ["folderName", "theme", "librarySort", "leftTime", "middleTime", "rightTime"], nullableStrings: ["folder"],
                 integers: ["sleepHour", "sleepMinutes", "sleepFadeSeconds"],
-                bools: ["autoSleep", "shakeSnooze", "useTorBox", "torrentChoiceMade", "remainingAtPlaybackSpeed", "sleepMode", "sleepSnoozeSound", "nighttimeBlackTheme", "hideNowPlayingMetadata"],
+                bools: ["autoSleep", "autoSleepOnlyWhileCharging", "shakeSnooze", "useTorBox", "torrentChoiceMade", "remainingAtPlaybackSpeed", "sleepMode", "sleepSnoozeSound", "nighttimeBlackTheme", "hideNowPlayingMetadata", "playerArtworkGradient"],
                 numbers: ["sleepSpeed", "sleepPitch", "playbackSpeed"])
         }
         if let sound = root["sound"]?.object {
-            try validateFields(sound, bools: ["enabled"], numbers: ["pitchSemitones", "balance"])
+            try validateFields(sound, integers: ["loudnessLevel"], bools: ["enabled"], numbers: ["pitchSemitones", "balance"])
             if let gains = sound["gainsDb"], gains.array == nil || !(gains.array ?? []).allSatisfy({ $0.double != nil }) {
                 throw BackupError.invalid("This backup has invalid sound bands.")
             }
         }
         try validateFields(root, integers: ["createdAt", "rewindSeconds"], bools: ["unmeteredOnly"])
+        for key in ["rewindProfile", "seekIntervals"] {
+            guard let field = root[key], field != .null else { continue }
+            guard let value = field.object else { throw BackupError.invalid("This backup has invalid playback settings.") }
+            if key == "rewindProfile" {
+                try validateFields(value, integers: ["maxSeconds", "maxPauseMinutes"], bools: ["enabled"])
+            } else {
+                try validateFields(value, integers: ["backSeconds", "forwardSeconds"])
+            }
+        }
         // Shortlist entries are catalog JSON strings copied as an unknown root key; strip locators here.
-        if let entries = root["interestedBooks"]?.array { root["interestedBooks"] = .array(entries.map { sanitizedJSONString($0) ?? $0 }) }
+        if let entries = root["interestedBooks"]?.array {
+            for entry in entries { if let text = entry.string { try checkNesting(Data(text.utf8)) } }
+            root["interestedBooks"] = .array(entries.map { sanitizedJSONString($0) ?? $0 })
+        }
         return Self(root: root)
     }
     private static func validateFields(_ fields: [String: JSONValue], strings: [String] = [], nullableStrings: [String] = [], integers: [String] = [], bools: [String] = [], numbers: [String] = []) throws {
@@ -123,34 +161,62 @@ struct PortableBackup {
         })
         return book
     }
-    static func sanitize(_ value: JSONValue) -> JSONValue {
+    private static let deviceOnlyKeys: Set<String> = [
+        "history", "downloadjobs", "plugins", "accounts", "discoverylocal", "listlayout",
+        "pendingaudioimports", "ownedaudiodirectories", "_kvekkfinishedratingorigin", "_kvekkratingevent"
+    ]
+    private static let privateKeyParts = [
+        "token", "secret", "password", "credential", "cookie", "authorization", "acquisition", "keystore", "folder",
+        "deviceprofile", "outputprofile", "downloadjob", "permission", "signin", "accountsession", "audiopath",
+        "audiodirectory", "audiourl", "audiokind", "sourceurl"
+    ]
+    private static let requiredText: Set<String> = [
+        "title", "author", "description", "name", "note", "workkey", "bookjson", "verdict", "kind", "tags"
+    ]
+
+    static func sanitize(_ value: JSONValue) -> JSONValue { sanitize(value, field: "") }
+
+    private static func sanitize(_ value: JSONValue, field: String) -> JSONValue {
         switch value {
         case .object(let object):
             var clean: [String: JSONValue] = [:]
             for (key, value) in object {
                 let name = key.lowercased()
-                guard !["history", "downloadJobs", "plugins", "accounts"].contains(key), !["token", "secret", "password", "credential", "cookie", "authorization", "acquisition", "keystore", "folder", "deviceprofile", "outputprofile", "downloadjob", "permission", "signin", "accountsession", "audiopath", "audiodirectory", "audiourl", "audiokind", "sourceurl"].contains(where: name.contains) else { continue }
+                guard !deviceOnlyKeys.contains(name), !privateKeyParts.contains(where: name.contains) else { continue }
                 if name == "bookjson", let safe = sanitizedJSONString(value) { clean[key] = safe }
                 // Shortlist entries are catalog JSON strings, so the same key filter must look inside them.
                 else if name == "interestedbooks", case .array(let items) = value { clean[key] = .array(items.map { sanitizedJSONString($0) ?? sanitize($0) }) }
-                else { clean[key] = sanitize(value) }
+                else { clean[key] = sanitize(value, field: name) }
             }
             return .object(clean)
-        case .array(let values): return .array(values.map(sanitize))
+        case .array(let values): return .array(values.map { sanitize($0, field: field) })
         case .string(let value):
-            if ["file:", "content:", "/private/", "/Users/", "/var/"].contains(where: value.hasPrefix) { return .null }
-            if let components = URLComponents(string: value), let items = components.queryItems,
-               items.contains(where: { item in ["token", "secret", "password", "signature", "credential"].contains(where: item.name.lowercased().contains) }) { return .null }
-            return value.isEmpty ? .string("") : .string(value)
+            // Listener prose such as "file: chapter two" and "content:odd" is ordinary text.
+            // Redact real locators without introducing null where the codec requires a string.
+            let candidate = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            let local = ["file:/", "content:/", "/private/", "/users/", "/var/"].contains(where: candidate.lowercased().hasPrefix)
+            let components = URLComponents(string: candidate)
+            let privateQuery = components?.queryItems?.contains { item in
+                let key = item.name.lowercased()
+                return key == "sig" || ["token", "secret", "password", "signature", "credential"].contains(where: key.contains)
+            } ?? false
+            if local || privateQuery || components?.user != nil || components?.password != nil {
+                return requiredText.contains(field) ? .string("[Private link removed]") : .null
+            }
+            return .string(value)
         default: return value
         }
     }
     private static func sanitizedJSONString(_ value: JSONValue) -> JSONValue? {
-        guard case .string(let text) = value, let data = text.data(using: .utf8),
-              let nested = try? JSONDecoder().decode(JSONValue.self, from: data) else { return nil }
+        guard case .string(let text) = value else { return nil }
+        let data = Data(text.utf8)
+        guard (try? checkNesting(data)) != nil,
+              let nested = try? JSONDecoder().decode(JSONValue.self, from: data) else { return .string("{}") }
         let safe = sanitize(nested)
         guard safe != nested else { return value }
-        return (try? JSONEncoder().encode(safe)).map { .string(String(decoding: $0, as: UTF8.self)) } ?? .null
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return (try? encoder.encode(safe)).map { .string(String(decoding: $0, as: UTF8.self)) } ?? .string("{}")
     }
     static func portableSettings(_ original: [String: JSONValue]) -> [String: JSONValue] {
         var settings = sanitize(.object(original)).object ?? [:]

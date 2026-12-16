@@ -59,6 +59,7 @@ struct LibraryProjectionRow: Sendable {
     var release: String? = nil
     var duration: Double = 0
     var size: Int64 = 0
+    var narrator: String? = nil
 }
 struct PreparedLibraryProjection: Sendable {
     let ids: [String]
@@ -81,21 +82,36 @@ struct PreparedLibraryProjection: Sendable {
         }
         return Self(ids: selected.map(\.id), shelves: shelves)
     }
-    static func compare(_ a: LibraryProjectionRow, _ b: LibraryProjectionRow, sort: String) -> Bool {
-        func optional<T: Comparable>(_ x: T?, _ y: T?, descending: Bool) -> Bool? {
+    static func descendingByDefault(_ sort: String) -> Bool {
+        ["added", "release", "recent", "played", "size"].contains(sort)
+    }
+
+    static func compare(_ a: LibraryProjectionRow, _ b: LibraryProjectionRow, sort: String,
+                        descending direction: Bool? = nil) -> Bool {
+        let descending = direction ?? descendingByDefault(sort)
+        func optional<T: Comparable>(_ x: T?, _ y: T?) -> Bool? {
             if x == nil && y == nil { return nil }
-            guard let x else { return false }; guard let y else { return true }
+            guard let x else { return false }
+            guard let y else { return true }
             return x == y ? nil : descending ? x > y : x < y
+        }
+        func name(_ value: String?) -> String? {
+            guard let clean = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !clean.isEmpty, clean.lowercased() != "unknown author" else { return nil }
+            return clean.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
         }
         let ordered: Bool?
         switch sort {
-        case "title": ordered = nil
-        case "author": ordered = optional(a.author.isEmpty || a.author.lowercased() == "unknown author" ? nil : a.author.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current), b.author.isEmpty || b.author.lowercased() == "unknown author" ? nil : b.author.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current), descending: false)
-        case "release": ordered = optional(validRelease(a.release), validRelease(b.release), descending: true)
-        case "duration": ordered = optional(a.duration.isFinite && a.duration > 0 ? a.duration : nil, b.duration.isFinite && b.duration > 0 ? b.duration : nil, descending: false)
-        case "size": ordered = optional(a.size > 0 ? a.size : nil, b.size > 0 ? b.size : nil, descending: true)
-        case "played": ordered = a.played == b.played ? (a.added == b.added ? nil : a.added > b.added) : a.played > b.played
-        default: ordered = a.added == b.added ? nil : a.added > b.added
+        case "title":
+            let result = a.title.localizedStandardCompare(b.title)
+            ordered = result == .orderedSame ? nil : result == (descending ? .orderedDescending : .orderedAscending)
+        case "author": ordered = optional(name(a.author), name(b.author))
+        case "narrator": ordered = optional(name(a.narrator), name(b.narrator))
+        case "release": ordered = optional(validRelease(a.release), validRelease(b.release))
+        case "duration": ordered = optional(a.duration.isFinite && a.duration > 0 ? a.duration : nil, b.duration.isFinite && b.duration > 0 ? b.duration : nil)
+        case "size": ordered = optional(a.size > 0 ? a.size : nil, b.size > 0 ? b.size : nil)
+        case "played", "recent": ordered = optional(a.played, b.played) ?? (a.added == b.added ? nil : a.added > b.added)
+        default: ordered = optional(a.added > Date(timeIntervalSince1970: 0) ? a.added : nil, b.added > Date(timeIntervalSince1970: 0) ? b.added : nil)
         }
         if let ordered { return ordered }
         let title = a.title.localizedStandardCompare(b.title)

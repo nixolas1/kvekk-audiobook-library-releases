@@ -2,9 +2,11 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct SourceMarketplaceView: View {
+    @Environment(\.listenerPalette) private var palette
     @Bindable var catalog: SourceCatalog
     var initialURL: URL? = nil
     @State private var catalogURL = ""
+    @FocusState private var editingCatalogURL: Bool
     @State private var listings: [SourceListing] = []
     @State private var bundled = true
     @State private var communityRevision = 0
@@ -18,10 +20,11 @@ struct SourceMarketplaceView: View {
         ListenerFlow {
             Section("Catalog") {
                 TextField("HTTPS catalog URL", text: $catalogURL).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .focused($editingCatalogURL)
                 Button("Load Catalog") { load() }.disabled(busy || catalogURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button("Official · Included Source Catalog") { loadBundled() }.disabled(busy)
-                Button("Import Source Package…", systemImage: "doc.badge.plus") { requests.cancel(); importing = true }
-                Text("Sources are declarative data. Review website access and capabilities before installing or updating.").font(ListenerTypography.sans(12)).foregroundStyle(.secondary)
+                Button("Import Source Package…", systemImage: "doc.badge.plus") { editingCatalogURL = false; requests.cancel(); importing = true }
+                Text("Sources are declarative data. Review website access and capabilities before installing or updating.").font(ListenerTypography.sans(12)).foregroundStyle(palette.onSurfaceVariant)
             }
             if !savedCatalogs.isEmpty {
                 Section("Community Catalogs") {
@@ -30,7 +33,7 @@ struct SourceMarketplaceView: View {
                     }.onDelete { offsets in
                         var saved = savedCatalogs; saved.remove(atOffsets: offsets); catalog.savedCatalogURLs = saved; communityRevision += 1
                     }
-                    Text("Community publishers control their packages. Review each source’s website access before installing.").font(ListenerTypography.sans(12)).foregroundStyle(.secondary)
+                    Text("Community publishers control their packages. Review each source’s website access before installing.").font(ListenerTypography.sans(12)).foregroundStyle(palette.onSurfaceVariant)
                 }
             }
             if !listings.isEmpty { Section { Text(bundled ? "Official Sources" : "Community Sources").font(ListenerTypography.sans(16, weight: .semibold)) } }
@@ -45,7 +48,7 @@ struct SourceMarketplaceView: View {
                     Text(listing.summary).font(ListenerTypography.sans(16))
                     LabeledContent("Catalog Version", value: listing.version)
                     if let current = catalog.package(listing.id) { LabeledContent("Installed Version", value: current.version) }
-                    if !listing.kind.isEmpty { Text(listing.kind).font(ListenerTypography.sans(12)).foregroundStyle(.secondary) }
+                    if !listing.kind.isEmpty { Text(listing.kind).font(ListenerTypography.sans(12)).foregroundStyle(palette.onSurfaceVariant) }
                     Button(catalog.package(listing.id) == nil ? "Preview Installation…" : "Preview Update…") { inspect(listing) }.disabled(busy)
                 }
             }
@@ -66,7 +69,7 @@ struct SourceMarketplaceView: View {
                         }
                         Section("Website Access") {
                             ForEach(selected.package.hosts.sorted(), id: \.self) { Text($0) }
-                            if selected.package.raw["coverPolicy"].text == "any-https" { Text("Cover images may also load from any public HTTPS site.").font(ListenerTypography.sans(12)).foregroundStyle(.secondary) }
+                            if selected.package.raw["coverPolicy"].text == "any-https" { Text("Cover images may also load from any public HTTPS site.").font(ListenerTypography.sans(12)).foregroundStyle(palette.onSurfaceVariant) }
                         }
                         Section("Capabilities") { ForEach(selected.package.raw["capabilities"].strings, id: \.self) { Text(capabilityLabel($0)) } }
                         if !selected.previousHosts.isEmpty {
@@ -79,12 +82,24 @@ struct SourceMarketplaceView: View {
                             Text("No credentials or executable scripts are included. Existing library records and downloaded audio are kept.").font(ListenerTypography.sans(12))
                             Text("SHA-256 " + selected.sha256).font(.caption.monospaced()).textSelection(.enabled)
                             Button("Install Reviewed Source") {
-                                do { try catalog.install(selected); installError = nil; preview = nil; message = "Source installed and enabled." }
+                                do {
+                                    try catalog.install(selected)
+                                    installError = nil
+                                    preview = nil
+                                    message = catalog.enabledIDs.contains(selected.package.id)
+                                        ? "Source installed and enabled."
+                                        : "Source installed. It stays off until you enable it in Manage Sources."
+                                }
                                 catch { installError = error.localizedDescription }
                             }
                         }
                     }.navigationTitle("Review Source").navigationBarTitleDisplayMode(.inline)
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", systemImage: "xmark") { requests.cancel(); installError = nil; preview = nil } } }
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Cancel", systemImage: "xmark") { requests.cancel(); installError = nil; preview = nil }
+                                    .accessibilityIdentifier("source-review-cancel")
+                            }
+                        }
                 }
                 .alert("Source Couldn’t Be Installed", isPresented: Binding(get: { installError != nil }, set: { if !$0 { installError = nil } })) {
                     Button("OK") { installError = nil }
@@ -122,6 +137,7 @@ struct SourceMarketplaceView: View {
     }
     private var savedCatalogs: [String] { let _ = communityRevision; return catalog.savedCatalogURLs }
     private func loadBundled() {
+        editingCatalogURL = false
         do {
             guard let url = Bundle.main.url(forResource: "marketplace", withExtension: "json") else { throw SourceError.invalid("The included catalog could not open.") }
             listings = try SourceMarketplace.parse(Data(contentsOf: url), baseURL: URL(string: "https://bundled.sources.example/marketplace.json")!)
@@ -129,6 +145,7 @@ struct SourceMarketplaceView: View {
         } catch { message = error.localizedDescription }
     }
     private func load() {
+        editingCatalogURL = false
         let submitted = catalogURL
         requests.start(operation: {
             await catalog.registry.ready()
@@ -162,6 +179,7 @@ struct SourceMarketplaceView: View {
         }
     }
     private func inspect(_ listing: SourceListing) {
+        editingCatalogURL = false
         let included = bundled
         requests.start(operation: {
             await catalog.registry.ready()

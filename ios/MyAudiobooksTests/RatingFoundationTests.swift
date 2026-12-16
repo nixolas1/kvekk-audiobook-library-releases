@@ -11,6 +11,55 @@ import SwiftData
     private func source(_ id: String = "one", source: String = "goodreads") -> SourceBook {
         SourceBook(sourceID: source, bookID: id, title: "A Real Work", author: "Author Name", summary: "", coverURL: nil, series: nil, narrator: nil, releaseDate: nil, durationSeconds: 0, sizeBytes: 0, price: nil, availability: nil, tags: [])
     }
+    func testCatalogCompletionIsExplicitAndUndoRestoresTasteAndInterestWithoutListening() throws {
+        let store = try library(), book = source()
+        try store.toggleInterested(book)
+        try store.setFeedback(workKey: book.workKey, bookJSON: book.portableFeedbackJSON(), verdict: "liked")
+        XCTAssertTrue(store.books.isEmpty)
+        let undo = try store.rateFinishedBook(book, verdict: "disliked", explicitCompletion: true)
+        let status = try XCTUnwrap(store.books.first)
+        XCTAssertTrue(status.isReadStatusOnly)
+        XCTAssertTrue(status.finished)
+        XCTAssertNil(status.lastPlayedAt)
+        XCTAssertEqual(status.positionSeconds, 0)
+        XCTAssertTrue(store.isInterested(book))
+        XCTAssertEqual(store.feedback(for: book), "disliked")
+        try store.undoDiscoveryMutation(undo)
+        XCTAssertTrue(store.books.isEmpty)
+        XCTAssertTrue(store.isInterested(book))
+        XCTAssertEqual(store.feedback(for: book), "liked")
+        try store.toggleInterested(book)
+        XCTAssertFalse(store.isInterested(book))
+    }
+
+    func testCatalogCompletionUsesTheSelectedEditionAndRetainedAliasOnly() throws {
+        let store = try library()
+        let saved = LibraryBook(title: "A Real Work", author: "Author Name")
+        saved.sourceID = "audible.owned"; saved.sourceBookID = "save"
+        let audio = LibraryBook(title: saved.title, author: saved.author,
+                                tracks: [AudioTrack(filename: "audio.m4b", title: "One", duration: 60)])
+        audio.sourceID = "audiobookbay"; audio.sourceBookID = "copy"; audio.positionSeconds = 18
+        let other = LibraryBook(title: saved.title, author: saved.author)
+        other.sourceID = "elsewhere"; other.sourceBookID = "second"
+        for book in [saved, audio, other] { store.context.insert(book) }
+        try store.context.save(); try store.reload()
+        let rows = CatalogSearchLocalSnapshot.presented(in: store)
+        XCTAssertEqual(Set(rows.map(\.id)), [audio.id, other.id])
+        XCTAssertEqual(rows.first { $0.id == audio.id }?.aliasID, saved.id)
+        let undo = try store.rateFinishedBook(saved.sourceSeed, verdict: "liked", explicitCompletion: true, savedID: audio.id)
+        XCTAssertTrue(saved.finished && audio.finished)
+        XCTAssertFalse(other.finished)
+        let unread = try store.setCatalogReadWithUndo(saved.sourceSeed, finished: false, savedID: audio.id)
+        XCTAssertFalse(saved.finished || audio.finished)
+        try store.undoDiscoveryMutation(unread)
+        XCTAssertTrue(saved.finished && audio.finished)
+        try store.undoDiscoveryMutation(undo)
+        XCTAssertTrue(saved.finished && audio.finished, "A later completion choice revokes the rating's authority.")
+        XCTAssertEqual(audio.positionSeconds, 18)
+        XCTAssertFalse(other.finished)
+        XCTAssertThrowsError(try store.rateFinishedBook(saved.sourceSeed, verdict: "liked", explicitCompletion: true, savedID: "removed"))
+    }
+
     func testEditionSwitchPreservesOriginalBaselineAndClearRemovesPristineRatingAddition() throws {
         let store = try library(), first = source(), edition = source("two", source: "archive")
         _ = try store.rateFinishedBook(first, verdict: "liked")

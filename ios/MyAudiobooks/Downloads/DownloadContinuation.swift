@@ -199,6 +199,7 @@ enum DownloadContinuationStatus: String {
         try submit(identifier: identifier, title: title, launched: launched, rejected: { _ in })
     }
     func submit(identifier: String, title: String, launched: @escaping @MainActor (any ContinuedDownloadTask) -> Void, rejected: @escaping @MainActor (Int) -> Void) throws {
+        guard BackgroundTaskPermissions.current.allowsDownload(identifier) else { throw BackgroundTaskPermissions.Unavailable() }
         guard BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main, launchHandler: { task in
             guard let continued = task as? BGContinuedProcessingTask else { task.setTaskCompleted(success: false); return }
             Task { @MainActor in launched(NativeContinuedDownloadTask(continued)) }
@@ -208,7 +209,10 @@ enum DownloadContinuationStatus: String {
         // iOS 26's supported API reports admission failure synchronously.
         try BGTaskScheduler.shared.submit(request)
     }
-    func cancel(identifier: String) { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier) }
+    func cancel(identifier: String) {
+        guard BackgroundTaskPermissions.current.allowsDownload(identifier) else { return }
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
+    }
 }
 
 

@@ -5,6 +5,6 @@ enum DownloadAudioValidationError: Error, LocalizedError {
     case unsupportedOrInvalidAudio
 
     var errorDescription: String? {
-        "This audio file could not be fully decoded. Opus is supported; Ogg Vorbis is not supported yet. Existing library audio was kept."
+        "This audio file could not be fully decoded. Existing library audio was kept. Try downloading the file again."
     }
 }

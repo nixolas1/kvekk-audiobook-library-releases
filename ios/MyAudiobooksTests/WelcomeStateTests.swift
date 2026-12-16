@@ -2,6 +2,20 @@ import XCTest
 @testable import MyAudiobooks
 
 final class WelcomeStateTests: XCTestCase {
+    @MainActor func testFreePresetExplainsEnabledCatalogsAndExcludesStaleIDsAndPeerSources() throws {
+        let name = "welcome-test-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let catalog = SourceCatalog(defaults: defaults)
+        let packages = catalog.packages
+        let free = WelcomeSourceSelection.freeIDs(in: packages)
+        XCTAssertEqual(free, ["org.archive.librivox", "org.librivox.official", "goodreads", "org.openlibrary.metadata", "audiobookdb"])
+        XCTAssertEqual(WelcomeSourceSelection.summary(sources: packages, draft: free.union(["removed"])),
+                       "2 LibriVox catalogs and 3 sources for book details")
+        XCTAssertEqual(WelcomeSourceSelection.summary(sources: packages, draft: ["audible"]), "Audible")
+        XCTAssertEqual(WelcomeSourceSelection.summary(sources: packages, draft: []), "")
+    }
+
     @MainActor func testFirstRunResumesAndExplicitEmptySourceDraftSurvives() throws {
         let name="welcome-test-"+UUID().uuidString, defaults=try XCTUnwrap(UserDefaults(suiteName:name))
         defer { defaults.removePersistentDomain(forName:name) }

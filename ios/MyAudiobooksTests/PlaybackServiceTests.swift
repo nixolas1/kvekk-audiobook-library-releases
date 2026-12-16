@@ -6,7 +6,7 @@ import XCTest
 /// physical accessory controls, or locked-device background playback.
 @MainActor
 final class PlaybackServiceTests: XCTestCase {
-    func testSleepMonotonicExpirySnoozeCapturesDurationAndDoesNotRestoreTimer() throws {
+    func testSleepMonotonicExpirySnoozeCapturesDurationAndDoesNotRestoreTimer() async throws {
         let name = "SleepClockTests." + UUID().uuidString
         let defaults = UserDefaults(suiteName: name)!
         addTeardownBlock { defaults.removePersistentDomain(forName: name) }
@@ -32,6 +32,7 @@ final class PlaybackServiceTests: XCTestCase {
         XCTAssertTrue(player.canSnooze)
         XCTAssertFalse(player.isPlaying)
         player.snoozeSleep()
+        try await waitFor({ player.isPlaying })
         XCTAssertEqual(player.sleepRemainingSeconds, 60) // Active timer duration, not changed preference.
         XCTAssertTrue(player.isPlaying)
         player.pause()
@@ -45,7 +46,7 @@ final class PlaybackServiceTests: XCTestCase {
         XCTAssertFalse(player.canSnooze)
     }
 
-    func testNightAppearanceIsIndependentOfPlaybackAndCancellationSuppressesAutoTimer() throws {
+    func testNightAppearanceIsIndependentOfPlaybackAndCancellationSuppressesAutoTimer() async throws {
         let name = "SleepNightTests." + UUID().uuidString
         let defaults = UserDefaults(suiteName: name)!
         addTeardownBlock { defaults.removePersistentDomain(forName: name) }
@@ -61,6 +62,7 @@ final class PlaybackServiceTests: XCTestCase {
         XCTAssertNil(player.sleepRemainingSeconds)
         try player.load(bookID: "night", title: "Night", urls: [audio(seconds: 10)])
         player.play()
+        try await waitFor({ player.isPlaying })
         player.processSleep(at: player.monotonicTimestamp)
         XCTAssertNotNil(player.sleepRemainingSeconds)
         player.setSleep(minutes: nil)
@@ -157,6 +159,7 @@ final class PlaybackServiceTests: XCTestCase {
         try player.load(bookID: "book", title: "Book", urls: [audio(seconds: 1), audio(seconds: 1)])
         player.seek(to: 0.9)
         player.play()
+        try await waitFor({ player.isPlaying })
         XCTAssertNil(player.errorMessage)
         // stop()/reschedule may dispatch the old completion asynchronously. It must
         // not advance after the new segment has replaced that schedule.
@@ -174,6 +177,7 @@ final class PlaybackServiceTests: XCTestCase {
         player.onCompleted = { completions.append($0) }
         try player.load(bookID: "book", title: "Book", urls: [audio(seconds: 2)])
         player.play()
+        try await waitFor({ player.isPlaying })
         XCTAssertTrue(player.isPlaying)
         player.seek(to: player.durationSeconds)
         try await Task.sleep(for: .milliseconds(100))
@@ -181,11 +185,12 @@ final class PlaybackServiceTests: XCTestCase {
         XCTAssertEqual(player.positionSeconds, 2, accuracy: 0.001)
         XCTAssertTrue(completions.isEmpty)
         player.play() // A separate, explicit Play may restart the finished track.
+        try await waitFor({ player.isPlaying })
         XCTAssertTrue(player.isPlaying)
         XCTAssertEqual(player.positionSeconds, 0, accuracy: 0.001)
     }
 
-    func testPausedRestoreAndCheckpointsNeverEmitPlaybackStarted() throws {
+    func testPausedRestoreAndCheckpointsNeverEmitPlaybackStarted() async throws {
         let player = makePlayer()
         defer { player.stop() }
         var started: [String] = []
@@ -196,6 +201,7 @@ final class PlaybackServiceTests: XCTestCase {
         player.seek(to: 1)
         XCTAssertTrue(started.isEmpty)
         player.play()
+        try await waitFor({ player.isPlaying })
         XCTAssertEqual(started, ["saved"])
         player.pause()
         player.checkpointProgress()
@@ -211,8 +217,9 @@ final class PlaybackServiceTests: XCTestCase {
         player.onCheckpoint = { _, index, _ in visited.append(index) }
         try player.load(bookID: "book", title: "Book", urls: [audio(seconds: 0.2), audio(seconds: 0.3)])
         player.play()
+        try await waitFor({ player.isPlaying })
         XCTAssertNil(player.errorMessage)
-        try await waitFor({ player.currentTrackIndex == 1 && !player.isPlaying })
+        try await waitFor({ player.currentTrackIndex == 1 && !player.isPlaying && !completions.isEmpty })
         XCTAssertEqual(player.positionSeconds, 0.3, accuracy: 0.03)
         XCTAssertTrue(visited.contains(0))
         XCTAssertTrue(visited.contains(1))
@@ -230,6 +237,7 @@ final class PlaybackServiceTests: XCTestCase {
         defer { player.stop() }
         try player.load(bookID: "book", title: "Book", urls: [audio(seconds: 5)])
         player.play()
+        try await waitFor({ player.isPlaying })
         XCTAssertNil(player.errorMessage)
         try await Task.sleep(for: .milliseconds(200))
         player.checkpointProgress()
@@ -251,6 +259,7 @@ final class PlaybackServiceTests: XCTestCase {
         defer { player.stop() }
         try player.load(bookID: "book", title: "Book", urls: [audio(seconds: 5)])
         player.play()
+        try await waitFor({ player.isPlaying })
         NotificationCenter.default.post(name: AVAudioSession.interruptionNotification, object: nil,
                                         userInfo: [AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue])
         try await waitFor({ !player.isPlaying })
@@ -309,18 +318,144 @@ final class PlaybackServiceTests: XCTestCase {
         XCTAssertFalse(player.isPlaying)
     }
 
-    func testSleepExpiryJournalsReasonAndPauses() throws {
+    func testSleepExpiryJournalsReasonAndPauses() async throws {
         let player = makePlayer()
         defer { player.stop() }
         var events: [PlaybackHistoryEvent] = []
         player.onHistoryEvent = { events.append($0) }
         try player.load(bookID: "book", title: "Book", urls: [audio(seconds: 5)])
         player.play()
+        try await waitFor({ player.isPlaying })
         player.setSleep(minutes: 1)
         player.processSleep(at: player.monotonicTimestamp + 61)
         XCTAssertFalse(player.isPlaying)
         XCTAssertNil(player.sleepRemainingSeconds)
         XCTAssertEqual(events.map(\.kind), ["play", "sleep_start", "sleep_stop"])
+        XCTAssertEqual(events.last?.before, events.first { $0.kind == "sleep_start" }?.location)
+    }
+
+    func testStaleChapterSelectionPreservesTimerAndASeekAcrossTargetExpiresIt() async throws {
+        let player = makePlayer()
+        defer { player.stop() }
+        let tracks = try [audio(seconds: 2), audio(seconds: 2)]
+        try player.load(bookID: "book", title: "Book", urls: tracks)
+        try await waitFor({ !player.chapterLoading })
+        let first = try XCTUnwrap(player.sleepChapterOptions.first?.boundary)
+        player.setSleep(minutes: 25)
+        let running = player.sleepTarget
+        XCTAssertFalse(player.setChapterSleep(.init(bookID: "other", chapterIndex: 0, end: first.end)))
+        XCTAssertEqual(player.sleepTarget, running)
+        player.seek(trackIndex: 1, positionSeconds: 0.5)
+        XCTAssertFalse(player.setChapterSleep(first))
+        XCTAssertEqual(player.sleepTarget, running)
+        player.seekBook(to: 0)
+        XCTAssertTrue(player.setChapterSleep(first))
+        player.seekBook(to: 2.25)
+        XCTAssertTrue(player.sleepExpired)
+        XCTAssertEqual(try XCTUnwrap(player.bookPositionSeconds), 2.25, accuracy: 0.001)
+        try player.load(bookID: "another", title: "Another", urls: tracks)
+        XCTAssertNil(player.sleepTarget)
+        XCTAssertFalse(player.canSnooze)
+    }
+
+    func testNthChapterSleepCrossesFilesPausesAtSecondBoundaryAndSnoozesToNext() async throws {
+        let player = makePlayer()
+        defer { player.stop() }
+        var settings = player.preferences
+        settings.sleepFadeSeconds = 0
+        settings.shakeSnooze = false
+        settings.sleepSnoozeSound = false
+        settings.rate = 1.5
+        player.applyPreferences(settings)
+        let tracks = try [audio(seconds: 0.75), audio(seconds: 0.75), audio(seconds: 2)]
+        var playingTracks: [Int] = []
+        var events: [PlaybackHistoryEvent] = []
+        player.onPlaybackStarted = { _ in playingTracks.append(player.currentTrackIndex) }
+        player.onHistoryEvent = { events.append($0) }
+        defer { player.onPlaybackStarted = nil }
+        try player.load(bookID: "two", title: "Two", urls: tracks)
+        try await waitFor({ !player.chapterLoading })
+        let target = try XCTUnwrap(player.sleepChapterOptions.dropFirst().first?.boundary)
+        XCTAssertTrue(player.setChapterSleep(target))
+        XCTAssertEqual(player.sleepStopPosition, 1.5)
+        player.setSceneActive(false)
+        player.play()
+        try await waitFor({ player.sleepExpired && !player.isPlaying }, timeout: 8)
+        XCTAssertEqual(playingTracks, [0, 1])
+        XCTAssertEqual(try XCTUnwrap(player.bookPositionSeconds), 1.5, accuracy: 0.05)
+        XCTAssertEqual(events.last?.kind, "sleep_stop")
+        XCTAssertEqual(events.last?.before?.trackIndex, 0)
+        XCTAssertEqual(events.last?.before?.positionSeconds, 0)
+        XCTAssertNil(player.completedBookID)
+        XCTAssertTrue(player.canSnooze)
+        player.snoozeSleep()
+        try await waitFor({ player.isPlaying })
+        XCTAssertEqual(player.currentTrackIndex, 2)
+        XCTAssertEqual(player.sleepStopPosition, 3.5)
+        XCTAssertEqual(player.sleepStart?.trackIndex, 0)
+        XCTAssertFalse(player.canSnooze)
+        player.setSleep(minutes: nil)
+        XCTAssertNil(player.sleepStopPosition)
+    }
+
+    func testEmbeddedChapterSleepFollowsPlaybackClockInsteadOfWallTime() async throws {
+        let player = makePlayer()
+        defer { player.stop() }
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "chapters", withExtension: "m4b"))
+        try player.load(bookID: "embedded", title: "Chapters", urls: [url])
+        try await waitFor({ !player.chapterLoading })
+        let chapter = try XCTUnwrap(player.sleepChapterOptions.first)
+        XCTAssertTrue(player.setChapterSleep(chapter.boundary))
+        player.processSleep(at: player.monotonicTimestamp + 3_600)
+        XCTAssertFalse(player.sleepExpired)
+        XCTAssertEqual(player.sleepRemainingSeconds, 2)
+        player.setRate(1.5)
+        XCTAssertEqual(player.sleepRemainingSeconds, 1)
+        player.play()
+        try await waitFor({ player.isPlaying })
+        try await waitFor({ player.sleepExpired && !player.isPlaying }, timeout: 8)
+        XCTAssertEqual(player.positionSeconds, 1.5, accuracy: 0.25)
+        XCTAssertNil(player.completedBookID)
+    }
+
+    func testAutomaticSleepOnlyOnPowerIsPerSessionAndLeavesManualTimerAlone() async throws {
+        let name = "PowerSleepTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let wall = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 23)))
+        var charging = false
+        let player = PlaybackService(defaults: defaults, wallClock: { wall }, externalPower: { charging })
+        defer { player.stop() }
+        var settings = player.preferences
+        settings.autoSleep = true
+        settings.autoSleepOnlyWhileCharging = true
+        settings.sleepModeEnabled = false
+        settings.shakeSnooze = false
+        player.applyPreferences(settings)
+        try player.load(bookID: "night", title: "Night", urls: [audio(seconds: 5)])
+        player.play()
+        try await waitFor({ player.isPlaying })
+        XCTAssertNil(player.sleepTarget)
+        charging = true
+        player.processSleep(at: player.monotonicTimestamp)
+        XCTAssertTrue(player.chargingSleepActive)
+        XCTAssertEqual(player.effectiveRate, settings.sleepRate)
+        XCTAssertFalse(PlaybackPreferenceStore(defaults: defaults).load().sleepModeEnabled)
+        let automatic = player.sleepTarget
+        charging = false
+        player.processSleep(at: player.monotonicTimestamp)
+        XCTAssertEqual(player.sleepTarget, automatic)
+        player.setSleep(minutes: 15)
+        let manual = player.sleepTarget
+        XCTAssertFalse(player.chargingSleepActive)
+        XCTAssertEqual(player.effectiveRate, settings.rate)
+        charging = true
+        player.processSleep(at: player.monotonicTimestamp)
+        XCTAssertEqual(player.sleepTarget, manual)
+        player.setSleep(minutes: nil)
+        player.processSleep(at: player.monotonicTimestamp)
+        XCTAssertNil(player.sleepTarget)
+        XCTAssertFalse(player.sleepModeActive)
     }
 
     func testOriginalTrackTitleSurvivesManagedFilenameFallback() async throws {
@@ -331,13 +466,13 @@ final class PlaybackServiceTests: XCTestCase {
         XCTAssertEqual(player.chapters.map(\.title), ["Original chapter title"])
     }
 
-    func testPersistedPauseRewindsOnExplicitColdResumeAndSeekCancelsIt() throws {
+    func testPersistedPauseRewindsOnExplicitColdResumeAndSeekCancelsIt() async throws {
         let name = "PlaybackPauseTests." + UUID().uuidString
         let defaults = UserDefaults(suiteName: name)!
         addTeardownBlock { defaults.removePersistentDomain(forName: name) }
         let wall = Date(timeIntervalSince1970: 100000)
         let pauseStore = ResumePauseStore(defaults: defaults)
-        pauseStore.save(SavedPlaybackPause(bookID: "book", track: 0, positionSeconds: 8, at: wall.addingTimeInterval(-3600)))
+        pauseStore.save(SavedPlaybackPause(bookID: "book", track: 0, positionSeconds: 8, at: wall.addingTimeInterval(-150)))
         let player = PlaybackService(defaults: defaults, wallClock: { wall })
         defer { player.stop() }
         var events: [PlaybackHistoryEvent] = []
@@ -346,19 +481,23 @@ final class PlaybackServiceTests: XCTestCase {
         XCTAssertFalse(player.isPlaying)
         XCTAssertEqual(player.positionSeconds, 8)
         player.play()
+        try await waitFor({ player.isPlaying })
         XCTAssertEqual(player.positionSeconds, 2, accuracy: 0.001)
-        XCTAssertEqual(events.map(\.kind), ["play"])
+        XCTAssertEqual(events.map(\.kind), ["resume_rewind", "play"])
         XCTAssertEqual(events.first?.before?.positionSeconds, 8)
+        XCTAssertEqual(events.first?.location.positionSeconds, 2)
         player.pause()
         pauseStore.clear()
-        pauseStore.save(SavedPlaybackPause(bookID: "book", track: 0, positionSeconds: 8, at: wall.addingTimeInterval(-3600)))
+        pauseStore.save(SavedPlaybackPause(bookID: "book", track: 0, positionSeconds: 8, at: wall.addingTimeInterval(-150)))
         try player.load(bookID: "book", title: "Book", urls: [audio(seconds: 10)], positionSeconds: 8)
         player.seek(to: 7.75)
         player.play()
+        try await waitFor({ player.isPlaying })
         XCTAssertEqual(player.positionSeconds, 7.75, accuracy: 0.001)
+        XCTAssertEqual(events.filter { $0.kind == "resume_rewind" }.count, 1)
     }
 
-    func testMonotonicPauseRewindsOnceAndManualSeekSuppressesNextResume() throws {
+    func testMonotonicPauseRewindsOnceAndManualSeekSuppressesNextResume() async throws {
         let name = "PlaybackClockTests." + UUID().uuidString
         let defaults = UserDefaults(suiteName: name)!
         addTeardownBlock { defaults.removePersistentDomain(forName: name) }
@@ -367,15 +506,18 @@ final class PlaybackServiceTests: XCTestCase {
         defer { player.stop() }
         try player.load(bookID: "book", title: "Book", urls: [audio(seconds: 10)], positionSeconds: 8)
         player.play()
+        try await waitFor({ player.isPlaying })
         player.pause()
-        time += 3600
+        time += 150
         player.pause() // Repeated callbacks retain the first pause timestamp.
         player.play()
+        try await waitFor({ player.isPlaying })
         XCTAssertEqual(player.positionSeconds, 2, accuracy: 0.05)
         player.pause()
         player.seek(to: 7)
         time += 86400
         player.play()
+        try await waitFor({ player.isPlaying })
         XCTAssertEqual(player.positionSeconds, 7, accuracy: 0.001)
     }
 
@@ -435,6 +577,7 @@ final class PlaybackServiceTests: XCTestCase {
         player.seek(to: 0.75)
         XCTAssertEqual(player.positionSeconds, 0.75, accuracy: 0.001)
         player.play()
+        try await waitFor({ player.isPlaying })
         XCTAssertNil(player.errorMessage)
         try await Task.sleep(for: .milliseconds(200))
         player.checkpointProgress()

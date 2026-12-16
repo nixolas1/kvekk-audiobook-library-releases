@@ -3,6 +3,9 @@ import AVFoundation
 struct OutputEqualizerPreset: Codable, Equatable {
     var enabled: Bool
     var gains: [Float]
+    // Older EQ-only entries follow the portable defaults until the first edit.
+    var pitchSemitones: Float? = nil
+    var balance: Float? = nil
 }
 
 struct OutputEqualizerStore {

@@ -9,6 +9,7 @@ private struct BookmarkDraft: Identifiable {
     var note = ""
 }
 struct BookmarksView: View {
+    @Environment(\.listenerPalette) private var palette
     @Bindable var player: PlaybackService
     @Bindable var store: LibraryStore
     @Environment(\.dismiss) private var dismiss
@@ -19,7 +20,7 @@ struct BookmarksView: View {
     private var snapshotKey: String { "\(player.currentBookID ?? ""):\(store.stateRevision)" }
     var body: some View {
         List {
-            if marks.isEmpty { ContentUnavailableView("No Bookmarks", systemImage: "bookmark", description: Text("Save a listening moment with a name and optional note.")) }
+            if marks.isEmpty { ContentUnavailableView("No Bookmarks", systemImage: "bookmark", description: Text("Save a listening moment with a name and optional note.")).listRowBackground(palette.surface) }
             ForEach(marks) { mark in
                 VStack(alignment: .leading, spacing: 8) {
                     Button {
@@ -27,22 +28,24 @@ struct BookmarksView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(mark.title).font(.headline)
-                            Text(positionLabel(bookID: mark.bookID, location: .init(trackIndex: mark.trackIndex, positionSeconds: mark.positionSeconds))).font(.subheadline).foregroundStyle(.secondary)
-                            if !mark.note.isEmpty { Text(mark.note).font(.body).foregroundStyle(.secondary) }
+                            Text(positionLabel(bookID: mark.bookID, location: .init(trackIndex: mark.trackIndex, positionSeconds: mark.positionSeconds))).font(.subheadline).foregroundStyle(palette.onSurfaceVariant)
+                            if !mark.note.isEmpty { Text(mark.note).font(.body).foregroundStyle(palette.onSurfaceVariant) }
                         }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityHint("Return to this listening position")
                     HStack(spacing: 16) {
                         Button("Edit", systemImage: "pencil") { draft = BookmarkDraft(bookID: mark.bookID, location: .init(trackIndex: mark.trackIndex, positionSeconds: mark.positionSeconds), bookmarkID: mark.id, title: mark.title, note: mark.note) }
                             .frame(minHeight: 44).accessibilityLabel("Edit \(mark.title)")
-                        Button("Delete", systemImage: "trash", role: .destructive) { deleting = mark }.frame(minHeight: 44).accessibilityLabel("Delete \(mark.title)")
+                        Button("Delete", systemImage: "trash", role: .destructive) { deleting = mark }
+                            .foregroundStyle(.red).frame(minHeight: 44).accessibilityLabel("Delete \(mark.title)")
                     }.buttonStyle(.borderless)
-                }.padding(.vertical, 4)
+                }.padding(.vertical, 4).listRowBackground(palette.surface)
             }
-        }.navigationTitle("Bookmarks")
+        }.listenerPage().navigationTitle("Bookmarks")
             .toolbar { ToolbarItem(placement: .primaryAction) { Button("Add Bookmark", systemImage: "plus") {
                 guard let id = player.currentBookID else { return }
                 let location = player.currentLocation
-                draft = BookmarkDraft(bookID: id, location: location, title: "Bookmark at \(clockLabel(location.positionSeconds))")
+                draft = BookmarkDraft(bookID: id, location: location,
+                                      title: BookmarkPositionPresentation.defaultTitle(location: location, chapters: player.chapters))
             }.disabled(player.currentBookID == nil) } }
             .task(id: snapshotKey) { refresh() }
             .sheet(item: $draft, onDismiss: { refresh() }) { value in
@@ -79,7 +82,7 @@ private struct BookmarkEditor: View {
     private var dirty: Bool { title != draft.title || note != draft.note }
     var body: some View {
         NavigationStack {
-            Form {
+            ListenerFlow {
                 Section("Listening Position") { Text(positionLabel) }
                 Section("Name") { TextField("Bookmark Name", text: $title).focused($nameFocused).accessibilityIdentifier("bookmark-name").onChange(of: title) { _, value in title = String(value.prefix(80)) } }
                 Section("Note") { TextField("Optional Note", text: $note, axis: .vertical).lineLimit(4...8).onChange(of: note) { _, value in note = String(value.prefix(500)) } }
@@ -105,14 +108,23 @@ private struct BookmarkEditor: View {
 /// Labels only known chapter ranges. Saving or editing never invokes playback transport.
 enum BookmarkPositionPresentation {
     static func label(location: PlaybackLocation, chapters: [PlaybackChapter]) -> String {
+        let (name, time) = position(location: location, chapters: chapters)
+        return "\(name), \(time)"
+    }
+
+    static func defaultTitle(location: PlaybackLocation, chapters: [PlaybackChapter]) -> String {
+        "Bookmark at " + position(location: location, chapters: chapters).time
+    }
+
+    private static func position(location: PlaybackLocation, chapters: [PlaybackChapter]) -> (name: String, time: String) {
         if location.positionSeconds.isFinite,
            let index = PlaybackTimeline.chapterIndex(chapters: chapters, track: location.trackIndex, seconds: location.positionSeconds) {
             let chapter = chapters[index]
             if location.positionSeconds >= chapter.startSeconds, location.positionSeconds <= chapter.endSeconds,
                !chapter.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                return chapter.title + ", " + clockLabel(location.positionSeconds - chapter.startSeconds)
+                return (chapter.title, clockLabel(location.positionSeconds - chapter.startSeconds))
             }
         }
-        return "\(location.fileLabel), \(clockLabel(location.positionSeconds))"
+        return (location.fileLabel, clockLabel(location.positionSeconds))
     }
 }

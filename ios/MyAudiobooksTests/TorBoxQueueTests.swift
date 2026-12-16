@@ -56,6 +56,84 @@ private final class TorBoxQueueTransport: DownloadTransferring, @unchecked Senda
         do { let writer = try AVAudioFile(forWriting: url, settings: format.settings); try writer.write(from: buffer) }
         return Int64(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize!)
     }
+    func testSourceChoicePersistsAndAppliesOnlyToNewTransfersAcrossBothQueues() async throws {
+        let f = try fixture(); defer { f.cleanup() }
+        let saved = try book(f), hash = String(repeating: "a", count: 40)
+        let api = TorBoxDraftFixtureAPI(), secrets = TorBoxDraftSecrets()
+        let account = TorBoxAccountService(secrets: secrets, defaults: f.defaults, api: api)
+        let drafts = TorBoxTransferStore(account: account, library: f.library, defaults: f.defaults, rootURL: f.root.appending(path: "Cloud"), sleep: {})
+        let queue = DownloadStore(library: f.library, defaults: f.defaults, rootURL: f.root.appending(path: "Downloads"),
+            transport: TorBoxQueueTransport(), observeSuspension: false)
+        let native = NativeTorrentStore(library: f.library, defaults: f.defaults, rootURL: f.root.appending(path: "Native"),
+            observeSuspension: false, engineFactory: { RoutingTorrentEngine() })
+        let acquisition = TorrentAcquisition(magnet: URL(string: "magnet:?xt=urn:btih:" + hash + "&xs=https%3A%2F%2Fignored.example%2F")!,
+            infoHash: hash, trackers: [])
+        var offer = saved.sourceSeed
+        offer.audioURL = "https://example.org/audio?ticket=private"
+        func route(_ target: String?) async throws -> SourceTorrentRoute {
+            let request = SourceTorrentRequest(acquisition: acquisition, book: offer, targetBookID: target,
+                allowLocalTorrentFixture: false, validate: {})
+            return try await SourceTorrentRouter.start(request, library: f.library, downloads: queue,
+                torrents: native, cloud: drafts, account: account)
+        }
+        let first = try await route(saved.id)
+        XCTAssertEqual(first, .chooseProvider)
+        XCTAssertTrue(native.jobs.isEmpty && drafts.drafts.isEmpty && queue.jobs.isEmpty)
+        account.chooseProvider(.native)
+        let direct = try await route(saved.id)
+        guard case .native(let nativeID) = direct else { return XCTFail("Expected native admission") }
+        try await wait { native.jobs.first?.state == .choosing }
+        try await account.signIn(apiKey: "synthetic-key")
+        let reopened = TorBoxAccountService(secrets: secrets, defaults: f.defaults, api: api)
+        XCTAssertEqual(reopened.torrentProvider, .torBox)
+        let retained = try await route(nil)
+        XCTAssertEqual(retained, direct)
+        XCTAssertTrue(drafts.drafts.isEmpty)
+        native.cancel(id: nativeID)
+        let cloud = try await route(saved.id)
+        guard case .torBox(let draftID) = cloud else { return XCTFail("Expected TorBox admission") }
+        try await wait { drafts.drafts.first?.state == .choosing }
+        let submitted = await api.lastMagnet
+        XCTAssertEqual(submitted, "magnet:?xt=urn:btih:" + hash)
+        XCTAssertNil(drafts.drafts.first?.acquisitionBook?.audioURL)
+        account.chooseProvider(.native)
+        let stillCloud = try await route(nil)
+        XCTAssertEqual(stillCloud, cloud)
+        let other = try f.library.createLocalBook(title: saved.title)
+        do {
+            _ = try await route(other.id)
+            XCTFail("A duplicate cloud hash cannot silently redirect to the original target")
+        } catch NativeTorrentError.conflictingDestination {}
+        XCTAssertEqual(drafts.drafts.first?.state, .choosing)
+        let queued = try drafts.enqueue(id: draftID, selectedFileIDs: [2], downloads: queue)
+        queue.pause(id: queued)
+        let reopenedCloud = TorBoxTransferStore(account: account, library: f.library, defaults: f.defaults,
+                                               rootURL: f.root.appending(path: "Cloud"), sleep: {})
+        let submittedDraft = try XCTUnwrap(reopenedCloud.drafts.first)
+        let receipt = try XCTUnwrap(submittedDraft.acceptedJob(in: queue.jobs))
+        XCTAssertEqual(receipt.id, queued)
+        XCTAssertEqual(receipt.torBoxAcquisition?.selected.map(\.id), [2])
+        var wrongDraft = receipt
+        wrongDraft.acquisitionRequestID = UUID().uuidString
+        XCTAssertNil(submittedDraft.acceptedJob(in: [wrongDraft]))
+        var wrongTarget = receipt
+        wrongTarget.targetRecordingIdentity = "another edition"
+        XCTAssertNil(submittedDraft.acceptedJob(in: [wrongTarget]))
+        XCTAssertNil(submittedDraft.acceptedJob(in: []))
+        let presented = try await route(saved.id)
+        XCTAssertEqual(presented, .downloads)
+        XCTAssertEqual(queue.jobs.first?.acquisitionBook?.recordingID, offer.recordingID)
+        XCTAssertNil(queue.jobs.first?.acquisitionBook?.audioURL)
+        XCTAssertEqual(queue.jobs.first?.targetRecordingIdentity, saved.sourceSeed.recordingID)
+        let creates = await api.creates
+        XCTAssertEqual(creates, 1)
+        XCTAssertEqual(native.jobs.count, 1)
+        XCTAssertEqual(f.library.books.count, 2)
+        try account.signOut()
+        XCTAssertEqual(account.torrentProvider, .native)
+        XCTAssertEqual(TorBoxAccountService(secrets: secrets, defaults: f.defaults, api: api).torrentProvider, .native)
+    }
+
     func testAcquisitionRequestIsIdempotentBeforeRetryAndAcrossReloadButNewDraftCanRedownload() throws {
         let f = try fixture(); defer { f.cleanup() }; let book = try book(f), ref = reference(), request = UUID().uuidString
         let root = f.root.appending(path: "Downloads"), transport = TorBoxQueueTransport()
@@ -147,6 +225,9 @@ private final class TorBoxQueueTransport: DownloadTransferring, @unchecked Senda
         try FileManager.default.removeItem(at: file); try prior.write(to: file)
         let reopenedDrafts = TorBoxTransferStore(account: account, library: f.library, defaults: f.defaults, rootURL: draftRoot, sleep: {})
         let reopenedQueue = DownloadStore(library: f.library, defaults: f.defaults, rootURL: f.root.appending(path: "Downloads"), transport: TorBoxQueueTransport(), observeSuspension: false)
+        let recovered = try XCTUnwrap(reopenedDrafts.drafts.first?.acceptedJob(in: reopenedQueue.jobs))
+        XCTAssertEqual(recovered.id, jobID)
+        XCTAssertEqual(recovered.torBoxAcquisition?.selected.map(\.id), [2])
         XCTAssertEqual(try reopenedDrafts.enqueue(id: draftID, selectedFileIDs: [2], downloads: reopenedQueue), jobID)
         XCTAssertEqual(reopenedQueue.jobs.count, 1)
         let creates = await api.creates; XCTAssertEqual(creates, 1)
@@ -175,12 +256,25 @@ private final class TorBoxDraftSecrets: AccountSecretStore, @unchecked Sendable 
 }
 private actor TorBoxDraftFixtureAPI: TorBoxServing {
     var creates = 0
+    var lastMagnet: String?
     func verify(secret: TorBoxSecret) async throws {}
-    func create(magnet: String, secret: TorBoxSecret) async throws -> Int64 { creates += 1; return 4242 }
+    func create(magnet: String, secret: TorBoxSecret) async throws -> Int64 { creates += 1; lastMagnet = magnet; return 4242 }
     func status(remoteID: Int64, secret: TorBoxSecret) async throws -> TorBoxStatus {
         TorBoxStatus(remoteID: remoteID, name: "Book", files: [TorBoxFileReference(id: 2, sourcePath: "Chapter2.wav", expectedBytes: 100)], ready: false, downloadedBytes: 50, totalBytes: 100)
     }
     func download(remoteID: Int64, fileID: Int64, secret: TorBoxSecret) async throws -> TorBoxDownloadLink {
         TorBoxDownloadLink(url: URL(string: "https://cdn.example.org/audio.wav")!, secret: secret)
     }
+}
+
+private actor RoutingTorrentEngine: NativeTorrentEngineProtocol {
+    func fetchMetadata(magnet: String, directory: URL, timeoutSeconds: Int) async throws -> NativeTorrentMetadata {
+        NativeTorrentMetadata(name: "Book", infoHash: String(repeating: "a", count: 40),
+            files: [NativeTorrentFile(index: 0, path: "Audio.wav", bytes: 100)], torrentData: Data([1]))
+    }
+    func download(metadata: NativeTorrentMetadata, magnet: String, infoHash: String, directory: URL, resumeURL: URL,
+                  selected: Set<Int>, generation: UUID, onProgress: @escaping @Sendable (NativeTorrentProgress) -> Void) async throws -> [NativeTorrentFile] {
+        throw NativeTorrentError.unavailable
+    }
+    func cancel() async {}
 }

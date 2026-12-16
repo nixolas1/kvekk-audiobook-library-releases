@@ -2,17 +2,18 @@ import SwiftUI
 import WebKit
 
 struct HTMLSourceAccountView: View {
+    @Environment(\.listenerPalette) private var palette
     let package: SourcePackage
     @Environment(HTMLSourceAccountService.self) private var service
     @State private var login: HTMLLoginAttempt?
     @State private var message: String?
     @State private var confirmSignOut = false
     var body: some View {
-        Form {
+        ListenerFlow {
             Section(package.name) {
                 Text("Public search is available without signing in. Sign in only if the source requires an account for a recording.")
                 Text(statusLabel)
-                    .foregroundStyle(.secondary).accessibilityIdentifier("html-account-status")
+                    .foregroundStyle(palette.onSurfaceVariant).accessibilityIdentifier("html-account-status")
                 Button("Sign in on source website") {
                     do {
                         let config = try HTMLSourceAccountConfiguration(package: package)
@@ -22,10 +23,11 @@ struct HTMLSourceAccountView: View {
                 if [.saved, .signedIn].contains(service.status(sourceID: package.id)) {
                     Button("Check sign-in") { Task { do { try await service.revalidate(package: package) } catch { message = error.localizedDescription } } }
                     Button("Sign out", role: .destructive) { confirmSignOut = true }
+                        .foregroundStyle(.red)
                 }
             }
             Section {
-                Text("Your password stays in the source’s website form. Only verified website session cookies are saved securely on this iPhone; they are excluded from backups. Signing out keeps your books and audio.").font(.footnote).foregroundStyle(.secondary)
+                Text("Your password stays in the source’s website form. Only verified website session cookies are saved securely on this iPhone; they are excluded from backups. Signing out keeps your books and audio.").font(.footnote).foregroundStyle(palette.onSurfaceVariant)
             }
         }.navigationTitle(package.name).navigationBarTitleDisplayMode(.inline)
             .task(id: package.id + package.version) {

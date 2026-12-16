@@ -2,6 +2,7 @@ import SwiftUI
 
 /// A still brand companion. One bounded clock exists only while a pressed shot is visible.
 struct KvekkCannon: View {
+    var avatar: FrogAvatar = .original
     private struct Shot: Identifiable {
         let id = UUID()
         let start: Double
@@ -28,6 +29,12 @@ struct KvekkCannon: View {
                 Canvas { context, size in
                     drawWords(&context, size: size)
                 }.accessibilityHidden(true)
+                if avatar != .original, geometry.size.width >= 260 {
+                    FrogPortraitView(look: avatar, onLily: true)
+                        .frame(width: 72, height: 60)
+                        .position(x: geometry.size.width * 0.82, y: geometry.size.height / 2 + 20)
+                        .allowsHitTesting(false)
+                }
                 ZStack {
                     Image("KvekkMark").resizable().scaledToFit().foregroundStyle(palette.primary)
                         .mask(CannonJawMask(upper: false))

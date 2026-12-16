@@ -14,6 +14,7 @@ struct AudiobookshelfDownloadJob: Identifiable, Codable, Sendable {
     var received: Int64 = 0
     var completedTracks: Int = 0
     var error: String?
+    var mappingID: UUID?
 }
 @MainActor @Observable final class AudiobookshelfDownloads {
     private(set) var jobs: [AudiobookshelfDownloadJob] = []
@@ -28,6 +29,13 @@ struct AudiobookshelfDownloadJob: Identifiable, Codable, Sendable {
     @ObservationIgnored private var work: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var stopping: [UUID: Task<Void, Never>] = [:]
     private var available = true
+    var visibleJobs: [AudiobookshelfDownloadJob] { jobs.filter { belongsToSelection($0) } }
+
+    private func belongsToSelection(_ job: AudiobookshelfDownloadJob) -> Bool {
+        guard let mapping = service.mapping(bookID: job.bookID) else { return false }
+        return mapping.connectionID == job.connectionID && mapping.userID == job.userID &&
+            mapping.itemID == job.itemID && (job.mappingID == nil || job.mappingID == mapping.id)
+    }
     init(service: AudiobookshelfService, library: LibraryStore, root: URL, continuation: DownloadContinuation? = nil,
          mediaFetch: (@Sendable (URLRequest, URL) async throws -> Void)? = nil) {
         self.service = service; self.library = library; self.root = root; self.mediaFetch = mediaFetch
@@ -70,16 +78,32 @@ struct AudiobookshelfDownloadJob: Identifiable, Codable, Sendable {
     @discardableResult func start(item: AudiobookshelfItem) throws -> UUID {
         guard available, let connection = service.connection, connection.canDownload else { throw AudiobookshelfError.permission }
         let book = try service.importItem(item)
-        if let prior = jobs.first(where: { $0.connectionID == connection.id && $0.userID == connection.userID && $0.itemID == item.id && $0.state != .cancelled }) { resume(prior.id); return prior.id }
-        let job = AudiobookshelfDownloadJob(id: UUID(), connectionID: connection.id, userID: connection.userID, itemID: item.id, bookID: book.id,
-            title: item.title, revision: item.mediaRevision, generation: UUID(), state: .paused)
-        jobs.insert(job, at: 0); try persist(); resume(job.id); return job.id
+        return try start(bookID: book.id)
+    }
+    @discardableResult func start(bookID: String) throws -> UUID {
+        guard available, service.connection?.canDownload == true, let mapping = service.mapping(bookID: bookID),
+              let book = service.liveBook(for: mapping) else { throw AudiobookshelfError.permission }
+        if let prior = visibleJobs.first(where: { $0.bookID == bookID && $0.state != .cancelled }) {
+            if prior.state == .ready && !library.hasAudio(book), let i = jobs.firstIndex(where: { $0.id == prior.id }) {
+                jobs[i].state = .paused
+            }
+            if !library.hasAudio(book) { resume(prior.id) }
+            return prior.id
+        }
+        guard !library.hasAudio(book) else { throw AudiobookshelfArchiveError.changed }
+        let job = AudiobookshelfDownloadJob(id: UUID(), connectionID: mapping.connectionID, userID: mapping.userID,
+            itemID: mapping.itemID, bookID: book.id, title: book.title, revision: mapping.revision,
+            generation: UUID(), state: .paused, mappingID: mapping.id)
+        jobs.insert(job, at: 0)
+        do { try persist() } catch { jobs.removeFirst(); throw error }
+        resume(job.id)
+        return job.id
     }
     func resume(_ id: UUID) {
         guard available, work[id] == nil, let i = jobs.firstIndex(where: { $0.id == id }), jobs[i].state != .ready,
-              let connection = service.connection, jobs[i].connectionID == connection.id, jobs[i].userID == connection.userID,
+              let connection = service.connection, let account = service.scope, belongsToSelection(jobs[i]),
               connection.canDownload, let client = service.client else { return }
-        let old = stopping[id], generation = UUID(), account = service.generation, job = jobs[i]
+        let old = stopping[id], generation = UUID(), job = jobs[i]
         jobs[i].generation = generation; jobs[i].state = .authorizing; jobs[i].error = nil; try? persist()
         work[id] = Task { [weak self] in
             guard let self else { return }
@@ -90,6 +114,9 @@ struct AudiobookshelfDownloadJob: Identifiable, Codable, Sendable {
                 guard item.libraryID == connection.libraryID, !item.tracks.isEmpty else { throw AudiobookshelfError.invalidResponse }
                 try self.check(id, generation, account)
                 try self.service.adoptExpandedMedia(item, bookID: job.bookID)
+                guard let target = self.library.books.first(where: { $0.id == job.bookID }), !self.library.hasAudio(target)
+                else { throw AudiobookshelfArchiveError.changed }
+                let originalTracks = target.tracks, originalDirectory = target.audioDirectory
                 self.expectedTotals[id] = item.bytes > 0 ? item.bytes : nil
                 let folder = self.root.appending(path: id.uuidString).appending(path: item.mediaRevision)
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
@@ -119,8 +146,14 @@ struct AudiobookshelfDownloadJob: Identifiable, Codable, Sendable {
                 try self.check(id, generation, account); try self.edit(id, generation) { $0.state = .saving }
                 self.report(id, saving: true)
                 while self.library.isImporting { try await Task.sleep(for: .milliseconds(100)); try self.check(id, generation, account) }
-                try await self.library.attachDownloadedAudio(result, to: job.bookID) { [weak self] in self?.current(id, generation, account) == true }
+                guard !self.library.hasAudio(target) else { throw AudiobookshelfArchiveError.changed }
+                try await self.library.attachDownloadedAudio(result, to: job.bookID) { [weak self] in
+                    guard let self, self.current(id, generation, account) else { return false }
+                    return self.library.books.contains(where: { $0 === target }) &&
+                        target.tracks == originalTracks && target.audioDirectory == originalDirectory
+                }
                 try self.check(id, generation, account); try self.edit(id, generation) { $0.state = .ready }
+                try? FileManager.default.removeItem(at: folder)
                 if let admission = self.admissions.removeValue(forKey: id) { self.continuation.finish(id: id.uuidString, success: true, token: admission) }
             } catch is CancellationError { }
             catch { if self.current(id, generation, account) { try? self.edit(id, generation) { $0.state = .failed; $0.error = self.service.safe(error) } } }
@@ -130,7 +163,7 @@ struct AudiobookshelfDownloadJob: Identifiable, Codable, Sendable {
             }
         }
     }
-    private func fetch(_ url: URL, client: AudiobookshelfClient, policy: AudiobookshelfURLPolicy, destination: URL, id: UUID, generation: UUID, account: UUID) async throws {
+    private func fetch(_ url: URL, client: AudiobookshelfClient, policy: AudiobookshelfURLPolicy, destination: URL, id: UUID, generation: UUID, account: AudiobookshelfScope) async throws {
         if let mediaFetch {
             _ = try policy.check(url)
             let request = try await client.authenticatedRequest(url)
@@ -165,8 +198,13 @@ struct AudiobookshelfDownloadJob: Identifiable, Codable, Sendable {
                 completed: saving ? budget.phaseCompleted(9000) : min(budget.network, job.received), total: budget.total, token: token)
         } else { continuation.update(id: id.uuidString, title: job.title, subtitle: saving ? "Saving audio to Library" : "Downloading server audio", completed: job.received, total: -1, token: token) }
     }
-    private func current(_ id: UUID, _ generation: UUID, _ account: UUID) -> Bool { service.generation == account && jobs.contains { job in job.id == id && job.generation == generation && library.books.contains { $0.id == job.bookID } } }
-    private func check(_ id: UUID, _ generation: UUID, _ account: UUID) throws { try Task.checkCancellation(); guard current(id, generation, account) else { throw AudiobookshelfError.staleAccount } }
+    private func current(_ id: UUID, _ generation: UUID, _ account: AudiobookshelfScope) -> Bool {
+        service.scope == account && jobs.contains { $0.id == id && $0.generation == generation && belongsToSelection($0) }
+    }
+    private func check(_ id: UUID, _ generation: UUID, _ account: AudiobookshelfScope) throws {
+        try Task.checkCancellation()
+        guard current(id, generation, account) else { throw AudiobookshelfError.staleAccount }
+    }
     private func edit(_ id: UUID, _ generation: UUID, _ edit: (inout AudiobookshelfDownloadJob) -> Void) throws { guard let i = jobs.firstIndex(where: { $0.id == id && $0.generation == generation }) else { throw AudiobookshelfError.staleAccount }; edit(&jobs[i]); try persist() }
     private func persist() throws { guard available else { throw AudiobookshelfError.invalidResponse }; try JSONEncoder().encode(jobs).write(to: root.appending(path: "jobs.json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
 }

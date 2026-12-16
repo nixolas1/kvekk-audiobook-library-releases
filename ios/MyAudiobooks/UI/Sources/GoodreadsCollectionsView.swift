@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct GoodreadsCollectionsView: View {
+    @Environment(\.listenerPalette) private var palette
     @Bindable var catalog: SourceCatalog
     @Bindable var library: LibraryStore
     var initialURL: URL? = nil
@@ -30,15 +31,15 @@ struct GoodreadsCollectionsView: View {
 
     @ViewBuilder private func sourceStatus(_ book: SourceBook) -> some View {
         if let route = acquisitionRoutes[book.id] {
-            Text(route.isListenRoute ? "On This Device" : "Acquisition in Progress").font(.caption).foregroundStyle(Color.secondary)
+            Text(route.isListenRoute ? "On This Device" : "Acquisition in Progress").font(.caption).foregroundStyle(palette.onSurfaceVariant)
         } else { switch collection.sourceStates[book.id] ?? .unchecked {
-        case .unchecked: Text("Sources Not Checked").font(.caption).foregroundStyle(Color.secondary)
-        case .checking: Text("Checking Sources…").font(.caption).foregroundStyle(Color.secondary)
+        case .unchecked: Text("Sources Not Checked").font(.caption).foregroundStyle(palette.onSurfaceVariant)
+        case .checking: Text("Checking Sources…").font(.caption).foregroundStyle(palette.onSurfaceVariant)
         case .available(_, let warning):
-            Text("Listening Source Found").font(.caption).foregroundStyle(Color.secondary)
-            if let warning { Text(warning).font(.caption).foregroundStyle(Color.secondary) }
-        case .noMatch: Text("No Match in Checked Sources").font(.caption).foregroundStyle(Color.secondary)
-        case .failed(let message): Text("Couldn’t Check Sources: " + message).font(.caption).foregroundStyle(Color.secondary)
+            Text("Listening Source Found").font(.caption).foregroundStyle(palette.onSurfaceVariant)
+            if let warning { Text(warning).font(.caption).foregroundStyle(palette.onSurfaceVariant) }
+        case .noMatch: Text("No Match in Checked Sources").font(.caption).foregroundStyle(palette.onSurfaceVariant)
+        case .failed(let message): Text("Couldn’t Check Sources: " + message).font(.caption).foregroundStyle(palette.onSurfaceVariant)
         }
         }
     }
@@ -62,9 +63,9 @@ struct GoodreadsCollectionsView: View {
                                     SourceCover(book: book, hosts: ["i.gr-assets.com", "images.gr-assets.com", "s.gr-assets.com"], allowsExternal: false)
                                         .frame(width: 48, height: 64).accessibilityHidden(true)
                                     VStack(alignment: .leading, spacing: 4) {
-                                        Text(book.title).foregroundStyle(Color.primary)
-                                        Text(book.author).font(.subheadline).foregroundStyle(Color.secondary)
-                                        Label(acquisitionRoutes[book.id].map { $0.isListenRoute ? "Listen" : "See Progress" } ?? "Find Listening Sources", systemImage: acquisitionRoutes[book.id].map { $0.isListenRoute ? "play.fill" : "arrow.down.circle" } ?? "headphones").font(.caption).foregroundStyle(Color.accentColor)
+                                        Text(book.title).foregroundStyle(palette.onSurface)
+                                        Text(book.author).font(.subheadline).foregroundStyle(palette.onSurfaceVariant)
+                                        Label(acquisitionRoutes[book.id].map { $0.isListenRoute ? "Listen" : "See Progress" } ?? "Find Listening Sources", systemImage: acquisitionRoutes[book.id].map { $0.isListenRoute ? "play.fill" : "arrow.down.circle" } ?? "headphones").font(.caption).foregroundStyle(palette.primary)
                                         sourceStatus(book)
                                     }.frame(maxWidth: .infinity, alignment: .leading)
                                 }.frame(maxWidth: .infinity, minHeight: 64, alignment: .leading).contentShape(Rectangle())
@@ -75,7 +76,7 @@ struct GoodreadsCollectionsView: View {
         let visibleBooks = collection.visibleBooks
         let eligibleSources = GoodreadsListeningSourcesChecker.eligibleSources(catalog: catalog)
         let failedChecks = collection.sourceStates.values.contains { if case .failed = $0 { return true }; return false }
-        List {
+        ListenerList {
             if !goodreadsEnabled {
                 Section {
                     Text("Goodreads is disabled. Enable it in Manage Sources to search public lists.")
@@ -85,28 +86,28 @@ struct GoodreadsCollectionsView: View {
                 if initialURL == nil, collection.page == nil {
                     Section("Search Goodreads Lists") {
                         Text("Find public Goodreads lists by topic, or paste a list URL.")
-                            .font(.subheadline).foregroundStyle(Color.secondary)
+                            .font(.subheadline).foregroundStyle(palette.onSurfaceVariant)
                         Button("Search Lists", systemImage: "magnifyingglass") { collection.submit() }
                             .disabled(collection.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
                 if collection.stopped {
-                    Section { Text("Loading stopped.").foregroundStyle(.secondary); Button("Try Again") { collection.retry() } }
+                    Section { Text("Loading stopped.").foregroundStyle(palette.onSurfaceVariant); Button("Try Again") { collection.retry() } }
                 }
                 if collection.isLoading {
                     Section { ProgressView("Loading Goodreads…"); Button("Stop Loading", role: .cancel) { collection.cancel() } }
                 }
                 if let error = collection.error {
-                    Section("Couldn’t Load Goodreads") { Text(error).foregroundStyle(.secondary); Button("Try Again") { collection.retry() } }
+                    Section("Couldn’t Load Goodreads") { Text(error).foregroundStyle(palette.onSurfaceVariant); Button("Try Again") { collection.retry() } }
                 }
-                if let warning = collection.warning { Text(warning).font(.footnote).foregroundStyle(.secondary) }
+                if let warning = collection.warning { Text(warning).font(.footnote).foregroundStyle(palette.onSurfaceVariant) }
                 if !collection.collections.isEmpty {
                     Section("Lists") {
                         ForEach(collection.collections) { link in
                             NavigationLink { GoodreadsCollectionsView(catalog: catalog, library: library, initialURL: link.url) } label: {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(link.title)
-                                    if let count = link.bookCount { Text("\(count) books on Goodreads").font(.caption).foregroundStyle(.secondary) }
+                                    if let count = link.bookCount { Text("\(count) books on Goodreads").font(.caption).foregroundStyle(palette.onSurfaceVariant) }
                                 }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                             }
                         }
@@ -116,29 +117,29 @@ struct GoodreadsCollectionsView: View {
                     Section {
                         Toggle("Only Show with Sources", isOn: Binding(get: { collection.onlyWithSources }, set: { collection.setOnlyWithSources($0) }))
                         if collection.onlyWithSources {
-                            Text("\(collection.sourceCheckedCount) of \(collection.sourceEligibleCount) loaded books checked").font(.footnote).foregroundStyle(.secondary)
+                            Text("\(collection.sourceCheckedCount) of \(collection.sourceEligibleCount) loaded books checked").font(.footnote).foregroundStyle(palette.onSurfaceVariant)
                             if collection.sourceChecksRunning {
                                 ProgressView("Checking Listening Sources…")
                                 Button("Stop Checking", role: .cancel) { collection.cancelSourceChecks() }
                             } else if collection.hasMoreSourceChecks {
                                 Button("Check Next 10 Books") { collection.checkNextSourceBatch() }
                             }
-                            if let error = collection.sourceCheckError { Text(failedChecks ? "Some sources couldn’t be checked. Retry to finish." : error).font(.footnote).foregroundStyle(.secondary) }
+                            if let error = collection.sourceCheckError { Text(failedChecks ? "Some sources couldn’t be checked. Retry to finish." : error).font(.footnote).foregroundStyle(palette.onSurfaceVariant) }
                             if failedChecks { Button("Retry Failed Checks") { collection.retrySourceChecks() }.disabled(collection.sourceChecksRunning) }
                         }
                         DisclosureGroup("Enabled Download Sources") {
-                            if eligibleSources.isEmpty { Text("No download sources are enabled. Choose sources in Manage Sources.").font(.subheadline).foregroundStyle(.secondary) }
+                            if eligibleSources.isEmpty { Text("No download sources are enabled. Choose sources in Manage Sources.").font(.subheadline).foregroundStyle(palette.onSurfaceVariant) }
                             ForEach(eligibleSources) { source in Text(source.name).font(.subheadline) }
                             NavigationLink { SourcesSettingsView(catalog: catalog, store: library, preferences: preferences) } label: { Label("Manage Sources", systemImage: "switch.2") }
                         }
                     } footer: { Text(collection.onlyWithSources ? "Checks use your enabled sources. Unchecked books stay hidden." : "Turn on the filter to check your enabled sources.") }
                     if collection.onlyWithSources, visibleBooks.isEmpty {
                         if collection.sourceChecksRunning {
-                            Text("Checking loaded books for listening sources. Unchecked books are hidden.").foregroundStyle(.secondary)
+                            Text("Checking loaded books for listening sources. Unchecked books are hidden.").foregroundStyle(palette.onSurfaceVariant)
                         } else if collection.hasMoreSourceChecks || failedChecks {
-                            Text("No verified listening matches yet. Some loaded books are unchecked or could not be checked.").foregroundStyle(.secondary)
+                            Text("No verified listening matches yet. Some loaded books are unchecked or could not be checked.").foregroundStyle(palette.onSurfaceVariant)
                         } else {
-                            Text("No listening matches in the sources checked for these loaded books.").foregroundStyle(.secondary)
+                            Text("No listening matches in the sources checked for these loaded books.").foregroundStyle(palette.onSurfaceVariant)
                         }
                     }
                     Section {
@@ -149,7 +150,7 @@ struct GoodreadsCollectionsView: View {
                 }
                 if collection.hasMore { Button("Load More") { collection.loadMore() } }
                 if let page = collection.page {
-                    if collection.books.isEmpty && collection.collections.isEmpty && !collection.isLoading { Text("No entries returned by Goodreads.").foregroundStyle(.secondary) }
+                    if collection.books.isEmpty && collection.collections.isEmpty && !collection.isLoading { Text("No entries returned by Goodreads.").foregroundStyle(palette.onSurfaceVariant) }
                     Section { Link("Open Collection on Goodreads", destination: page.url) }
                 }
             }

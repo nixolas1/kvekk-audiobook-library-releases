@@ -22,7 +22,7 @@ struct RelatedBookProjection: Sendable {
         var seen = Set<String>()
         var rows: [(book: SourceBook, key: String, isNext: Bool, related: Bool)] = []
         rows.reserveCapacity(request.candidates.count)
-        for book in request.candidates {
+        for book in request.candidates where !NativeSourceProviders.isHidden(book.sourceID) {
             try Task.checkCancellation()
             let key = workKey(book)
             guard key != seedKey, !request.hidden.contains(key), seen.insert(key).inserted else { continue }

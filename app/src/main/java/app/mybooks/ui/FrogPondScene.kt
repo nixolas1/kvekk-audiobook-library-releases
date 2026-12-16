@@ -69,7 +69,9 @@ import kotlin.random.Random
 
 /** Interactive woodland pond, with quiet night fireflies and gently floating pond frogs. */
 @Suppress("UNUSED_PARAMETER")
-@Composable internal fun FrogPondScene(modifier: Modifier = Modifier, scrollOffset: Int = 0) {
+@Composable internal fun FrogPondScene(modifier: Modifier = Modifier, scrollOffset: Int = 0,
+    avatar: FrogAvatar = FrogAvatar.original) {
+    val companion = remember(avatar) { if (avatar == FrogAvatar.original) null else FrogPortrait(avatar) }
     val p = storyFrogPalette()
     val dark = MaterialTheme.colorScheme.isDark
     val brand = if (dark) p.accent else MaterialTheme.colorScheme.primary
@@ -321,12 +323,15 @@ import kotlin.random.Random
                             clipRect(bottom = if (entry > 0f) pond[index].y else 220f) {
                                 scale(1f - stretch, 1f + stretch, foot) {
                                     val origin = foot - Offset(width / 2f, width)
-                                    drawFrog(origin, width, tint)
-                                    // Cream eye openings plus small pupils stay legible at scene scale.
-                                    for (eye in listOf(32f, 72f)) {
-                                        val center = origin + Offset(eye * width / 100f, 32f * width / 100f)
-                                        drawRect(p.belly, center - Offset(width * .04f, width * .04f), Size(width * .08f, width * .08f))
-                                        drawRect(p.ink, center - Offset(width * .019f, width * .019f), Size(width * .048f, width * .048f))
+                                    if (index == 0 && companion != null) companion.draw(this, foot, width)
+                                    else {
+                                        drawFrog(origin, width, tint)
+                                        // Cream eye openings plus small pupils stay legible at scene scale.
+                                        for (eye in listOf(32f, 72f)) {
+                                            val center = origin + Offset(eye * width / 100f, 32f * width / 100f)
+                                            drawRect(p.belly, center - Offset(width * .04f, width * .04f), Size(width * .08f, width * .08f))
+                                            drawRect(p.ink, center - Offset(width * .019f, width * .019f), Size(width * .048f, width * .048f))
+                                        }
                                     }
                                 }
                             }
@@ -464,8 +469,8 @@ import kotlin.random.Random
         for (index in 0..2) {
             if (frogStates[index] < 2) {
                 val center = if (frogStates[index] == 1) pond[index] else shore[index] + Offset(if (index == 2) 18f else 20f, 23f)
-                val name = when (index) { 0 -> "sage"; 1 -> "orange"; else -> "brown" }
-                Box(Modifier.target(index, center.x, center.y, if (frogStates[index] == 1) "Submerge the $name frog" else "Make the $name frog jump into the pond") {
+                val name = when (index) { 0 -> if (companion != null) "your frog" else "the sage frog"; 1 -> "the orange frog"; else -> "the brown frog" }
+                Box(Modifier.target(index, center.x, center.y, if (frogStates[index] == 1) "Submerge $name" else "Make $name jump into the pond") {
                     play(if (frogStates[index] == 1) "submerge" else "frog", index)
                 })
             }
