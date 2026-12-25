@@ -2,6 +2,7 @@ package app.mybooks.ui
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
@@ -15,6 +16,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.mybooks.data.normalizedLibraryListName
 import app.mybooks.data.LibraryList
@@ -26,21 +29,96 @@ import app.mybooks.data.LibraryList
 ) {
     var chosen by remember(selected) { mutableStateOf(selected) }
     var creating by remember { mutableStateOf(false) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Lists for $title") }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text("Choose any lists. With none selected, this book stays in Default.", style = MaterialTheme.typography.bodyMedium)
-            lists.forEach { list ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable {
-                    chosen = if (list.id in chosen) chosen - list.id else chosen + list.id
-                }, verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(list.id in chosen, onCheckedChange = null)
-                    Text(list.name, Modifier.weight(1f))
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    "Add to list",
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (title.isNotBlank()) {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
-            TextButton(onClick = { creating = true }) { Icon(Icons.Rounded.Add, null); Spacer(Modifier.width(8.dp)); Text("New list") }
-        }
-    }, confirmButton = { TextButton(onClick = { onSave(chosen); onDismiss() }) { Text("Done") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+        },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "With no list selected, this book stays in Default.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Muted,
+                )
+                Spacer(Modifier.height(16.dp))
+                if (lists.isEmpty()) {
+                    Text(
+                        "No custom lists yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Muted,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        lists.forEach { list ->
+                            val checked = list.id in chosen
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .toggleable(value = checked, role = Role.Checkbox) { next ->
+                                        chosen = if (next) chosen + list.id else chosen - list.id
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Checkbox(checked = checked, onCheckedChange = null)
+                                Text(
+                                    list.name,
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(4.dp))
+                TextButton(
+                    onClick = { creating = true },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                ) {
+                    Icon(Icons.Rounded.Add, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("New list")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(chosen); onDismiss() }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("Done")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("Cancel")
+            }
+        },
+    )
     if (creating) LibraryListNameDialog(onDismiss = { creating = false }, onSave = { onCreate(it); creating = false })
 }
 
