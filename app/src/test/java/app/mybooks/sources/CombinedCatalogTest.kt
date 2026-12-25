@@ -36,6 +36,23 @@ class CombinedCatalogTest {
         assertEquals(complete.description, groupCatalog(listOf(complete)).single().displayOffer(complete.copy(description = "")).description)
     }
 
+    @Test fun workDescriptionKeepsACompleteAudioSummaryOverLongerMetadataBlurbs() {
+        val blurb = "A generated catalog blurb that goes on at length. ".repeat(4).trim()
+        val audio = book("audible").copy(description = "The complete publisher summary.")
+        assertTrue(blurb.length > audio.description.length)
+        assertEquals(audio.description, groupCatalog(listOf(book("goodreads").copy(description = blurb), audio)).single().book.description)
+        assertEquals(audio.description, groupCatalog(listOf(book(AudiobookDbSource.ID).copy(description = blurb), audio)).single().book.description)
+        val libro = book("librofm").copy(description = "The Libro.fm summary.")
+        assertEquals(libro.description, groupCatalog(listOf(book("librarything").copy(description = blurb), libro)).single().book.description)
+        assertEquals(blurb, groupCatalog(listOf(book(AudiobookDbSource.ID).copy(description = blurb), book("audible").copy(description = ""))).single().book.description)
+        assertEquals(blurb, groupCatalog(listOf(book(AudiobookDbSource.ID).copy(description = blurb), book("audible").copy(description = "Cut short..."))).single().book.description)
+    }
+
+    @Test fun metadataCatalogSourcesAreExactlyTheBlurbProviders() {
+        assertTrue(listOf("goodreads", AudiobookDbSource.ID, "org.openlibrary.metadata", "librarything").all(::isMetadataCatalogSource))
+        assertFalse(listOf("audible", "audible.owned", "librofm", "libby", "audiobookbay", "kobo").any(::isMetadataCatalogSource))
+    }
+
     @Test fun doesNotMergeSequelsDifferentAuthorsOrUnknownAuthors() {
         assertEquals(5, groupCatalog(listOf(book("a"), book("b", "Artificial Condition"), book("c", author = "Another Author"), book("d", author = ""), book("e", author = ""))).size)
     }
