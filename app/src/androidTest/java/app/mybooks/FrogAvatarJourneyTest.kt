@@ -76,6 +76,10 @@ class FrogAvatarJourneyTest {
         val profile = hasText("Profile") and hasClickAction()
         DesignCapture.awaitDisplayed(compose, profile)
         compose.onNode(profile).performClick()
+        val appearance = hasText("Appearance & storage") and hasClickAction()
+        DesignCapture.awaitDisplayed(compose, appearance)
+        compose.onAllNodesWithTag("frog-edit").assertCountEquals(0)
+        compose.onNode(appearance).performScrollTo().performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("frog-edit").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("frog-edit").performScrollTo().assertIsDisplayed()
     }
@@ -149,6 +153,7 @@ class FrogAvatarJourneyTest {
         capture("profile-light", hasTestTag("frog-edit"), "Saved frog in Profile")
         launchProfile()
         assertEquals(custom, description("edit"))
+        compose.onNodeWithContentDescription("Back to Profile").performClick()
         val pond = hasContentDescription("Make your frog jump into the pond")
         compose.onNode(pond).performScrollTo().assertIsDisplayed()
         capture("pond-light", pond, "Custom shore frog in the original tappable pond")

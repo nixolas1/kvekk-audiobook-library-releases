@@ -1290,7 +1290,9 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
             onOpenBook = onOpenBook, onMetadata = { ratingMetadata = it }, onOffers = { exactOffers = it }, relatedActions = { SimilarBooksAction(book.discoveryBook(), onSimilar) }, personalActions = {
                 if (!book.finished) DiscoveryBookActions(book.discoveryBook(), taste, onTaste)
             })
-        if (book.tracks.any { it.offlinePackage }) Text(stringResource(R.string.ui_offline_stream_package_stored_inside_the_app__82901d), color = Muted, fontSize = 12.sp)
+        if (book.tracks.any { AudibleEncryptedPlayback.owns(it.uri) }) {
+            Text("Converting to M4B in the background. You can listen now.", color = Muted, fontSize = 12.sp)
+        } else if (book.tracks.any { it.offlinePackage }) Text(stringResource(R.string.ui_offline_stream_package_stored_inside_the_app__82901d), color = Muted, fontSize = 12.sp)
         else if (book.hasAudio) Text("${book.tracks.size} audio file${if (book.tracks.size == 1) "" else "s"} linked", color = Muted, fontSize = 12.sp)
         Spacer(Modifier.height(24.dp))
     }
@@ -1318,6 +1320,11 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
         if (DistributionChannel.supportsInAppUpdates) ToggleRow("Show app updates", "Show new releases at the top of Profile.", settings.showUpdateNotice) {
             onUpdate(settings.copy(showUpdateNotice = it))
         }
+        val settingsContext = LocalContext.current
+        val frogStore = remember(settingsContext) { FrogAvatarStore(settingsContext) }
+        val activityRepository = remember(settingsContext) { ListeningActivityRepository.get(settingsContext) }
+        val frogAvatar = rememberFrogAvatar(frogStore)
+        FrogProfileRow(frogAvatar, frogStore, activityRepository)
         HorizontalDivider(Modifier.padding(top = 8.dp))
         Text(stringResource(R.string.ui_audio_folder_269e40), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
         OutlinedButton(onClick = onFolder, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Rounded.FolderOpen, null); Spacer(Modifier.width(8.dp)); Text(settings.folderName, maxLines = 1, overflow = TextOverflow.Ellipsis) }

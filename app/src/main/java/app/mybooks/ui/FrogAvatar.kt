@@ -109,7 +109,7 @@ internal data class FrogAvatar private constructor(private val choices: List<Fro
 
 internal class FrogAvatarStore(context: Context) {
     val rewards = FrogRewards(context)
-    private val preferences = context.applicationContext.getSharedPreferences("frog_appearance", Context.MODE_PRIVATE)
+    internal val preferences = context.applicationContext.getSharedPreferences("frog_appearance", Context.MODE_PRIVATE)
 
     fun read() = FrogAvatar.restore(preferences.all["look"] as? String, rewards.earned)
 

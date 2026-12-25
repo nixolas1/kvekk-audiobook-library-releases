@@ -23,6 +23,16 @@ import androidx.compose.ui.unit.dp
 import app.mybooks.data.Book
 import app.mybooks.data.isAudioFile
 import app.mybooks.downloads.*
+import app.mybooks.playback.AudibleEncryptedPlayback
+
+internal fun activeDownloadPlayableBook(job: TransferJob, book: Book?): Book? {
+    if (book == null || !book.hasAudio) return null
+    if (book.tracks.any { AudibleEncryptedPlayback.owns(it.uri) } && AudibleEncryptedPlayback.isRevoked(job.id)) return null
+    return book
+}
+
+internal fun activeDownloadPlayLabel(book: Book): String =
+    if (!book.finished && (book.positionMs > 0 || book.trackIndex > 0)) "Continue listening" else "Start listening"
 
 @Composable internal fun DownloadsScreen(
     jobs: List<TransferJob>, books: List<Book>,
@@ -63,6 +73,7 @@ import app.mybooks.downloads.*
                 ActiveDownloadRow(job, downloadDisplayTitle(job.title, book?.title),
                     onPause = { onPause(job.id) }, onResume = { onResume(job.id) },
                     onCancel = { onCancel(job.id) }, onChooseFiles = { selecting = job.id },
+                    playableBook = activeDownloadPlayableBook(job, book), onPlay = onPlay,
                     libbyUrl = libbyRecoveryUrl(job), onOpenLibby = onOpenLibby,
                     onLibbyWebDownload = onLibbyWebDownload?.let { start -> { start(job) } }, libbyWebPreparing = job.id in libbyWebPreparing)
             }
@@ -150,6 +161,7 @@ import app.mybooks.downloads.*
 @Composable private fun ActiveDownloadRow(
     job: TransferJob, title: String, onPause: () -> Unit, onResume: () -> Unit,
     onCancel: () -> Unit, onChooseFiles: () -> Unit,
+    playableBook: Book? = null, onPlay: (Book) -> Unit = {},
     libbyUrl: String? = null, onOpenLibby: (String) -> Unit = {},
     onLibbyWebDownload: (() -> Unit)? = null, libbyWebPreparing: Boolean = false,
 ) {
@@ -213,6 +225,16 @@ import app.mybooks.downloads.*
                 }
             }.joinToString(" · ")
             if (progress.isNotEmpty()) Text(progress, color = Muted, style = MaterialTheme.typography.bodySmall)
+            if (playableBook != null) {
+                Button(
+                    onClick = { onPlay(playableBook) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, null, Modifier.size(22.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(activeDownloadPlayLabel(playableBook), style = MaterialTheme.typography.titleSmall)
+                }
+            }
             if (job.kind == TransferKind.LIBBY) {
                 Text("${job.libbyDownloadMethod.label} download", color = Muted, style = MaterialTheme.typography.bodySmall)
             }
@@ -239,7 +261,11 @@ import app.mybooks.downloads.*
             }
             if (detailsOpen) {
                 job.progressSummary()?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }
-                if (job.state == TransferStates.PUBLISHING) Text(stringResource(R.string.ui_copying_the_audio_into_your_folder_play_appea_ca6c54), color = Muted, style = MaterialTheme.typography.bodySmall)
+                if (job.state == TransferStates.PUBLISHING) Text(
+                    if (playableBook != null) "Saving the converted M4B to your folder. You can keep listening while it finishes."
+                    else stringResource(R.string.ui_copying_the_audio_into_your_folder_play_appea_ca6c54),
+                    color = Muted, style = MaterialTheme.typography.bodySmall,
+                )
                 job.detail?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }
                 job.backgroundPreparationNote()?.let { Text(it, color = Muted, style = MaterialTheme.typography.bodySmall) }
             }

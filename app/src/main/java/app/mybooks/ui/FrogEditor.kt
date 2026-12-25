@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -33,7 +34,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
@@ -48,22 +51,45 @@ import app.mybooks.data.ListeningActivityRepository
 import java.time.LocalDate
 
 @Composable
+internal fun rememberFrogAvatar(store: FrogAvatarStore): FrogAvatar {
+    var avatar by remember(store) { mutableStateOf(store.read()) }
+    DisposableEffect(store) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> avatar = store.read() }
+        store.preferences.registerOnSharedPreferenceChangeListener(listener)
+        store.rewards.preferences.registerOnSharedPreferenceChangeListener(listener)
+        avatar = store.read()
+        onDispose {
+            store.preferences.unregisterOnSharedPreferenceChangeListener(listener)
+            store.rewards.preferences.unregisterOnSharedPreferenceChangeListener(listener)
+        }
+    }
+    return avatar
+}
+
+@Composable
 internal fun FrogProfileRow(
     avatar: FrogAvatar,
     store: FrogAvatarStore,
     activity: ListeningActivityRepository,
-    onSaved: (FrogAvatar) -> Unit,
+    onSaved: (FrogAvatar) -> Unit = {},
 ) {
     var editing by rememberSaveable { mutableStateOf(false) }
     val description = avatar.description()
-    ListItem(
-        headlineContent = { Text(stringResource(R.string.frog_customize)) },
-        leadingContent = { FrogPortraitView(avatar, Modifier.size(width = 56.dp, height = 48.dp)) },
-        trailingContent = { Icon(Icons.Rounded.Edit, null, tint = MaterialTheme.colorScheme.primary) },
-        modifier = Modifier.testTag("frog-edit").semantics { stateDescription = description }
-            .clickable(role = Role.Button) { editing = true },
-        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
-    )
+    Row(
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(12.dp))
+            .testTag("frog-edit").semantics { stateDescription = description }
+            .clickable(role = Role.Button) { editing = true }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        FrogPortraitView(avatar, Modifier.size(width = 56.dp, height = 48.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.frog_customize), fontWeight = FontWeight.Medium)
+            Text(description, color = Muted, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Icon(Icons.Rounded.Edit, null, tint = MaterialTheme.colorScheme.primary)
+    }
     if (editing) FrogEditor(avatar, store, activity, onCancel = { editing = false }) {
         onSaved(it)
         editing = false

@@ -50,7 +50,7 @@ import androidx.compose.ui.unit.dp
     val context = LocalContext.current
     val repository = remember(context) { ListeningActivityRepository.get(context) }
     val frogStore = remember(context) { FrogAvatarStore(context) }
-    var avatar by remember(frogStore) { mutableStateOf(frogStore.read()) }
+    val avatar = rememberFrogAvatar(frogStore)
     val activity by repository.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var clear by remember { mutableStateOf(false) }
@@ -76,7 +76,6 @@ import androidx.compose.ui.unit.dp
                 onEnabled = repository::setEnabled, onClear = { clear = true },
                 selectedPeriod = listeningPeriod, onPeriod = { listeningPeriod = it })
             HorizontalDivider(Modifier.padding(vertical = 16.dp, horizontal = 12.dp))
-            FrogProfileRow(avatar, frogStore, repository) { avatar = it }
             listOf(
                 ProfileEntry("Sources", R.string.profile_sources, R.string.profile_sources_detail, Icons.Rounded.Extension),
                 ProfileEntry("Languages", R.string.profile_languages, R.string.profile_languages_detail, Icons.Rounded.Translate),
