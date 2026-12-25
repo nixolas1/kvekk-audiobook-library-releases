@@ -13,6 +13,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.BookmarkAdded
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,6 +23,9 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.zIndex
@@ -72,6 +77,7 @@ internal fun seriesOverview(target: DiscoveryTarget, candidates: List<CatalogBoo
     followed: Boolean, onFollow: () -> Unit, onRead: (CatalogBook) -> Unit,
     onPlay: (Book) -> Unit, onOpenBook: (CatalogGroup) -> Unit, modifier: Modifier = Modifier,
     showTitle: Boolean = true,
+    subscribed: Boolean = false, onSubscriptionChange: ((Boolean) -> Unit)? = null,
 ) {
     val overview = remember(target, candidates, saved) { seriesOverview(target, candidates, saved) }
     val finishedKeys = remember(overview) { finishedDiscoveryWorkKeys(overview.saved) }
@@ -115,6 +121,18 @@ internal fun seriesOverview(target: DiscoveryTarget, candidates: List<CatalogBoo
                                 contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                             Spacer(Modifier.width(ButtonDefaults.IconSpacing))
                             Text(if (followed) "Unfollow series" else "Follow series")
+                        }
+                        onSubscriptionChange?.let { onChange ->
+                            IconButton(
+                                onClick = { onChange(!subscribed) },
+                                modifier = Modifier.size(48.dp).semantics {
+                                    selected = subscribed
+                                    stateDescription = if (subscribed) "Subscribed" else "Not subscribed"
+                                },
+                            ) {
+                                Icon(if (subscribed) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsNone,
+                                    contentDescription = if (subscribed) "Unsubscribe from series notifications" else "Subscribe to series notifications")
+                            }
                         }
                         Spacer(Modifier.weight(1f))
                         var menu by remember { mutableStateOf(false) }

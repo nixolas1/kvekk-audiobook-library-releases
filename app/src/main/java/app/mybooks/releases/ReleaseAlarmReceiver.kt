@@ -56,10 +56,10 @@ class ReleaseAlarmReceiver : BroadcastReceiver() {
         const val EXTRA_RELEASE_KEY = "release-recording-key"
         private const val CHANNEL = "release-reminders"
         private const val ACTION_DELIVER = "app.mybooks.RELEASE_DAY"
-        fun notificationsAllowed(context: Context): Boolean =
+        fun notificationsAllowed(context: Context, channelId: String = CHANNEL): Boolean =
             (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
                 NotificationManagerCompat.from(context).areNotificationsEnabled() &&
-                (context.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE)
+                (context.getSystemService(NotificationManager::class.java).getNotificationChannel(channelId)?.importance != NotificationManager.IMPORTANCE_NONE)
 
         fun schedule(context: Context, state: ReleaseState): Boolean {
             val manager = context.getSystemService(AlarmManager::class.java)
@@ -78,7 +78,7 @@ class ReleaseAlarmReceiver : BroadcastReceiver() {
 }
 
 fun nextReleaseReminder(state: ReleaseState, today: LocalDate): LocalDate? = state.entries.asSequence()
-    .filter { it.key !in state.hidden && it.key in state.reminders }
+    .filter { it.key !in state.hidden && (it.key in state.reminders || entryMatchesSubscribedFollow(state, it)) }
     .filter { releaseEventKey(it) !in state.delivered && releaseWorkEventKey(it) !in state.delivered }
     .mapNotNull { it.day }.filter { !it.isBefore(today) }
     .minOrNull()

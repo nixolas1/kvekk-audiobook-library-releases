@@ -8,11 +8,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -89,7 +95,8 @@ internal fun followingCatalogNotice(follows: List<DiscoveryTarget>, authors: Lis
 
 internal fun LazyListScope.followingShelves(follows: List<DiscoveryTarget>, state: FollowingCatalogState, sort: FollowingSort,
     onSort: (FollowingSort) -> Unit, onBrowse: (DiscoveryTarget) -> Unit, onOpen: (CatalogGroup) -> Unit,
-    onRetry: () -> Unit, onExplore: () -> Unit) {
+    onRetry: () -> Unit, onExplore: () -> Unit, subscribedFollows: Set<String> = emptySet(),
+    onSubscriptionChange: (DiscoveryTarget, Boolean) -> Unit = { _, _ -> }) {
     item("following-sort") {
         Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Authors you follow", Modifier.weight(1f), fontFamily = FontFamily.Serif, style = MaterialTheme.typography.titleLarge)
@@ -124,6 +131,15 @@ internal fun LazyListScope.followingShelves(follows: List<DiscoveryTarget>, stat
             Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Browse ${author.target.name}") { onBrowse(author.target) }
                 .padding(start = 24.dp, end = 24.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(author.target.name, Modifier.weight(1f), fontFamily = FontFamily.Serif, style = MaterialTheme.typography.titleLarge)
+                val subscribed = author.target.key in subscribedFollows
+                IconButton(onClick = { onSubscriptionChange(author.target, !subscribed) }, modifier = Modifier.size(48.dp)
+                    .semantics {
+                        selected = subscribed
+                        contentDescription = if (subscribed) "Unsubscribe from ${author.target.name} notifications" else "Subscribe to ${author.target.name} notifications"
+                        stateDescription = if (subscribed) "Subscribed" else "Not subscribed"
+                    }) {
+                    Icon(if (subscribed) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsNone, null)
+                }
                 Icon(Icons.AutoMirrored.Rounded.ArrowForward, null)
             }
             val warning = state.results[author.target.key]?.warning
@@ -153,6 +169,17 @@ internal fun LazyListScope.followingShelves(follows: List<DiscoveryTarget>, stat
         Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Browse ${target.name}") { onBrowse(target) }
             .padding(horizontal = 24.dp).heightIn(min = 72.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text(target.name, fontFamily = FontFamily.Serif, style = MaterialTheme.typography.titleMedium); Text(target.kind.replaceFirstChar { it.uppercase() }, color = Muted, style = MaterialTheme.typography.bodySmall) }
+            if (target.kind == "series") {
+                val subscribed = target.key in subscribedFollows
+                IconButton(onClick = { onSubscriptionChange(target, !subscribed) }, modifier = Modifier.size(48.dp)
+                    .semantics {
+                        selected = subscribed
+                        contentDescription = if (subscribed) "Unsubscribe from ${target.name} notifications" else "Subscribe to ${target.name} notifications"
+                        stateDescription = if (subscribed) "Subscribed" else "Not subscribed"
+                    }) {
+                    Icon(if (subscribed) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsNone, null)
+                }
+            }
             Icon(Icons.AutoMirrored.Rounded.ArrowForward, null)
         }
     }

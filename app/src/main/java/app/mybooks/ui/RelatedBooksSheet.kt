@@ -2,10 +2,18 @@
 
 package app.mybooks.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.PersonRemove
 import androidx.compose.material.icons.rounded.PersonAddAlt1
 import androidx.compose.material.icons.rounded.PlaylistRemove
@@ -17,13 +25,20 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mybooks.AudiobookApp
 import app.mybooks.data.*
 import app.mybooks.sources.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.util.Locale
 
@@ -73,6 +88,42 @@ internal fun relatedTargetFollows(target: DiscoveryTarget, follows: List<Follow>
         onDismiss = { readSeed = null }) }
     val scope = rememberCoroutineScope()
     val matchingFollows = relatedTargetFollows(target, follows)
+    val releaseRepository = remember(app) { ReleaseRepository(app) }
+    val releaseState by releaseRepository.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var pendingSubscription by remember(target) { mutableStateOf<Boolean?>(null) }
+    var notificationsNotice by remember(target) { mutableStateOf<String?>(null) }
+    fun applySubscription(enabled: Boolean) {
+        scope.launch {
+            if (enabled && matchingFollows.isEmpty()) {
+                app.library.dao.follow(Follow(target.kind, target.name))
+            }
+            withContext(Dispatchers.IO) { releaseRepository.setFollowSubscribed(target, enabled) }
+        }
+    }
+    fun notifyNotificationsOff() {
+        notificationsNotice = FOLLOW_NOTIFICATIONS_OFF_MESSAGE
+        Toast.makeText(context.applicationContext, FOLLOW_NOTIFICATIONS_OFF_MESSAGE, Toast.LENGTH_LONG).show()
+    }
+    val subscriptionPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val pending = pendingSubscription
+        pendingSubscription = null
+        if (pending != null) {
+            applySubscription(pending)
+            if (pending && (!granted || !followNotificationsAllowed(context))) notifyNotificationsOff()
+            else notificationsNotice = null
+        }
+    }
+    fun requestSubscription(enabled: Boolean) {
+        if (enabled && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            pendingSubscription = true
+            subscriptionPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            applySubscription(enabled)
+            if (enabled && !followNotificationsAllowed(context)) notifyNotificationsOff()
+            else notificationsNotice = null
+        }
+    }
     LaunchedEffect(target) {
         try { val result = app.discovery.load(target, onCached = { books = it.books }); books = result.books; warning = result.warning }
         catch (e: CancellationException) { throw e }
@@ -80,14 +131,24 @@ internal fun relatedTargetFollows(target: DiscoveryTarget, follows: List<Follow>
         finally { loading = false }
     }
     val visibleBooks = remember(books, languageFilter) { books.filterLanguages(languageFilter) }
+    val canSubscribe = target.kind == "author" || target.kind == "series"
     RelatedBooksSheetContent(target, visibleBooks, loading, warning, matchingFollows.isNotEmpty(), onToggleFollow = {
         scope.launch {
             if (matchingFollows.isEmpty()) app.library.dao.follow(Follow(target.kind, target.name))
-            else matchingFollows.forEach { app.library.dao.unfollow(it) }
+            else {
+                matchingFollows.forEach { app.library.dao.unfollow(it) }
+                if (target.key in releaseState.subscribedFollows) {
+                    withContext(Dispatchers.IO) { releaseRepository.setFollowSubscribed(target, false) }
+                }
+                notificationsNotice = null
+            }
         }
     }, onDismiss, onOpenBook, saved, onPlay, { readSeed = it }, undoNotice = {
         SeriesReadUndoNotice(readUndo, onUndo = { readUndo?.let { undo -> scope.launch { app.library.undoSeriesRead(undo); readUndo = null } } }, onDismiss = { readUndo = null })
-    })
+    }, subscribed = target.key in releaseState.subscribedFollows,
+        onSubscriptionChange = if (canSubscribe) ::requestSubscription else null,
+        notificationsNotice = notificationsNotice,
+        onDismissNotificationsNotice = { notificationsNotice = null })
 }
 
 /** Separate content keeps header, sorting and follow interactions reproducible without network access. */
@@ -96,6 +157,10 @@ internal fun relatedTargetFollows(target: DiscoveryTarget, follows: List<Follow>
     onToggleFollow: () -> Unit, onDismiss: () -> Unit, onOpenBook: (CatalogGroup) -> Unit,
     saved: List<Book> = emptyList(), onPlay: (Book) -> Unit = {}, onRead: (CatalogBook) -> Unit = {},
     undoNotice: @Composable () -> Unit = {},
+    subscribed: Boolean = false,
+    onSubscriptionChange: ((Boolean) -> Unit)? = null,
+    notificationsNotice: String? = null,
+    onDismissNotificationsNotice: () -> Unit = {},
 ) {
     var sort by rememberSaveable(target.key) { mutableStateOf(RelatedBookSort.BEST) }
     var sortMenu by remember { mutableStateOf(false) }
@@ -113,12 +178,34 @@ internal fun relatedTargetFollows(target: DiscoveryTarget, follows: List<Follow>
                 IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Back to book details") }
             }
             undoNotice()
+            notificationsNotice?.let { notice ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(notice, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Muted)
+                    TextButton(onClick = onDismissNotificationsNotice) { Text("Dismiss") }
+                }
+            }
             if (target.kind != "series") FlowRow(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 if (target.kind == "author") {
-                    OutlinedButton(onClick = onToggleFollow, modifier = Modifier.heightIn(min = 48.dp)) {
-                        Icon(if (target.kind == "series") { if (following) Icons.Rounded.PlaylistRemove else Icons.Rounded.PlaylistAdd } else { if (following) Icons.Rounded.PersonRemove else Icons.Rounded.PersonAddAlt1 }, null)
-                        Spacer(Modifier.width(8.dp)); Text(if (following) "Unfollow ${target.kind}" else "Follow ${target.kind}")
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        OutlinedButton(onClick = onToggleFollow, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Icon(if (target.kind == "series") { if (following) Icons.Rounded.PlaylistRemove else Icons.Rounded.PlaylistAdd } else { if (following) Icons.Rounded.PersonRemove else Icons.Rounded.PersonAddAlt1 }, null)
+                            Spacer(Modifier.width(8.dp)); Text(if (following) "Unfollow ${target.kind}" else "Follow ${target.kind}")
+                        }
+                        onSubscriptionChange?.let { onChange ->
+                            IconButton(
+                                onClick = { onChange(!subscribed) },
+                                modifier = Modifier.size(48.dp).semantics {
+                                    selected = subscribed
+                                    stateDescription = if (subscribed) "Subscribed" else "Not subscribed"
+                                },
+                            ) {
+                                Icon(
+                                    if (subscribed) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsNone,
+                                    contentDescription = if (subscribed) "Unsubscribe from ${target.name} notifications" else "Subscribe to ${target.name} notifications",
+                                )
+                            }
+                        }
                     }
                 }
                 if (target.kind != "series") Box {
@@ -137,7 +224,8 @@ internal fun relatedTargetFollows(target: DiscoveryTarget, follows: List<Follow>
                 Text(it, Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.bodySmall, color = Muted)
             }
             if (target.kind == "series") SeriesDetailScreen(target, books, saved, loading, following,
-                onToggleFollow, onRead, onPlay, onOpenBook, Modifier.weight(1f))
+                onToggleFollow, onRead, onPlay, onOpenBook, Modifier.weight(1f),
+                subscribed = subscribed, onSubscriptionChange = onSubscriptionChange)
             else LazyColumn(Modifier.weight(1f)) {
                 itemsIndexed(groups, key = { _, group -> group.key }) { index, group ->
                     if (index > 0) HorizontalDivider(
