@@ -9,11 +9,11 @@ class LibraryProgressTest {
     private fun book(id: String, position: Long = 30_000, finished: Boolean = false, played: Long = 1) = Book(id = id, title = id,
         positionMs = position, finished = finished, lastPlayedAt = played,
         tracks = listOf(AudioTrack("file:///$id.mp3", id, durationMs = 120_000)), durationMs = 120_000)
-    @Test fun stripExcludesCurrentFinishedUnstartedAndMissingAudioAndOrdersOtherProgress() {
+    @Test fun stripKeepsCurrentFirstExcludesFinishedUnstartedAndMissingAudioAndOrdersOtherProgress() {
         val books = listOf(book("current"), book("finished", finished = true), book("new", position = 0),
             book("saved").copy(tracks = emptyList()), book("older", played = 5), book("latest", played = 10))
-        assertEquals(listOf("latest", "older"), continueListening(books, "current").map { it.id })
-        assertEquals(1, continueListening(listOf(book("only")), null).size)
+        assertEquals(listOf("current", "latest", "older"), continueListening(books, "current").map { it.id })
+        assertEquals(listOf("only"), continueListening(listOf(book("only")), "only").map { it.id })
         assertTrue(continueListening(emptyList(), null).isEmpty())
     }
     @Test fun progressUsesWholeBookAndUnknownPreviousTracksDoNotInventProgress() {

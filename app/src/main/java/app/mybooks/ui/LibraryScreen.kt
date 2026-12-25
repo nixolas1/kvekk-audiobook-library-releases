@@ -70,7 +70,7 @@ import kotlinx.coroutines.flow.first
     onConnectCloud: () -> Unit = {}, onCreateList: (String) -> Unit = {},
     onMoveBook: suspend (bookId: String, from: String, to: String) -> Unit = { _, _, _ -> },
     suggestionsEnabled: Boolean = false, onSaveSuggestedList: (suspend (String, Set<String>) -> Unit)? = null,
-    playerOpen: Boolean = false) {
+    playerOpen: Boolean = false, releaseEntries: List<app.mybooks.sources.ReleaseEntry> = emptyList()) {
     val context = LocalContext.current
     val displayPrefs = remember(context) { context.getSharedPreferences("library_display", android.content.Context.MODE_PRIVATE) }
     var seriesView by rememberSaveable { mutableStateOf(displayPrefs.getBoolean("series", true)) }
@@ -134,6 +134,10 @@ import kotlinx.coroutines.flow.first
     val hiddenSourceCount = sourceChoices.count { it.id in excludedSources }
     val shown = projection?.shown.orEmpty()
     val shelves = projection?.shelves.orEmpty()
+    val homeMode = sort == LibrarySort.HOME && !bookshelf && !continueOpen && filter == "All" && !searchActive
+    val home = remember(shown, currentBookId, lists, memberships, releaseEntries, homeMode) {
+        if (homeMode) buildLibraryHome(shown, currentBookId, lists, memberships, releaseEntries) else null
+    }
     // Keep the list out of layout while preparing so its saved scroll position is not clamped
     // against a temporary one-row loading list (including after playback checkpoints).
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -178,7 +182,9 @@ import kotlinx.coroutines.flow.first
                 Text("Continue listening", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
             }
         }
-        val continuing = if (!bookshelf && !continueOpen && filter == "All" && sort != LibrarySort.RECENT && !searchActive) continueListening(shown, currentBookId) else emptyList()
+        val continuePool = if (sort == LibrarySort.RECENT && currentBookId != null) (shown + visibleLibrarySources(listBooks, excludedSources)
+            .filter { it.id == currentBookId && !it.isReadStatusOnly }).distinctBy { it.id } else shown
+        val continuing = if (!homeMode && !bookshelf && !continueOpen && filter == "All" && !searchActive) continueListening(continuePool, currentBookId) else emptyList()
         // A normal item: the shelf scrolls away with the library instead of pinning above the list.
         if (continuing.isNotEmpty()) item(key = "continue-listening", contentType = "continue-listening") {
             Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
@@ -188,12 +194,19 @@ import kotlinx.coroutines.flow.first
                 }
                 androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(continuing, key = { it.id }) { book ->
-                        Box(Modifier.width(80.dp).height(100.dp).semantics { contentDescription = "Continue ${book.title}" }.combinedClickable(
-                            onClickLabel = "Continue ${book.title}", onClick = { onPlay(book) }, onLongClickLabel = "Book options",
-                            onLongClick = { selection = LibrarySelection(book.title, listOf(book), false) })) {
-                            Cover(book.title, book.coverUrl, Modifier.fillMaxSize())
-                            libraryProgress(book)?.let { BookProgressBar(it) }
-                            LibraryCloudBadge(book, Modifier.align(Alignment.TopStart))
+                            Surface(Modifier.width(250.dp).semantics { contentDescription = "Continue ${book.title}" }.combinedClickable(
+                                onClickLabel = "Continue ${book.title}", onClick = { onPlay(book) }, onLongClickLabel = "Book options",
+                                onLongClick = { selection = LibrarySelection(book.title, listOf(book), false) }),
+                                shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Box(Modifier.size(54.dp, 72.dp)) { NaturalCover(book.title, book.coverUrl, Modifier.fillMaxSize()); LibraryCloudBadge(book, Modifier.align(Alignment.TopStart)) }
+                                    Column(Modifier.weight(1f)) {
+                                        Text(book.title, fontFamily = FontFamily.Serif, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Text(book.author, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        libraryProgress(book)?.let { LinearProgressIndicator(it, Modifier.fillMaxWidth().padding(top = 5.dp)) }
+                                        Text(if (book.id == currentBookId) "Now playing" else libraryRemaining(book) ?: "In progress", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
                         }
                     }
                 }
@@ -297,6 +310,9 @@ import kotlinx.coroutines.flow.first
             if (bookshelf) stickyHeader(key = "library-controls") { controls() }
             else item { controls() }
         }
+        if (homeMode && shown.isNotEmpty()) item(key = "library-home") {
+            home?.let { LibraryHomeSection(it, onPlay, onBook, { book -> selection = LibrarySelection(book.title, listOf(book), false) }, onSort, onRelease = { onDiscover() }) }
+        }
         if (shown.isEmpty()) item {
             if (continueOpen) EmptyShelf("No books in progress", "Your unfinished listens appear here after you start playing.", "Back to library", { continueOpen = false })
             else if (filter == "In cloud" && query.isBlank() && books.none { it.isInCloud }) EmptyShelf(
@@ -344,7 +360,7 @@ import kotlinx.coroutines.flow.first
                     }
                 }
             }
-        } else if (seriesView && !continueOpen) {
+        } else if (!homeMode && seriesView && !continueOpen) {
             shelves.forEach { shelf ->
                 item(key = "heading/${shelf.key}", contentType = "shelf-heading") {
                     Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -420,7 +436,7 @@ import kotlinx.coroutines.flow.first
                     }
                 }
             }
-        } else items(shown, key = { it.id }, contentType = { "book-row" }) { book ->
+        } else if (!homeMode) items(shown, key = { it.id }, contentType = { "book-row" }) { book ->
             LibraryBookRow(book, onBook = { onBook(book) }, onPlay = { onPlay(book) },
                 onOptions = { selection = LibrarySelection(book.title, listOf(book), false) })
         }

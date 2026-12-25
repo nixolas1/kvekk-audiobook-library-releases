@@ -170,6 +170,11 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
         val discoveryState = remember(discoverySources, libbyLibraries.joinToString(",") { it.key }, app.sources.audible.signedInMarket()?.id) { DiscoveryHomeState() }
         // Scope removal must suspend alarms even when Discover is not mounted or no source remains.
         val releaseScopeRepository = remember(app) { ReleaseRepository(app) }
+        val releaseHomeState by releaseScopeRepository.state.collectAsStateWithLifecycle()
+        val releaseHomeLanguage by remember(app) { LanguagePreferences.get(app) }.filter.collectAsStateWithLifecycle()
+        val homeReleaseEntries = remember(releaseHomeState, releaseHomeLanguage) {
+            releaseHomeState.entries.filter { it.key !in releaseHomeState.hidden && releaseHomeLanguage.allows(it.book) }
+        }
         val releaseRefreshScope = rememberCoroutineScope()
         rememberReleaseCalendar(onRefresh = {
             releaseRefreshScope.launch(Dispatchers.IO) { releaseScopeRepository.reconcile() }
@@ -765,7 +770,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                                 app.library.createList(name)
                                 message("List created. Long-press a book and choose Manage lists.")
                             } },
-                            currentBookId = player.bookId, descending = settings.librarySortDescending ?: settings.librarySort.defaultDescending,
+                            currentBookId = player.bookId, releaseEntries = homeReleaseEntries, descending = settings.librarySortDescending ?: settings.librarySort.defaultDescending,
                             onDirection = { app.preferences.update(settings.copy(librarySortDescending = it)) }, searchActive = librarySearchOpen,
                             onPlay = { playback.play(it); playerOpen = true }, filter = libraryFilter, query = libraryQuery,
                             onClearQuery = { libraryQuery = "" }, onShowAll = { libraryFilter = "All" }, onDiscover = { discoveryExplore = true; tab = 1 }, onUnfollow = { task { app.library.dao.unfollow(it) } },
