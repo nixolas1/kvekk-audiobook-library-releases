@@ -165,4 +165,42 @@ class BookDetailsTest {
         assertEquals("In your loans", detailLoanStatusLabel(withoutLibrary.copy(availabilityLabel = null)))
         assertEquals("In your loans", detailLoanStatusLabel(nonLibby))
     }
+
+    @Test fun contributorListsKeepOrderWhileTrimmingBlanksAndExactDuplicates() {
+        assertEquals(emptyList<String>(), parseContributors(null))
+        assertEquals(emptyList<String>(), parseContributors(""))
+        assertEquals(emptyList<String>(), parseContributors(" , ,,"))
+        assertEquals(listOf("Jane Writer"), parseContributors("  Jane Writer  "))
+        assertEquals(listOf("Jane Writer", "John Writer"), parseContributors("Jane Writer, John Writer ,Jane Writer"))
+    }
+
+    @Test fun unknownAuthorPlaceholderIsDroppedOnlyForAuthors() {
+        assertEquals(listOf("Jane Writer"), parseContributors("Unknown Author, Jane Writer", filterUnknownAuthor = true))
+        assertEquals(emptyList<String>(), parseContributors("unknown AUTHOR", filterUnknownAuthor = true))
+        assertEquals(listOf("Unknown Author", "Jane Writer"), parseContributors("Unknown Author, Jane Writer"))
+    }
+
+    @Test fun multipleNarratorsParseIntoSeparateBrowseNames() {
+        assertEquals(listOf("First Reader", "Second Reader"), parseContributors("First Reader, Second Reader"))
+        assertEquals(listOf("Solo Reader"), parseContributors("Solo Reader"))
+    }
+
+    @Test fun threeOrFewerContributorsNeverCollapse() {
+        for (count in listOf(0, 1, 3)) {
+            val names = (1..count).map { "Name $it" }
+            assertEquals(ContributorSlice(names, 0), contributorSlice(names, expanded = false))
+            assertEquals(ContributorSlice(names, 0), contributorSlice(names, expanded = true))
+        }
+    }
+
+    @Test fun fourOrMoreContributorsCollapseToTheFirstThreeWhileCollapsed() {
+        assertEquals(3, COLLAPSED_CONTRIBUTOR_LIMIT)
+        val four = (1..4).map { "Name $it" }
+        assertEquals(ContributorSlice(four.take(3), 1), contributorSlice(four, expanded = false))
+        assertEquals(ContributorSlice(four, 0), contributorSlice(four, expanded = true))
+        val anthology = parseContributors((1..21).joinToString(", ") { "Author $it" })
+        assertEquals(21, anthology.size)
+        assertEquals(ContributorSlice(anthology.take(3), 18), contributorSlice(anthology, expanded = false))
+        assertEquals(ContributorSlice(anthology, 0), contributorSlice(anthology, expanded = true))
+    }
 }

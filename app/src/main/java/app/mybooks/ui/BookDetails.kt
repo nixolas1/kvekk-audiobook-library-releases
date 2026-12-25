@@ -130,29 +130,32 @@ private class DetailDismissGesture {
     }
 }
 
+internal const val COLLAPSED_CONTRIBUTOR_LIMIT = 3
+
+/** Comma-separated names keep their order; blanks and the "Unknown author" placeholder (for authors) are dropped. */
+internal fun parseContributors(raw: String?, filterUnknownAuthor: Boolean = false): List<String> = raw.orEmpty().split(',')
+    .map(String::trim)
+    .filter { it.isNotBlank() && !(filterUnknownAuthor && it.equals("Unknown author", ignoreCase = true)) }
+    .distinct()
+
+internal data class ContributorSlice(val visible: List<String>, val hiddenCount: Int)
+
+/** Only lists longer than [COLLAPSED_CONTRIBUTOR_LIMIT] collapse; shorter lists always show in full. */
+internal fun contributorSlice(names: List<String>, expanded: Boolean): ContributorSlice =
+    if (expanded || names.size <= COLLAPSED_CONTRIBUTOR_LIMIT) ContributorSlice(names, 0)
+    else ContributorSlice(names.take(COLLAPSED_CONTRIBUTOR_LIMIT), names.size - COLLAPSED_CONTRIBUTOR_LIMIT)
+
 @Composable internal fun BookDetailHeader(book: CatalogBook, onBrowseTarget: (DiscoveryTarget) -> Unit, sample: @Composable () -> Unit = {}) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         NaturalCover(book.title, book.coverUrl, Modifier.widthIn(max = 176.dp), maxHeight = 200.dp)
         Spacer(Modifier.height(24.dp))
         Text(book.title, Modifier.fillMaxWidth(), textAlign = TextAlign.Center, fontFamily = FontFamily.Serif, style = MaterialTheme.typography.headlineMedium)
         sample()
-        val authors = book.author.split(',').map(String::trim)
-            .filter { it.isNotBlank() && !it.equals("Unknown author", ignoreCase = true) }.distinct()
-        val narrator = book.narrator?.takeIf(String::isNotBlank)
+        val authors = parseContributors(book.author, filterUnknownAuthor = true)
+        val narrators = parseContributors(book.narrator)
         val contributors = mutableListOf<@Composable () -> Unit>()
-        if (authors.isNotEmpty()) contributors.add {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("By", color = Muted, style = MaterialTheme.typography.labelMedium)
-                authors.forEachIndexed { index, author ->
-                    Text(author + if (index < authors.lastIndex) "," else "",
-                        modifier = Modifier.clickable(onClickLabel = "Browse $author") { onBrowseTarget(DiscoveryTarget("author", author)) },
-                        color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
-                }
-            }
-        }
-        narrator?.let { name -> contributors.add {
-            DetailContributor("Narrated by", name) { onBrowseTarget(DiscoveryTarget("narrator", name)) }
-        } }
+        if (authors.isNotEmpty()) contributors.add { ExpandableContributorColumn("By", authors, "author", book, onBrowseTarget) }
+        if (narrators.isNotEmpty()) contributors.add { ExpandableContributorColumn("Narrated by", narrators, "narrator", book, onBrowseTarget) }
         if (contributors.isNotEmpty()) {
             Spacer(Modifier.height(24.dp))
             DetailMetadataRow(contributors)
@@ -193,11 +196,24 @@ private class DetailDismissGesture {
     }
 }
 
-@Composable private fun DetailContributor(label: String, name: String, onClick: () -> Unit) {
+/** One centered contributor cell. Lists longer than the limit collapse so long anthologies stay scannable. */
+@Composable private fun ExpandableContributorColumn(
+    label: String, names: List<String>, kind: String, book: CatalogBook, onBrowseTarget: (DiscoveryTarget) -> Unit,
+) {
+    var expanded by rememberSaveable(book.sourceId, book.id, kind) { mutableStateOf(false) }
+    val slice = contributorSlice(names, expanded)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, color = Muted, style = MaterialTheme.typography.labelMedium)
-        Text(name, modifier = Modifier.clickable(onClickLabel = "Browse $name", onClick = onClick),
-            color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
+        slice.visible.forEachIndexed { index, name ->
+            Text(name + if (index < slice.visible.lastIndex) "," else "",
+                modifier = Modifier.clickable(onClickLabel = "Browse $name") { onBrowseTarget(DiscoveryTarget(kind, name)) },
+                color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
+        }
+        if (names.size > COLLAPSED_CONTRIBUTOR_LIMIT) {
+            TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {
+                Text(if (expanded) "Show less" else "Show all (${slice.hiddenCount})")
+            }
+        }
     }
 }
 
