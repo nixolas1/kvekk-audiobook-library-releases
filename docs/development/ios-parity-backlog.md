@@ -48,6 +48,17 @@ The `multi09` simulator snapshot (`0fb0d999bf30` plus working changes, SHA-256 `
 
 </details>
 
+## IOS-LISTENER-BATCH-20261225 — Listener batch fixes (14 Android items)
+
+Android branch `fix/listener-batch-2026-12` (`2fd6535..35f1616`, 14 listener fixes across shared core and Android UI/playback/downloads). Focused paths: `shared-core/.../sources/{SeriesWorkMerge,SourceModels}.kt`, `app/.../ui/{SeriesEditionList,LibraryListsUi,BookDetails,LibraryHomeSection,LibraryScreen,LibraryBookRow,LibraryHeader,DiscoveryHome,FollowingShelves,RelatedBooksSheet,SeriesDetailScreen,BookPreviewPlayback,BookDetailPreview,Player,GoodreadsRelatedScreen,App}.kt`, `app/.../playback/{ChapterNumbering,BookPreviewPlayer,AaxcMp4Layout,AudibleEncryptedPlayback,AudioService,LibraryMediaItem,PlaybackConnection,ProtectedOfflinePlayback}.kt`, `app/.../data/{Library,LibraryOrdering,ReleaseRepository}.kt`, `app/.../releases/{FollowReleaseJobService,ReleaseAlarmReceiver}.kt`, `app/.../downloads/{ProtectedAudioEngine,DownloadCoordinator,TransferModels}.kt`, `app/.../downloads/audible/{NativeAudioHttp,NativeAudioFailure}.kt`, and `app/.../sources/{TextSanitizer,CombinedCatalog,ReleaseAgenda}.kt`, `app/.../sources/audible/{AudibleParsers,AudibleSource}.kt`, `app/.../sources/goodreads/GoodreadsRelated.kt`.
+
+- [ ] Mirror Android's `HOME` library sort and upgraded `Continue listening` (keeping the current book visible first, including adding `HOME` in `BackupSettingsView.swift`).
+- [ ] Add visible finished cover checkmarks and `"Read"` pills in series views, compact `Add to list` modal spacing, and `Show all (N)` / `Show less` collapse for 4+ authors/narrators.
+- [ ] Rank newly purchased books first in `Newest added` (unknown dates last, playable tie-break) and apply direction-aware `addedAt` tie-breaks in `Recently played`.
+- [ ] Adopt leading-number and identical chapter-title normalization (preserving named/structural headings), fuller book summaries with conservative `bestDescription` ranking, and past-30-day recent releases in Coming up / Agenda.
+- [ ] Add followed author/series release notification subscriptions (platform-appropriate scheduling with scope/language filtering) and keep book samples playing in a mini-player while browsing.
+- [ ] Pull shared `SeriesWorkMerge` alias-only duplicate merging and `CatalogBook.purchasedAt`, plus evaluate platform-equivalent encrypted Audible play-first/background conversion, chunked/ranged/long native transfer resilience, and Goodreads HTTP 202 cached-config backoff with an external Goodreads link.
+
 ## IOS-FROG-20261216 — Profile avatar and rewards
 
 Android `8bbbacc6db69bfca6f315bbcd36d253cd23f6359` adds `ui/{FrogAvatar,FrogEditor,FrogAchievements}.kt` and `data/FrogRewards.kt`. Native counterparts include the [editor](../../ios/MyAudiobooks/UI/FrogEditor.swift), [portrait](../../ios/MyAudiobooks/UI/FrogPortrait.swift) and [reward rules](../../ios/MyAudiobooks/Data/FrogRewards.swift).
