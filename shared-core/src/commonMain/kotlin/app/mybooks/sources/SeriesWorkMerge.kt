@@ -70,7 +70,8 @@ fun seriesWorkClusters(books: List<CatalogBook>, seriesName: String): List<List<
                 !named.bundle && named.cores.isNotEmpty() && named.positions.size == 1 && named.positions.single() > 0 &&
                     (positions.isEmpty() || positions == named.positions) && alias.all { item ->
                     val author = creditWords(item.author)
-                    val knownSeries = SearchRanking.withoutLeadingArticle(SearchRanking.normalize(SearchRanking.seriesName(item.series.orEmpty()))) == seriesWords
+                    val knownSeries = seriesWords.isNotEmpty() &&
+                        SearchRanking.withoutLeadingArticle(SearchRanking.normalize(SearchRanking.seriesName(item.series.orEmpty()))) == seriesWords
                     val explicit = knownSeries && SearchRanking.seriesPosition(item.series) == named.positions.single() &&
                         author.isNotEmpty() && named.members.any { creditWords(it.author) == author }
                     explicit || named.members.any { verifiedAbbReference(item, it) }
@@ -82,7 +83,42 @@ fun seriesWorkClusters(books: List<CatalogBook>, seriesName: String): List<List<
             resolved[index] = (resolved[index] + alias).sortedBy(::indexOf)
         } else resolved += alias
     }
-    return resolved.sortedBy { indexOf(it.first()) }
+    // Unmatched aliases can still describe the same volume when their own metadata
+    // agrees. Never let them bridge competing named works at that position.
+    val (remainingAliases, nonAliases) = resolved.partition { group -> group.all { isSeriesWorkAlias(it, seriesName) } }
+    val namedWorks = nonAliases.map(::Info).filter { !it.bundle && it.cores.isNotEmpty() }
+    val ambiguousPositions = namedWorks.groupBy { it.positions.singleOrNull() }
+        .filter { (position, works) -> position != null && position > 0 && works.size > 1 }
+        .keys.filterNotNull().toSet()
+    val aliasInfos = remainingAliases.map(::Info).toMutableList()
+    var aliasIndex = 0
+    while (aliasIndex < aliasInfos.size) {
+        val current = aliasInfos[aliasIndex]
+        val position = current.positions.singleOrNull()
+        var merged = false
+        if (!current.bundle && position != null && position > 0 && position !in ambiguousPositions) {
+            for (otherIndex in aliasIndex + 1 until aliasInfos.size) {
+                val other = aliasInfos[otherIndex]
+                if (other.bundle || other.positions != setOf(position) || !authorsCompatible(current, other)) continue
+                val explicitSeriesMatch = seriesWords.isNotEmpty() && (current.members + other.members).all { item ->
+                    SearchRanking.withoutLeadingArticle(
+                        SearchRanking.normalize(SearchRanking.seriesName(item.series.orEmpty()))
+                    ) == seriesWords && SearchRanking.seriesPosition(item.series) == position
+                }
+                val verifiedReference = current.members.any { left ->
+                    other.members.any { right -> verifiedAbbReference(left, right) || verifiedAbbReference(right, left) }
+                }
+                if (!explicitSeriesMatch && !verifiedReference) continue
+                aliasInfos[aliasIndex] = Info((current.members + other.members).sortedBy(::indexOf))
+                aliasInfos.removeAt(otherIndex)
+                merged = true
+                break
+            }
+        }
+        if (!merged) aliasIndex++
+    }
+    val final = nonAliases + aliasInfos.map { it.members }
+    return final.sortedBy { indexOf(it.first()) }
 }
 
 private fun compatibleCores(a: String, b: String): Boolean {
@@ -149,5 +185,27 @@ fun seriesWorkDisplayTitle(editions: List<CatalogBook>, seriesName: String): Str
     val named = editions.filter { isNamedSeriesWork(it, seriesName) }
     val preferred = groupSeriesEditions(named).firstOrNull()?.preferred
     return preferred?.let(::detailSearchTitle)?.takeIf { it.isNotBlank() }
+        ?: editions.filter { isSeriesWorkAlias(it, seriesName) }
+            .minWithOrNull(compareBy<CatalogBook>(
+                { isGenreOnlyTitle(it.title) },
+                { aliasTitleSeriesMentions(it.title, seriesName).let { m -> if (m == 0) Int.MAX_VALUE else m } },
+                { SearchRanking.normalize(it.title).length },
+            ))
+            ?.title
         ?: editions.firstOrNull()?.title.orEmpty()
+}
+
+private fun aliasTitleSeriesMentions(title: String, seriesName: String): Int {
+    val seriesWords = SearchRanking.withoutLeadingArticle(SearchRanking.normalize(seriesName))
+    val titleWords = " ${SearchRanking.withoutLeadingArticle(SearchRanking.normalize(title))} "
+    if (seriesWords.isEmpty()) return 0
+    val needle = " $seriesWords "
+    var count = 0
+    var from = 0
+    while (true) {
+        val at = titleWords.indexOf(needle, from)
+        if (at < 0) return count
+        count++
+        from = at + needle.length - 1
+    }
 }
