@@ -138,7 +138,8 @@ internal fun LazyListScope.followingShelves(follows: List<DiscoveryTarget>, stat
                         contentDescription = if (subscribed) "Unsubscribe from ${author.target.name} notifications" else "Subscribe to ${author.target.name} notifications"
                         stateDescription = if (subscribed) "Subscribed" else "Not subscribed"
                     }) {
-                    Icon(if (subscribed) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsNone, null)
+                    Icon(if (subscribed) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsNone, null,
+                        tint = if (subscribed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Icon(Icons.AutoMirrored.Rounded.ArrowForward, null)
             }
@@ -177,7 +178,8 @@ internal fun LazyListScope.followingShelves(follows: List<DiscoveryTarget>, stat
                         contentDescription = if (subscribed) "Unsubscribe from ${target.name} notifications" else "Subscribe to ${target.name} notifications"
                         stateDescription = if (subscribed) "Subscribed" else "Not subscribed"
                     }) {
-                    Icon(if (subscribed) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsNone, null)
+                    Icon(if (subscribed) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsNone, null,
+                        tint = if (subscribed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Icon(Icons.AutoMirrored.Rounded.ArrowForward, null)

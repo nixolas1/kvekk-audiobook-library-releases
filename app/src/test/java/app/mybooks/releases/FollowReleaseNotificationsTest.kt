@@ -181,4 +181,22 @@ class FollowReleaseNotificationsTest {
         val state = ReleaseState(entries = listOf(futureMonth, pastMonth), subscribedFollows = setOf(author.key))
         assertEquals(listOf(futureMonth), followAlertEntries(state, listOf(authorFollow), today))
     }
+
+    @Test fun notificationTextIncludesAuthorDateAndMultipleTitles() {
+        val one = entry(book("one", "2026-11-20", authorName = "Alice", title = "Starfall"))
+        val (singleTitle, singleBody) = followAlertNotificationText(listOf(one))
+        assertEquals("New release: Starfall", singleTitle)
+        assertTrue(singleBody.startsWith("Alice · "))
+
+        val two = entry(book("two", "2026-11-21", authorName = "Alice", title = "Moonrise"))
+        val (pairTitle, pairBody) = followAlertNotificationText(listOf(one, two))
+        assertEquals("2 new releases from your follows", pairTitle)
+        assertEquals("Starfall, Moonrise", pairBody)
+
+        val three = entry(book("three", "2026-11-22", authorName = "Alice", title = "Suncrest"))
+        val four = entry(book("four", "2026-11-23", authorName = "Alice", title = "Skybound"))
+        val (manyTitle, manyBody) = followAlertNotificationText(listOf(one, two, three, four))
+        assertEquals("4 new releases from your follows", manyTitle)
+        assertEquals("Starfall, Moonrise and 2 more", manyBody)
+    }
 }

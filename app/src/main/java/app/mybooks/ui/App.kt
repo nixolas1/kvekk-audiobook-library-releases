@@ -241,7 +241,9 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
         var discoveryExplore by remember { mutableStateOf(false) }
         var discoveryQuery by rememberSaveable { mutableStateOf<String?>(null) }
         var discoverySearchRequest by rememberSaveable { mutableIntStateOf(0) }
-        LaunchedEffect(releaseKey) { if (releaseKey != null) { tab = 1; playerOpen = false; launchHandled = true } }
+        var localReleaseRequest by remember { mutableStateOf<String?>(null) }
+        val effectiveReleaseKey = localReleaseRequest ?: releaseKey
+        LaunchedEffect(effectiveReleaseKey) { if (effectiveReleaseKey != null) { tab = 1; playerOpen = false; launchHandled = true } }
         // Registered before the tab content, so screens with their own back handling (Discover views, Series picks) take precedence.
         BackHandler(enabled = !playerOpen && tab != 0) { if (tab == 2 && profilePage == "Libby") closeLibby() else if (tab == 2 && profilePage != "Profile") profilePage = "Profile" else tab = 0 }
         BackHandler(enabled = !playerOpen && tab == 0 && libraryDownloads) { libraryDownloads = false }
@@ -788,7 +790,10 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                                 app.library.createList(name)
                                 message("List created. Long-press a book and choose Manage lists.")
                             } },
-                            currentBookId = player.bookId, releaseEntries = homeReleaseEntries, descending = settings.librarySortDescending ?: settings.librarySort.defaultDescending,
+                            currentBookId = player.bookId, releaseEntries = homeReleaseEntries,
+                            onOpenRelease = { entry -> catalogDetail = CatalogGroup(entry.workKey, entry.book, listOf(entry.book)) },
+                            onOpenAgenda = { localReleaseRequest = "agenda"; tab = 1 },
+                            descending = settings.librarySortDescending ?: settings.librarySort.defaultDescending,
                             onDirection = { app.preferences.update(settings.copy(librarySortDescending = it)) }, searchActive = librarySearchOpen,
                             onPlay = { playback.play(it); playerOpen = true }, filter = libraryFilter, query = libraryQuery,
                             onClearQuery = { libraryQuery = "" }, onShowAll = { libraryFilter = "All" }, onDiscover = { discoveryExplore = true; tab = 1 }, onUnfollow = { task { app.library.dao.unfollow(it) } },
@@ -812,7 +817,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                 importAudio = { detail = null; catalogDetail = null; importAudioOpen = true },
                 chooseDownloadFolder = { folderPicker.launch(app.preferences.destination) },
                 onPlayBook = { playback.play(it); detail = null; catalogDetail = null; playerOpen = true })) { DiscoveryHome(app, discoverySources, books, follows, retainedState = discoveryState,
-                        exploreSearchSession = exploreSearchSession, requestedRelease = releaseKey, onReleaseConsumed = onReleaseConsumed,
+                        exploreSearchSession = exploreSearchSession, requestedRelease = effectiveReleaseKey, onReleaseConsumed = { localReleaseRequest = null; onReleaseConsumed() },
                         active = !playerCovering && detail == null && catalogDetail == null && !marketplaceOpen &&
                             !audibleMarketOpen && passwordSource == null && !downloadOpen && !libbyLibraryOpen, onSave = { result -> task {
                         saveCatalog(result)

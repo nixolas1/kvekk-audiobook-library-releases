@@ -31,6 +31,8 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeout
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import java.util.concurrent.atomic.AtomicBoolean
 
 enum class FollowJobReconcileAction { CANCEL, KEEP_EXISTING, SCHEDULE }
@@ -43,6 +45,21 @@ fun followJobReconcileAction(state: app.mybooks.data.ReleaseState, hasPendingJob
     !shouldScheduleFollowJob(state) -> FollowJobReconcileAction.CANCEL
     hasPendingJob -> FollowJobReconcileAction.KEEP_EXISTING
     else -> FollowJobReconcileAction.SCHEDULE
+}
+
+internal fun followAlertNotificationText(entries: List<app.mybooks.sources.ReleaseEntry>): Pair<String, String> {
+    if (entries.size == 1) {
+        val entry = entries.single()
+        val author = entry.book.author.takeIf { it.isNotBlank() && !it.equals("Unknown author", ignoreCase = true) }
+        val date = entry.day?.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)) ?: entry.date
+        val body = listOfNotNull(author, date?.takeIf { it.isNotBlank() }).joinToString(" · ")
+            .ifBlank { "A followed author or series has a new audiobook date." }
+        return "New release: ${entry.book.title}" to body
+    }
+    val preview = entries.take(2).joinToString(", ") { it.book.title }
+    val remaining = entries.size - 2
+    val body = if (remaining > 0) "$preview and $remaining more" else preview
+    return "${entries.size} new releases from your follows" to body
 }
 
 /** Periodically refreshes followed catalogs and posts local alerts; Android owns execution timing. */
@@ -105,11 +122,11 @@ class FollowReleaseJobService : JobService() {
                         }
                         val tap = android.app.PendingIntent.getActivity(app, NOTIFICATION_ID, open,
                             android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
-                        val title = if (entries.size == 1) "New release: ${entries.single().book.title}" else "${entries.size} new releases from your follows"
+                        val (title, body) = followAlertNotificationText(entries)
                         val notification = NotificationCompat.Builder(app, CHANNEL)
                             .setSmallIcon(android.R.drawable.ic_popup_reminder)
                             .setContentTitle(title)
-                            .setContentText("A followed author or series has a new audiobook date.")
+                            .setContentText(body)
                             .setContentIntent(tap).setAutoCancel(true).build()
                         try {
                             NotificationManagerCompat.from(app).notify(NOTIFICATION_ID, notification)

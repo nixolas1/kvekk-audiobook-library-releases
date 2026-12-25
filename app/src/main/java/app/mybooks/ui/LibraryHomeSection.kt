@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.*
@@ -59,30 +60,31 @@ internal fun buildLibraryHome(books: List<Book>, currentBookId: String?, lists: 
         explicit.forEach { putIfAbsent(it.id, "Up next") }
         fallback.forEach { putIfAbsent(it.id, "Start listening") }
     }
-    val releases = releaseEntries.asSequence().filter { it.day?.let { day -> !day.isBefore(today.minusDays(30)) && !day.isAfter(today) } == true }
+    val releases = releaseEntries.asSequence().filter { isRecentRelease(it, today) }
         .sortedByDescending { it.day }.distinctBy { it.workKey }.take(5).toList()
     return LibraryHome(currentBookId, continuing, additions, next, reasons, releases)
 }
 
 @Composable internal fun LibraryHomeSection(home: LibraryHome, onPlay: (Book) -> Unit, onBook: (Book) -> Unit,
-    onOptions: (Book) -> Unit, onSort: (LibrarySort) -> Unit, onRelease: (ReleaseEntry) -> Unit = {}) {
+    onOptions: (Book) -> Unit, onSort: (LibrarySort) -> Unit, onRelease: (ReleaseEntry) -> Unit = {},
+    onAgenda: (() -> Unit)? = null) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         if (home.continueListening.isNotEmpty()) {
             HomeHeading("Continue listening")
             LazyRow(contentPadding = PaddingValues(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(home.continueListening, key = { "home-continue-${it.id}" }) { book ->
-                    Surface(Modifier.width(300.dp).combinedClickable(onClickLabel = "Continue ${book.title}", onClick = { onPlay(book) },
+                    Surface(Modifier.width(300.dp).combinedClickable(onClickLabel = "Open ${book.title}", onClick = { onBook(book) },
                         onLongClickLabel = "Book options", onLongClick = { onOptions(book) }), shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Box(Modifier.size(72.dp, 96.dp)) { NaturalCover(book.title, book.coverUrl, Modifier.fillMaxSize()); LibraryCloudBadge(book, Modifier.align(Alignment.TopStart)) }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(book.title, fontFamily = FontFamily.Serif, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                 Text(book.author, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                LinearProgressIndicator(libraryProgress(book) ?: 0f, Modifier.fillMaxWidth().padding(top = 4.dp))
+                                LinearProgressIndicator(progress = { libraryProgress(book) ?: 0f }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
                                 Text(if (book.id == home.currentBookId) "Now playing" else libraryRemaining(book) ?: "In progress",
                                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            IconButton(onClick = { onPlay(book) }, modifier = Modifier.size(48.dp).clip(CircleShape)) { Icon(Icons.Rounded.PlayArrow, "Resume ${book.title}") }
+                            FilledTonalIconButton(onClick = { onPlay(book) }, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.PlayArrow, "Play ${book.title}") }
                         }
                     }
                 }
@@ -104,7 +106,10 @@ internal fun buildLibraryHome(books: List<Book>, currentBookId: String?, lists: 
         }
         HomeBookCards("Next up", home.nextUp, onPlay, onBook, onOptions) { book -> home.nextUpReasons[book.id] ?: "Up next" }
         if (home.recentlyReleased.isNotEmpty()) {
-            HomeHeading("Recently released")
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Recently released", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Serif)
+                onAgenda?.let { openAgenda -> TextButton(onClick = openAgenda) { Text("See agenda") } }
+            }
             Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 home.recentlyReleased.forEach { entry ->
                     Surface(Modifier.fillMaxWidth().clickable { onRelease(entry) }, shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
@@ -112,9 +117,14 @@ internal fun buildLibraryHome(books: List<Book>, currentBookId: String?, lists: 
                             NaturalCover(entry.book.title, entry.book.coverUrl, Modifier.width(50.dp), maxHeight = 68.dp)
                             Column(Modifier.weight(1f)) {
                                 Text(entry.book.title, fontFamily = FontFamily.Serif, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text(releasedAgo(entry), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                entry.book.author.takeIf { it.isNotBlank() && !it.equals("Unknown author", true) }?.let { author ->
+                                    Text(author, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                val released = releasedAgo(entry)
+                                Text(if (!entry.available && entry.day != LocalDate.now()) "$released · Unconfirmed" else released,
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
-                            Text("Explore", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -140,7 +150,7 @@ internal fun buildLibraryHome(books: List<Book>, currentBookId: String?, lists: 
             Text(book.title, fontFamily = FontFamily.Serif, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(book.author, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (book.finished) "Finished" else libraryRemaining(book) ?: libraryBookStatus(book), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            libraryProgress(book)?.let { LinearProgressIndicator(it, Modifier.fillMaxWidth().padding(top = 3.dp)) }
+            libraryProgress(book)?.let { LinearProgressIndicator(progress = { it }, modifier = Modifier.fillMaxWidth().padding(top = 3.dp)) }
         }
         if (book.hasAudio) IconButton(onClick = { onPlay(book) }, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.PlayArrow, "Play ${book.title}") }
         IconButton(onClick = { onOptions(book) }) { Icon(Icons.Rounded.MoreVert, "Options for ${book.title}") }

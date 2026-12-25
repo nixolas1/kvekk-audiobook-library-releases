@@ -29,6 +29,21 @@ import app.mybooks.data.LibraryList
 ) {
     var chosen by remember(selected) { mutableStateOf(selected) }
     var creating by remember { mutableStateOf(false) }
+    var pendingCreatedName by remember { mutableStateOf<String?>(null) }
+    val knownIds = remember { mutableStateOf(lists.map { it.id }.toSet()) }
+    LaunchedEffect(lists, pendingCreatedName) {
+        val pending = pendingCreatedName
+        if (pending != null) {
+            val created = lists.firstOrNull {
+                it.id !in knownIds.value && it.name.trim().equals(pending.trim(), ignoreCase = true)
+            }
+            if (created != null) {
+                chosen = chosen + created.id
+                pendingCreatedName = null
+            }
+        }
+        knownIds.value = lists.map { it.id }.toSet()
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -119,7 +134,12 @@ import app.mybooks.data.LibraryList
             }
         },
     )
-    if (creating) LibraryListNameDialog(onDismiss = { creating = false }, onSave = { onCreate(it); creating = false })
+    if (creating) LibraryListNameDialog(onDismiss = { creating = false }, onSave = {
+        val trimmed = it.trim()
+        pendingCreatedName = trimmed
+        onCreate(trimmed)
+        creating = false
+    })
 }
 
 @Composable internal fun LibraryListNameDialog(name: String = "", onDismiss: () -> Unit, onSave: (String) -> Unit) {
