@@ -41,12 +41,12 @@ class NativeAudioHttpTest {
     private fun file(name: String = "audio.mp4") = File(temporary.root, name)
     private fun body(bytes: ByteArray) = MockResponse().setBody(Buffer().write(bytes))
 
-    @Test fun completeResponseAndExactResumeWriteTheWholeFile() {
+    @Test fun completeResponseOmitsRangeAndExactResumeWritesTheWholeFile() {
         val transport = NativeAudioHttp(client()); val complete = file()
         server.enqueue(body(payload))
         assertEquals(5L, runBlocking { transport.download(url, complete) { _, _ -> } })
         assertArrayEquals(payload, complete.readBytes())
-        assertEquals("bytes=0-", server.takeRequest().getHeader("Range"))
+        assertNull(server.takeRequest().getHeader("Range"))
         complete.writeBytes(payload.copyOf(2))
         server.enqueue(body(payload.copyOfRange(2, 5)).setResponseCode(206).setHeader("Content-Range", "bytes 2-4/5"))
         assertEquals(5L, runBlocking { transport.download(url, complete) { _, _ -> } })
@@ -83,11 +83,51 @@ class NativeAudioHttpTest {
         assertArrayEquals(payload.copyOf(saved.size), saved)
     }
 
-    @Test fun unknownWholeFileLengthCannotBecomeAReadyPackage() {
-        val target = file().apply { writeBytes(payload.copyOf(2)) }
+    @Test fun unknownChunkedWholeFileLengthIsBoundedAndAccepted() {
+        val target = file()
         server.enqueue(MockResponse().setChunkedBody(Buffer().write(payload), 1))
-        assertThrows(NativeAudioUnsupported::class.java) { runBlocking { NativeAudioHttp(client()).download(url, target) { _, _ -> } } }
+        assertEquals(payload.size.toLong(), runBlocking { NativeAudioHttp(client()).download(url, target) { _, _ -> } })
+        assertArrayEquals(payload, target.readBytes())
+        assertNull(server.takeRequest().getHeader("Range"))
+    }
+
+    @Test fun capped206ResponsesAreRequestedUntilTheWholeFileIsAssembled() {
+        val target = file()
+        server.enqueue(body(payload.copyOfRange(0, 2)).setResponseCode(206).setHeader("Content-Range", "bytes 0-1/5"))
+        server.enqueue(body(payload.copyOfRange(2, 4)).setResponseCode(206).setHeader("Content-Range", "bytes 2-3/5"))
+        server.enqueue(body(payload.copyOfRange(4, 5)).setResponseCode(206).setHeader("Content-Range", "bytes 4-4/5"))
+        assertEquals(5L, runBlocking { NativeAudioHttp(client()).download(url, target) { _, _ -> } })
+        assertArrayEquals(payload, target.readBytes())
+        assertNull(server.takeRequest().getHeader("Range"))
+        assertEquals("bytes=2-", server.takeRequest().getHeader("Range"))
+        assertEquals("bytes=4-", server.takeRequest().getHeader("Range"))
+    }
+
+    @Test fun badAndZeroProgressRangesFailFastWithoutChangingPartialFile() {
+        val target = file().apply { writeBytes(payload.copyOf(2)) }
+        server.enqueue(MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes 2-1/5").setBody(""))
+        assertThrows(TransferFailure::class.java) { runBlocking { NativeAudioHttp(client()).download(url, target) { _, _ -> } } }
+        assertEquals(1, server.requestCount)
         assertArrayEquals(payload.copyOf(2), target.readBytes())
+    }
+
+    @Test fun transientDisconnectResumesFromThePersistedFileLength() {
+        val target = file()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val range = request.getHeader("Range")
+                if (range == null) return MockResponse().setResponseCode(206).setHeader("Content-Range", "bytes 0-4/5")
+                    .setChunkedBody(Buffer().write(payload.copyOf(2)), 1)
+                    .setSocketPolicy(okhttp3.mockwebserver.SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY)
+                return body(payload) // Retry server ignores Range; transport must truncate then restart.
+            }
+        }
+        val progress = mutableListOf<Long>()
+        assertEquals(5L, runBlocking { NativeAudioHttp(client()).download(url, target) { done, _ -> progress += done } })
+        assertArrayEquals(payload, target.readBytes())
+        assertNull(server.takeRequest().getHeader("Range"))
+        assertEquals("bytes=1-", server.takeRequest().getHeader("Range"))
+        assertTrue(progress.zipWithNext().all { (before, after) -> after >= before })
     }
 
     @Test fun unsatisfiedRangeOnlyAcceptsTheExactAlreadyCompleteLength() {
@@ -98,6 +138,20 @@ class NativeAudioHttpTest {
         server.enqueue(MockResponse().setResponseCode(416).setHeader("Content-Range", "bytes */6"))
         assertThrows(IOException::class.java) { runBlocking { NativeAudioHttp(client()).download(url, target) { _, _ -> } } }
         assertArrayEquals(payload, target.readBytes())
+    }
+
+    @Test fun authorizationAndMissingMediaResponsesAreNotRetried() {
+        for (status in listOf(401, 403, 404)) {
+            val requestsBefore = server.requestCount
+            server.enqueue(MockResponse().setResponseCode(status))
+            val target = file("status-$status.mp4")
+            val failure = assertThrows(TransferFailure::class.java) { runBlocking {
+                NativeAudioHttp(client()).download(url, target) { _, _ -> }
+            } }
+            assertEquals(status, failure.httpStatus)
+            assertFalse(failure.retryable)
+            assertEquals(requestsBefore + 1, server.requestCount)
+        }
     }
 
     @Test fun redirectsCarryNoAccountHeadersAndPrivateTargetsAreRejected() {
@@ -131,10 +185,10 @@ class NativeAudioHttpTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 if (request.getHeader("User-Agent") != "com.audible.playersdk.player/3.96.1 (Linux;Android 14) AndroidXMedia3/1.3.0" ||
-                    request.getHeader("Range") == null || request.getHeader("Accept-Encoding") != "identity")
+                    request.getHeader("Accept-Encoding") != "identity")
                     return MockResponse().setResponseCode(403)
                 return when (request.getHeader("Range")) {
-                    "bytes=0-" -> body(payload).setResponseCode(206).setHeader("Content-Range", "bytes 0-4/5")
+                    null -> body(payload)
                     "bytes=2-" -> body(payload.copyOfRange(2, 5)).setResponseCode(206).setHeader("Content-Range", "bytes 2-4/5")
                     else -> MockResponse().setResponseCode(400)
                 }
@@ -162,7 +216,7 @@ class NativeAudioHttpTest {
         val redirected = server.takeRequest()
         assertEquals("/media.mp4?Policy=a%2Bb%2Fc%3D&Signature=one+two&Key-Pair-Id=fixture", redirected.path)
         for (request in listOf(first, redirected)) {
-            assertEquals("bytes=0-", request.getHeader("Range"))
+            if (request === first) assertNull(request.getHeader("Range"))
             assertEquals("identity", request.getHeader("Accept-Encoding"))
             assertEquals("com.audible.playersdk.player/3.96.1 (Linux;Android 14) AndroidXMedia3/1.3.0", request.getHeader("User-Agent"))
             for (header in listOf("Authorization", "Cookie", "x-adp-token", "x-adp-signature"))
@@ -186,6 +240,20 @@ class NativeAudioHttpTest {
         assertEquals(challenge, json.getString("signedRequest"))
         for (header in listOf("Authorization", "Cookie", "x-adp-token", "x-adp-signature"))
             assertNull(request.getHeader(header))
+    }
+
+    @Test fun rejectsCrossSliceCompleteSizeChangeAndKeepsPreviousBytes() {
+        val target = file()
+        server.enqueue(body(byteArrayOf(1, 2)).setResponseCode(206).setHeader("Content-Range", "bytes 0-1/5"))
+        server.enqueue(body(byteArrayOf(3, 4)).setResponseCode(206).setHeader("Content-Range", "bytes 2-3/6"))
+        val error = try {
+            runBlocking { NativeAudioHttp(client()).download(url, target) { _, _ -> } }
+            null
+        } catch (failure: TransferFailure) { failure }
+        assertNotNull(error)
+        assertFalse(error!!.retryable)
+        assertArrayEquals(byteArrayOf(1, 2), target.readBytes())
+        assertEquals(2, server.requestCount)
     }
 
     @Test fun cancelStopsHttpAndKeepsThePartialCiphertext() = runBlocking {

@@ -7,6 +7,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import java.io.IOException
 
 internal enum class NativeAudioStep(val description: String) {
     MANIFEST("The enhanced audio manifest could not be loaded"),
@@ -39,6 +40,9 @@ internal suspend fun <T> nativeAudioStep(step: NativeAudioStep, action: suspend 
     throw error
 } catch (error: AudibleDownloadException) {
     throw error
+} catch (error: IOException) {
+    // The exception class is useful for diagnostics while its message may include a signed URL.
+    throw TransferFailure("${step.description}: transfer failed (${error.javaClass.simpleName}). Retry; downloaded data is kept.", retryable = true)
 } catch (_: android.media.DeniedByServerException) {
     throw TransferFailure("The audio provider denied this device's enhanced offline license. Reconnecting may not change this entitlement.")
 } catch (_: Exception) {
