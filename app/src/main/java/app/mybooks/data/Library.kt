@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -27,6 +28,7 @@ import app.mybooks.sources.CatalogBook
 import app.mybooks.sources.PublicShelfBook
 import app.mybooks.sources.catalogWorkKey
 import app.mybooks.sources.discoveryBook
+import app.mybooks.playback.AudibleEncryptedPlayback
 import java.util.UUID
 
 /** File presence is independent of reading status. Ordinary removal preserves imported originals; explicit reviewed deletion is separate. */
@@ -160,6 +162,7 @@ interface LibraryDao {
     @Query("UPDATE books SET tracks = :tracks WHERE id = :id") suspend fun updateTracks(id: String, tracks: List<AudioTrack>)
     @Query("UPDATE books SET tracks = :tracks, durationMs = :durationMs, sizeBytes = :sizeBytes WHERE id = :id")
     suspend fun updateMeasured(id: String, tracks: List<AudioTrack>, durationMs: Long, sizeBytes: Long)
+    @Query("SELECT * FROM books WHERE tracks LIKE '%' || :uri || '%'") suspend fun booksWithTrackUri(uri: String): List<Book>
     @Query("SELECT * FROM follows ORDER BY name") fun observeFollows(): Flow<List<Follow>>
     @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun follow(follow: Follow)
     @Delete suspend fun unfollow(follow: Follow)
@@ -382,6 +385,19 @@ fun List<AudioTrack>.knownDurationMs(): Long = sumOf { it.durationMs.coerceAtLea
 fun List<AudioTrack>.knownSizeBytes(): Long = sumOf { it.sizeBytes.coerceAtLeast(0) }
 
 /**
+ * Row saved when download [jobId] hands over [tracks]. Identity, listening position, completion, dates and bookmarks
+ * stay; the first audio on a saved book is an acquisition like any purchase and leads "Newest added". The same shape
+ * serves the temporary encrypted track and its converted replacement, so the swap moves nothing else.
+ */
+internal fun Book.withDownloadedTracks(jobId: String, source: String, kind: String, tracks: List<AudioTrack>, sourceId: String?, now: Long): Book {
+    val saved = asLibraryAddition(now)
+    val addedAt = if (hasAudio) saved.addedAt else maxOf(saved.addedAt, now)
+    return saved.copy(addedAt = addedAt, tracks = tracks, acquisitionId = jobId, acquisitionUri = source, acquisitionKind = kind, acquisitionSourceId = sourceId,
+        durationMs = tracks.knownDurationMs().takeIf { it > 0 } ?: durationMs,
+        sizeBytes = tracks.knownSizeBytes().takeIf { it > 0 } ?: sizeBytes)
+}
+
+/**
  * Refreshed source metadata applied to the local record. Keeps id, tracks, history and acquisition data;
  * values the source omits (0 / null) never erase known ones, and measured sizes/durations of local audio win
  * over a source's estimate.
@@ -473,6 +489,14 @@ class LibraryRepository(private val context: Context) {
         readRecovery.checked()
     }
     private val sharingScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    init {
+        // The transfer queue reports revoked encrypted staging here; rows drop the dangling track, nothing else.
+        AudibleEncryptedPlayback.addListener { event ->
+            if (event is AudibleEncryptedPlayback.Event.Revoked && event.clearLibraryTracks) {
+                runCatching { forgetEncryptedAudio(event.jobId) }
+            }
+        }
+    }
     /**
      * One shared query for every collector (App, sheets, Explore, PickBooks). The upstream runs only while someone
      * collects (plus a 5s grace for config changes); the replay cache is dropped when it stops so a later
@@ -702,7 +726,13 @@ class LibraryRepository(private val context: Context) {
 
     suspend fun acceptDownload(jobId: String, title: String, source: String, kind: String, assets: List<AudioTrack>, sourceId: String? = null, targetBookId: String? = null, expectedAcquisitionUri: String? = null, requireEmptyAudio: Boolean = false) {
         val tracks = withContext(Dispatchers.IO) { assets.map(::measured) }
-        database.withTransaction {
+        // A finished encrypted download is handed over first as an app-private, playable-in-place track; the converted
+        // file then takes its place in the same transaction shape, so nothing else about the row moves.
+        val temporary = tracks.filter { AudibleEncryptedPlayback.owns(it.uri) }
+        require(temporary.isEmpty() || temporary.size == tracks.size && temporary.all { AudibleEncryptedPlayback.jobId(it.uri) == jobId }) {
+            "Encrypted audio can only be attached to its own download."
+        }
+        val replaced = database.withTransaction {
         val book = if (targetBookId != null) requireNotNull(dao.book(targetBookId)) { "This saved book was removed." }
             else matchingDownloadBook(dao.allBooks(), jobId, title, source, kind) ?: Book(title = title)
         check(expectedAcquisitionUri == null || book.acquisitionUri == expectedAcquisitionUri) { "A newer download replaced this request. Its files were not attached." }
@@ -711,16 +741,26 @@ class LibraryRepository(private val context: Context) {
             val committedReplay = book.acquisitionId == jobId && book.acquisitionUri == source &&
                 book.acquisitionKind == kind && book.acquisitionSourceId == sourceId &&
                 book.tracks.map { it.uri } == tracks.map { it.uri }
-            check(committedReplay) { "This saved book already has audio. Its existing files were kept." }
-            return@withTransaction
+            if (committedReplay) return@withTransaction if (temporary.isEmpty()) book.id to listOf(AudibleEncryptedPlayback.uri(jobId)) else null
+            val replacingOwnTemporary = book.acquisitionId == jobId &&
+                book.tracks.any { AudibleEncryptedPlayback.jobId(it.uri) == jobId } && temporary.isEmpty()
+            check(replacingOwnTemporary) { "This saved book already has audio. Its existing files were kept." }
         }
-        val now = System.currentTimeMillis()
-        val saved = book.asLibraryAddition(now)
-        // The first audio on a saved book is an acquisition like any purchase: it leads "Newest added".
-        val addedAt = if (book.hasAudio) saved.addedAt else maxOf(saved.addedAt, now)
-        dao.save(saved.copy(addedAt = addedAt, tracks = tracks, acquisitionId = jobId, acquisitionUri = source, acquisitionKind = kind, acquisitionSourceId = sourceId,
-            durationMs = tracks.knownDurationMs().takeIf { it > 0 } ?: book.durationMs,
-            sizeBytes = tracks.knownSizeBytes().takeIf { it > 0 } ?: book.sizeBytes))
+        // Resume hands the same encrypted track over again: the row, its position and "Newest added" stay untouched.
+        if (temporary.isNotEmpty() && book.acquisitionId == jobId && book.tracks.map { it.uri } == tracks.map { it.uri }) return@withTransaction null
+        dao.save(book.withDownloadedTracks(jobId, source, kind, tracks, sourceId, System.currentTimeMillis()))
+        book.tracks.map { it.uri }.filter(AudibleEncryptedPlayback::owns).takeIf { it.isNotEmpty() }?.let { book.id to it }
+        }
+        // Only after the commit does the player swap the track it may still be playing.
+        replaced?.let { (bookId, uris) -> uris.forEach { uri ->
+            AudibleEncryptedPlayback.jobId(uri)?.let { AudibleEncryptedPlayback.publishAndAwait(AudibleEncryptedPlayback.Event.Converted(it, bookId)) }
+        } }
+    }
+
+    /** A cancelled or dismissed download takes its encrypted staging away; no row may keep pointing at it. */
+    internal suspend fun forgetEncryptedAudio(jobId: String) = database.withTransaction {
+        dao.booksWithTrackUri(AudibleEncryptedPlayback.uri(jobId)).forEach { book ->
+            dao.updateTracks(book.id, book.tracks.filterNot { AudibleEncryptedPlayback.jobId(it.uri) == jobId })
         }
     }
 

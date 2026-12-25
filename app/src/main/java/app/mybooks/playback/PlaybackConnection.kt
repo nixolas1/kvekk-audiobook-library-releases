@@ -157,6 +157,7 @@ class PlaybackConnection(context: Context, private val chapterRepository: Chapte
     private var chapterJob: Job? = null
     private var chapterBookId: String? = null
     private var chapterItemCount = 0
+    private var chapterMediaKey: String? = null
     private var chapterGeneration = 0
     private var loadedChapters: List<AudioChapter> = emptyList()
     private var filled: Triple<List<AudioChapter>, Int, Long>? = null
@@ -269,10 +270,11 @@ class PlaybackConnection(context: Context, private val chapterRepository: Chapte
 
     /** (Re)starts the chapter load when the playing book or its playlist changed; also covers a service that outlived the process. */
     private fun syncChapters(p: Player, bookId: String?) {
-        if (bookId == chapterBookId && p.mediaItemCount == chapterItemCount) return
+        val mediaKey = p.currentMediaItem?.let { ProtectedOfflinePlayback.originalUri(it) ?: it.mediaMetadata.subtitle?.toString() }
+        if (bookId == chapterBookId && p.mediaItemCount == chapterItemCount && mediaKey == chapterMediaKey) return
         chapterJob?.cancel()
         val generation = ++chapterGeneration
-        chapterBookId = bookId; chapterItemCount = p.mediaItemCount
+        chapterBookId = bookId; chapterItemCount = p.mediaItemCount; chapterMediaKey = mediaKey
         loadedChapters = emptyList(); filled = null
         if (bookId == null || p.mediaItemCount == 0) { chapterJob = null; return }
         val items = (0 until p.mediaItemCount).map { p.getMediaItemAt(it) }
@@ -359,7 +361,7 @@ class PlaybackConnection(context: Context, private val chapterRepository: Chapte
     }
     fun play(book: Book) {
         if (connectionUnavailable || !book.hasAudio) return
-        if (book.tracks.any { !canCastAudioUri(it.uri) } &&
+        if (book.tracks.any { !canCastAudioUri(it.uri) || AudibleEncryptedPlayback.owns(it.uri) } &&
             ((appContext as? AudiobookApp)?.cast?.state?.value?.connectedTo != null || controller?.deviceInfo?.playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE)) {
             (appContext as? AudiobookApp)?.cast?.disconnect()
             mutable.value = mutable.value.copy(error = ProtectedOfflinePlayback.CAST_STOPPED_ERROR)
@@ -424,7 +426,7 @@ class PlaybackConnection(context: Context, private val chapterRepository: Chapte
     fun stop() {
         userSelectedPlayback = true
         cancelOutputRequest(); startTracker.clear(); pendingBook = null; knownBook = null
-        chapterJob?.cancel(); chapterGeneration++; chapterJob = null; chapterBookId = null; chapterItemCount = 0; loadedChapters = emptyList(); filled = null
+        chapterJob?.cancel(); chapterGeneration++; chapterJob = null; chapterBookId = null; chapterItemCount = 0; chapterMediaKey = null; loadedChapters = emptyList(); filled = null
         controller?.let { it.stop(); it.clearMediaItems() }; mutable.value = PlaybackState()
     }
     /** Explicit renewal only: preserve the selected position and never resume playback afterward. */

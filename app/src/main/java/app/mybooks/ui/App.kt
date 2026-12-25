@@ -266,19 +266,28 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
             onDismiss = { listsBook = null }, onSave = { ids -> task { app.library.setBookLists(book.id, ids) } },
             onCreate = { name -> task { app.library.createList(name) } }) }
         suspend fun deleteAudio(book: Book) {
-            val related = app.transfers.jobs.value.filter {
+            val related = (app.transfers.jobs.value.filter {
                 it.id == book.acquisitionId || (it.source == book.acquisitionUri && it.title == book.title)
-            }.map { it.id }.toSet()
+            }.map { it.id } + book.tracks.mapNotNull { AudibleEncryptedPlayback.jobId(it.uri) }).toSet()
             // Wait for transfer completion/cancellation before deleting, so a late handoff cannot recreate audio.
             related.forEach(app.transfers::cancel)
             check(withTimeoutOrNull(30_000) { app.transfers.jobs.first { jobs -> jobs.none { it.id in related && it.state !in TransferStates.terminal } } } != null) { "A download is still finishing. Try again shortly." }
             if (player.bookId == book.id) playback.stop()
             var current = app.library.dao.book(book.id) ?: return
             app.library.dao.save(current.copy(durationMs = lengthOf(current), sizeBytes = sizeOf(current)))
-            if (current.tracks.any { it.offlinePackage }) {
+            val encryptedJobs = current.tracks.mapNotNull { AudibleEncryptedPlayback.jobId(it.uri) }.distinct()
+            if (encryptedJobs.isNotEmpty()) {
+                encryptedJobs.forEach { jobId ->
+                    app.transfers.removeEncryptedAudio(jobId)
+                    app.library.forgetEncryptedAudio(jobId)
+                }
+                current = app.library.dao.book(book.id) ?: return
+            }
+            val remainingOffline = current.tracks.filter { it.offlinePackage && !AudibleEncryptedPlayback.owns(it.uri) }
+            if (remainingOffline.isNotEmpty()) {
                 app.transfers.removeOffline(current.acquisitionId ?: error("This offline package has no download reference."),
-                    protectedPackage = current.tracks.any { app.audibleOffline.owns(it.uri) || app.nativeSources.ownsProtectedUri(it.uri) })
-                app.library.dao.updateTracks(current.id, current.tracks.filter { !it.offlinePackage })
+                    protectedPackage = remainingOffline.any { app.audibleOffline.owns(it.uri) || app.nativeSources.ownsProtectedUri(it.uri) })
+                app.library.dao.updateTracks(current.id, current.tracks.filter { !it.offlinePackage || AudibleEncryptedPlayback.owns(it.uri) })
             }
             current = app.library.dao.book(book.id) ?: return
             app.library.removeAudio(current)

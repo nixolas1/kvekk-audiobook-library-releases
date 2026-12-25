@@ -6,6 +6,7 @@ import androidx.media3.session.SessionCommand
 
 private val PROTECTED_URI_PREFIXES = listOf(
     "audible-offline:",
+    "audible-encrypted:",
     "hoopla-offline:",
     "hoopla-offline-drm:",
     "hoopla-stream:",

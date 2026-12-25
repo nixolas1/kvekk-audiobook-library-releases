@@ -50,6 +50,12 @@ interface NativeProtectedAudioEngine {
 /** Flavor-isolated Audible AAXC/AAX decryption and M4B conversion boundary. */
 internal interface AudibleDecryptEngine {
     fun hasPending(id: String, directory: java.io.File): Boolean
+
+    /**
+     * Downloads and converts. After the encrypted file is complete, [onPlayableReady] receives it as an app-private
+     * `audible-encrypted:` asset as soon as it can be played in place, before the conversion runs; the result is the
+     * converted M4B. [onPlayableReady] is idempotent for the receiver and may run again on every resumed run.
+     */
     suspend fun download(
         id: String,
         locator: String,
@@ -58,8 +64,11 @@ internal interface AudibleDecryptEngine {
         onStatus: (String, String?) -> Unit,
         onProgress: (Long, Long) -> Unit,
         onPreparation: (AudioPreparationProgress) -> Unit = {},
+        onPlayableReady: suspend (DownloadedAudio) -> Unit = {},
     ): StagedFile
     fun forget(id: String)
+    /** The finished download as the player can read it in place, or null while only FFmpeg can decrypt it. */
+    fun playableSource(id: String, directory: java.io.File): app.mybooks.playback.EncryptedAudioSource? = null
 }
 
 data class TorrentFileChoice(val index: Int, val name: String, val bytes: Long)

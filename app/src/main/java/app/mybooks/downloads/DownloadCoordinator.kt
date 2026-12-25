@@ -9,6 +9,8 @@ import app.mybooks.downloads.torbox.TorBoxClient
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
+import app.mybooks.playback.AudibleEncryptedPlayback
+import app.mybooks.playback.AudibleEncryptedDataSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -120,6 +122,8 @@ class DownloadCoordinator internal constructor(
     private val records = LinkedHashMap<String, JobRecord>()
     private val workers = HashMap<String, Job>()
     private val stopIntent = HashMap<String, String>()
+    /** AAXC jobs whose finished encrypted file the library already plays while conversion runs. Runtime only. */
+    private val attached = HashSet<String>()
     private val pipelineTiming = PipelineTiming(File(root, "pipeline-timing.json"))
     private val store = JobStore(File(root, "jobs-v${JobStore.SCHEMA}.json"))
     private val saveQueued = AtomicBoolean(false)
@@ -263,6 +267,7 @@ class DownloadCoordinator internal constructor(
         scope.launch(control) {
             job?.join()
             val r = synchronized(lock) { records[id] } ?: return@launch
+            if (r.state == TransferStates.READY || r.state == TransferStates.CANCELLED) return@launch
             discard(r)
             synchronized(lock) { r.state = TransferStates.CANCELLED; r.detail = null; r.error = null; r.errorCode = null; stopIntent.remove(id) }
             publish(); persistSoon(); schedule()
@@ -301,6 +306,59 @@ class DownloadCoordinator internal constructor(
     /** Cache-first factory for the player: plays HLS/DASH offline packages created by this coordinator. */
     @androidx.annotation.OptIn(UnstableApi::class)
     fun playbackDataSourceFactory(): DataSource.Factory = streams.playbackDataSourceFactory()
+
+    /** The player's only way to open `audible-encrypted:<jobId>`: the job's staging file plus its SecretStore key. */
+    @androidx.annotation.OptIn(UnstableApi::class)
+    fun encryptedPlaybackDataSourceFactory(): DataSource.Factory = DataSource.Factory {
+        AudibleEncryptedDataSource { id -> protectedAudioOrNull?.playableSource(id, File(root, "jobs/$id")) }
+    }
+
+    /** True while an encrypted AAXC transfer or its staged ciphertext/key still exists for [id]. */
+    fun hasEncryptedAudio(id: String): Boolean {
+        if (!id.matches(ID_RE)) return false
+        val activeJob = synchronized(lock) {
+            records[id]?.let { it.kind == TransferKind.AAXC && it.state !in TransferStates.terminal } == true
+        }
+        if (activeJob) return true
+        if (AudibleEncryptedPlayback.isRevoked(id)) return false
+        val dir = File(root, "jobs/$id")
+        return File(dir, "protected.aaxc").isFile || protectedAudioOrNull?.hasPending(id, dir) == true
+    }
+
+    /**
+     * Cancels any in-flight AAXC transfer for [id] (preventing background conversion from completing and
+     * re-attaching an M4B later) and discards its encrypted staging and secrets before returning.
+     */
+    suspend fun removeEncryptedAudio(id: String, notifyLibrary: Boolean = true): Boolean {
+        if (!id.matches(ID_RE)) return false
+        val job: Job?
+        synchronized(lock) {
+            val r = records[id]
+            if (r != null && r.kind == TransferKind.AAXC && r.state != TransferStates.READY &&
+                r.state != TransferStates.CANCELLED && r.phase != JobRecord.PHASE_LIBRARY) {
+                stopIntent[id] = CANCEL
+                workers[id]?.cancel()
+            }
+            job = workers[id]
+        }
+        withContext(control) {
+            job?.join()
+            val r = synchronized(lock) { records[id] }
+            if (r != null && r.kind == TransferKind.AAXC && r.state != TransferStates.READY) {
+                discard(r, notifyLibrary = notifyLibrary)
+                synchronized(lock) {
+                    r.state = TransferStates.CANCELLED
+                    r.detail = null; r.error = null; r.errorCode = null
+                    stopIntent.remove(id)
+                }
+                publish(); saveNow(); schedule()
+            } else {
+                synchronized(lock) { attached.remove(id) }
+                cleanupEncryptedStaging(id, publishRevoked = true, notifyLibrary = notifyLibrary)
+            }
+        }
+        return true
+    }
 
     /** Remove only this download's offline stream package, while the library keeps its record. */
     suspend fun streamingPackageExists(id: String): Boolean = streams.packageExists(id)
@@ -559,10 +617,24 @@ class DownloadCoordinator internal constructor(
                     changed
                 }
                 if (changed) publish() else publishThrottled()
-            })
+            },
+            onPlayableReady = { audio -> attachPlayable(r, audio) })
         synchronized(lock) { r.staged = listOf(staged); r.phase = JobRecord.PHASE_PUBLISH }
         saveNow()
         publishPhase(r)
+    }
+
+    /**
+     * The finished encrypted file plays at once: the library takes it as a temporary track before conversion starts.
+     * Once per process run; the library treats a repeated hand-off as a no-op, so a later attach failure never
+     * blocks the conversion that publishes the real file.
+     */
+    private suspend fun attachPlayable(r: JobRecord, audio: DownloadedAudio) {
+        currentCoroutineContext().ensureActive()
+        if (!synchronized(lock) { attached.add(r.id) }) return
+        try { onComplete(r.toJob(), listOf(audio)) }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { log("job ${r.id} playable attach failed: ${e.javaClass.simpleName}") }
     }
 
     private suspend fun runLibby(r: JobRecord) {
@@ -948,8 +1020,13 @@ class DownloadCoordinator internal constructor(
             log("onComplete failed: ${e.javaClass.simpleName}")
             throw TransferFailure("The files were saved but could not be added to the library. Tap resume to retry.", cause = e)
         }
-        if (r.kind == TransferKind.AAXC) protectedAudioOrNull?.forget(r.id)
-        if (r.kind == TransferKind.TORRENT || r.kind == TransferKind.TORBOX || r.kind == TransferKind.HTTP || r.kind == TransferKind.HTTP_SET || r.kind == TransferKind.AAXC || r.kind == TransferKind.LIBBY || r.kind == TransferKind.SOULSEEK) deleteTree(jobDir(r.id))
+        if (r.kind == TransferKind.AAXC) {
+            // The library row points at the converted file now and onComplete has awaited the player swap.
+            // Block any new opens, wait (bounded) for the old encrypted reader to close, then remove key before staging.
+            synchronized(lock) { attached.remove(r.id) }
+            cleanupEncryptedStaging(r.id, publishRevoked = false, notifyLibrary = false)
+        }
+        if (r.kind == TransferKind.TORRENT || r.kind == TransferKind.TORBOX || r.kind == TransferKind.HTTP || r.kind == TransferKind.HTTP_SET || r.kind == TransferKind.LIBBY || r.kind == TransferKind.SOULSEEK) deleteTree(jobDir(r.id))
         synchronized(lock) {
             if (r.kind == TransferKind.AAXC && r.measuredPipelineStep == 4 && r.savingCalibrationEligible) {
                 pipelineTiming.record(4, r.totalBytes, monotonicMs() - r.pipelineStepStartedMs)
@@ -963,14 +1040,16 @@ class DownloadCoordinator internal constructor(
     }
 
     /** Removes everything this job created: staging, stream cache entries and published documents. */
-    private suspend fun discard(r: JobRecord) {
+    private suspend fun discard(r: JobRecord, notifyLibrary: Boolean = true) {
         val (docs, pending) = synchronized(lock) { r.published.filter { !it.offlinePackage }.map { it.uri } to r.pendingDoc }
         docs.forEach { publisher.deleteCreated(it) }
         pending?.let { publisher.deleteCreated(it) }
-        deleteTree(jobDir(r.id))
         if (r.kind == TransferKind.AAXC) {
+            synchronized(lock) { attached.remove(r.id) }
             nativeAudio?.remove(r.id)
-            protectedAudioOrNull?.forget(r.id)
+            cleanupEncryptedStaging(r.id, publishRevoked = true, notifyLibrary = notifyLibrary)
+        } else {
+            deleteTree(jobDir(r.id))
         }
         if (r.kind == TransferKind.HLS || r.kind == TransferKind.DASH) {
             withTimeoutOrNull(5_000) { runCatching { streams.remove(r.id) } }
@@ -979,6 +1058,26 @@ class DownloadCoordinator internal constructor(
             withTimeoutOrNull(10_000) { runCatching { nativeOfflineRemove?.invoke(r.id) } }
         }
         synchronized(lock) { r.published = emptyList(); r.pendingDoc = null; r.staged = emptyList() }
+    }
+
+    /**
+     * Revokes in-place encrypted playback for [id], awaits open readers up to a bounded timeout, and deletes the
+     * SecretStore key BEFORE deleting staging files (deferring both to the reader's close callback if still open).
+     */
+    private suspend fun cleanupEncryptedStaging(id: String, publishRevoked: Boolean, notifyLibrary: Boolean) {
+        AudibleEncryptedPlayback.revoke(id)
+        if (publishRevoked) {
+            AudibleEncryptedPlayback.publishAndAwait(AudibleEncryptedPlayback.Event.Revoked(id, clearLibraryTracks = notifyLibrary))
+        }
+        val closed = AudibleEncryptedPlayback.awaitReadersClosed(id)
+        val dir = File(root, "jobs/$id")
+        val cleanedNow = AudibleEncryptedPlayback.runWhenReadersClosed(id) {
+            protectedAudioOrNull?.forget(id)
+            deleteTree(dir)
+        }
+        if (!closed && !cleanedNow) {
+            log("job $id encrypted reader still open after timeout; deferring staging cleanup")
+        }
     }
 
     // ---- state helpers ----------------------------------------------------------------------
