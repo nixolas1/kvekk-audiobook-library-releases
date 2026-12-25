@@ -23,12 +23,24 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
@@ -38,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mybooks.AudiobookApp
 import app.mybooks.data.*
+import app.mybooks.releases.FollowReleaseJobService
+import app.mybooks.releases.ReleaseAlarmReceiver
 import app.mybooks.sources.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -54,6 +68,12 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.text.DateFormat
 import java.util.Date
+
+internal const val FOLLOW_NOTIFICATIONS_OFF_MESSAGE = "Alert saved, but notifications are off in Android settings."
+
+internal fun followNotificationsAllowed(context: Context): Boolean =
+    ReleaseAlarmReceiver.notificationsAllowed(context, FollowReleaseJobService.CHANNEL) &&
+        ReleaseAlarmReceiver.notificationsAllowed(context)
 
 internal data class PersonalRow(val group: CatalogGroup, val reason: String, val status: String, val meta: String)
 internal data class PersonalShelf(val title: String, val rows: List<PersonalRow>)
@@ -131,6 +151,40 @@ internal fun discoveryStatusLine(checked: Int, total: Int, updated: String?) =
         if (target == null && seed == null) retainedState else DiscoveryHomeState()
     }
     val releaseRepository = remember(app) { ReleaseRepository(app) }
+    val context = LocalContext.current
+    var pendingFollowSubscription by remember { mutableStateOf<Pair<DiscoveryTarget, Boolean>?>(null) }
+    var followNotificationsNotice by remember { mutableStateOf<String?>(null) }
+    fun applyFollowSubscription(request: Pair<DiscoveryTarget, Boolean>) {
+        val (followTarget, enabled) = request
+        val isFollowed = discoveryFollows(follows).any { it.key == followTarget.key }
+        if (enabled && !isFollowed) {
+            if (followTarget.kind == "series") onFollowSeries(followTarget.name) else onFollow(followTarget.name)
+        }
+        scope.launch(Dispatchers.IO) { releaseRepository.setFollowSubscribed(followTarget, enabled) }
+    }
+    fun notifyFollowNotificationsOff() {
+        followNotificationsNotice = FOLLOW_NOTIFICATIONS_OFF_MESSAGE
+        Toast.makeText(context.applicationContext, FOLLOW_NOTIFICATIONS_OFF_MESSAGE, Toast.LENGTH_LONG).show()
+    }
+    val followSubscriptionPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val pending = pendingFollowSubscription
+        pendingFollowSubscription = null
+        if (pending != null) {
+            applyFollowSubscription(pending)
+            if (pending.second && (!granted || !followNotificationsAllowed(context))) notifyFollowNotificationsOff()
+            else followNotificationsNotice = null
+        }
+    }
+    fun requestFollowSubscription(followTarget: DiscoveryTarget, enabled: Boolean) {
+        if (enabled && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            pendingFollowSubscription = followTarget to enabled
+            followSubscriptionPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            applyFollowSubscription(followTarget to enabled)
+            if (enabled && !followNotificationsAllowed(context)) notifyFollowNotificationsOff()
+            else followNotificationsNotice = null
+        }
+    }
     val releaseState by releaseRepository.state.collectAsStateWithLifecycle()
     var agendaOpen by rememberSaveable { mutableStateOf(false) }
     var inlineReminder by remember { mutableStateOf<ReleaseEntry?>(null) }
@@ -359,6 +413,12 @@ internal fun discoveryStatusLine(checked: Int, total: Int, updated: String?) =
         SeriesReadUndoNotice(seriesReadUndo,
             onUndo = { seriesReadUndo?.let { undo -> scope.launch { app.library.undoSeriesRead(undo); seriesReadUndo = null } } },
             onDismiss = { seriesReadUndo = null })
+        followNotificationsNotice?.let { notice ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(notice, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = Muted)
+                TextButton(onClick = { followNotificationsNotice = null }) { Text("Dismiss") }
+            }
+        }
         if (!agendaOpen && !exploreSearchSession.destinationOpen && entityOpen) Row(Modifier.padding(horizontal = 12.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = ::backFromEntity) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back to discovery") }
             Text(target?.name ?: "Similar to ${seed?.title}", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
@@ -396,12 +456,15 @@ internal fun discoveryStatusLine(checked: Int, total: Int, updated: String?) =
                 onFollow = {
                     if (isFollowed) follows.filter { discoveryFollows(listOf(it)).any { normalized -> normalized.key == seriesTarget.key } }.forEach(onUnfollow)
                     else onFollowSeries(seriesTarget.name)
-                }, onRead = { seriesReadSeed = it }, onPlay = onPlay, onOpenBook = { detail = it }, modifier = Modifier.weight(1f), showTitle = false)
+                }, onRead = { seriesReadSeed = it }, onPlay = onPlay, onOpenBook = { detail = it }, modifier = Modifier.weight(1f), showTitle = false,
+                subscribed = seriesTarget.key in releaseState.subscribedFollows,
+                onSubscriptionChange = { enabled -> requestFollowSubscription(seriesTarget, enabled) })
         } else LazyColumn(state = if (view == "Following") followingScroll else forYouScroll, contentPadding = PaddingValues(bottom = 24.dp)) {
             if (!entityOpen && view == "Following") {
                 followingShelves(followed, followingCatalogs, followingSort,
                     onSort = { option -> followingSort = option; followingPrefs.edit().putString("sort", option.name).apply() },
-                    onBrowse = ::browse, onOpen = { detail = it }, onRetry = { followingRetry++ }, onExplore = { view = "Explore" })
+                    onBrowse = ::browse, onOpen = { detail = it }, onRetry = { followingRetry++ }, onExplore = { view = "Explore" },
+                    subscribedFollows = releaseState.subscribedFollows, onSubscriptionChange = ::requestFollowSubscription)
             } else {
                 if (!entityOpen) item(key = "release-agenda-entry") {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -453,9 +516,24 @@ internal fun discoveryStatusLine(checked: Int, total: Int, updated: String?) =
                 } }
                 if (target != null && (target.kind != "narrator" || followed.any { it.key == target.key })) item(key = "follow-action") {
                     val isFollowed = followed.any { it.key == target.key }
-                    TextButton(onClick = { if (isFollowed) follows.filter { discoveryFollows(listOf(it)).any { f -> f.key == target.key } }.forEach(onUnfollow) else if (target.kind == "series") onFollowSeries(target.name) else onFollow(target.name) }, Modifier.padding(horizontal = 16.dp).heightIn(min = 48.dp)) {
-                        Icon(if (target.kind == "series") { if (isFollowed) Icons.Rounded.PlaylistRemove else Icons.Rounded.PlaylistAdd } else { if (isFollowed) Icons.Rounded.PersonRemove else Icons.Rounded.PersonAddAlt1 }, null)
-                        Spacer(Modifier.width(8.dp)); Text(if (isFollowed) "Unfollow ${target.kind}" else "Follow ${target.kind}")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { if (isFollowed) follows.filter { discoveryFollows(listOf(it)).any { f -> f.key == target.key } }.forEach(onUnfollow) else if (target.kind == "series") onFollowSeries(target.name) else onFollow(target.name) }, Modifier.padding(start = 16.dp).heightIn(min = 48.dp)) {
+                            Icon(if (target.kind == "series") { if (isFollowed) Icons.Rounded.PlaylistRemove else Icons.Rounded.PlaylistAdd } else { if (isFollowed) Icons.Rounded.PersonRemove else Icons.Rounded.PersonAddAlt1 }, null)
+                            Spacer(Modifier.width(8.dp)); Text(if (isFollowed) "Unfollow ${target.kind}" else "Follow ${target.kind}")
+                        }
+                        if (target.kind == "author" || target.kind == "series") {
+                            val subscribed = target.key in releaseState.subscribedFollows
+                            IconButton(
+                                onClick = { requestFollowSubscription(target, !subscribed) },
+                                modifier = Modifier.size(48.dp).semantics {
+                                    selected = subscribed
+                                    stateDescription = if (subscribed) "Subscribed" else "Not subscribed"
+                                },
+                            ) {
+                                Icon(if (subscribed) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsNone,
+                                    contentDescription = if (subscribed) "Unsubscribe from ${target.kind} notifications" else "Subscribe to ${target.kind} notifications")
+                            }
+                        }
                     }
                 }
                 if (page.authorsSeries.isNotEmpty()) item(key = "author-series") { Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

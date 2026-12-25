@@ -2,6 +2,7 @@ package app.mybooks.data
 
 import android.content.Context
 import app.mybooks.releases.ReleaseAlarmReceiver
+import app.mybooks.releases.FollowReleaseJobService
 import app.mybooks.sources.*
 import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +21,8 @@ data class ReleaseState(
     val revealed: Set<String> = emptySet(),
     val eligible: Set<String> = emptySet(),
     val followBaseline: Set<String> = emptySet(),
+    val subscribedFollows: Set<String> = emptySet(),
+    val followAlertDelivered: Set<String> = emptySet(),
     val initialized: Boolean = false,
 )
 
@@ -34,11 +37,13 @@ class ReleaseRepository(context: Context) {
     private val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> mutableState.value = read() }
     init { prefs.registerOnSharedPreferenceChangeListener(listener) }
 
-    private fun change(block: (ReleaseState) -> ReleaseState) = synchronized(lock) {
+    private fun change(block: (ReleaseState) -> ReleaseState): Boolean = synchronized(lock) {
         val updated = block(read())
         check(prefs.edit().putString("state", json.encodeToString(updated)).commit()) { "Could not save release choices" }
         mutableState.value = updated
-        ReleaseAlarmReceiver.schedule(context, updated)
+        val scheduled = ReleaseAlarmReceiver.schedule(context, updated)
+        FollowReleaseJobService.reconcile(context, updated)
+        scheduled
     }
 
     /** Call with the complete current cached candidate pool; a partial refresh is not source removal. */
@@ -47,9 +52,27 @@ class ReleaseRepository(context: Context) {
         observeReleases(old, retainAwaitedReleaseEntries(old, projected, candidates, follows, region, checkedAt), follows, LocalDate.now())
     }
 
+    /** Merge freshly refreshed subscribed targets without wiping unsubscribed follows, listened authors, or failed targets. */
+    fun observeSubscribedRefresh(
+        refreshedTargets: List<DiscoveryTarget>,
+        candidates: List<CatalogBook>,
+        saved: List<Book>,
+        follows: List<Follow>,
+        region: String,
+        checkedAt: Long = System.currentTimeMillis(),
+    ) = change { old ->
+        observeSubscribedReleases(old, refreshedTargets, candidates, saved, follows, region, checkedAt, LocalDate.now())
+    }
+
     /** Disable delivery immediately when market/source scope changes, retaining the saved choice. */
     fun reconcileScope(enabledSources: Set<String>, region: String, follows: List<Follow>) = change { old ->
         reconcileReleaseScope(old, enabledSources, region, follows)
+    }
+
+    fun setFollowSubscribed(target: DiscoveryTarget, enabled: Boolean): Boolean {
+        val today = LocalDate.now()
+        change { old -> subscribeFollow(old, target, enabled, today) }
+        return true
     }
 
     fun setReminder(key: String, enabled: Boolean) = change { old ->
@@ -68,9 +91,18 @@ class ReleaseRepository(context: Context) {
     fun hide(key: String) = change { it.copy(hidden = it.hidden + key) }
     fun acknowledgeReveal(keys: List<String>) = change { old -> acknowledgeReleaseReveal(old, keys) }
     fun pendingReveal(today: LocalDate = LocalDate.now()): List<ReleaseEntry> = releaseRevealEntries(read(), today)
-    fun reconcile() { synchronized(lock) { mutableState.value = read(); ReleaseAlarmReceiver.schedule(context, mutableState.value) } }
+    fun reconcile() {
+        synchronized(lock) {
+            mutableState.value = read()
+            ReleaseAlarmReceiver.schedule(context, mutableState.value)
+            FollowReleaseJobService.reconcile(context, mutableState.value)
+        }
+    }
     /** Delivery is acknowledged only after notify succeeds; denied permission leaves the in-app choice intact. */
     fun acknowledgeDelivery(events: Set<String>) = change { it.copy(delivered = it.delivered + events) }
+    fun acknowledgeFollowDelivery(entries: List<ReleaseEntry>) = change { old ->
+        acknowledgeFollowDelivery(old, entries)
+    }
     companion object { private val lock = Any() }
 }
 
@@ -87,8 +119,82 @@ fun releaseRevealEntries(state: ReleaseState, today: LocalDate): List<ReleaseEnt
 /** System delivery never replays earlier days after offline recovery. */
 fun releaseNotificationEntries(state: ReleaseState, today: LocalDate): List<ReleaseEntry> = state.entries.filter { entry ->
     entry.key !in state.hidden && entry.day == today && releaseEventKey(entry) !in state.delivered && releaseWorkEventKey(entry) !in state.delivered &&
-        entry.key in state.reminders
+        (entry.key in state.reminders || entryMatchesSubscribedFollow(state, entry))
 }.distinctBy { it.workKey }
+
+fun entryMatchesSubscribedFollow(state: ReleaseState, entry: ReleaseEntry): Boolean = state.subscribedFollows.any { key ->
+    val split = key.indexOf(':')
+    if (split <= 0) false else matchesDiscoveryTarget(entry.book, DiscoveryTarget(key.substring(0, split), key.substring(split + 1)))
+}
+
+fun followAlertEventKey(entry: ReleaseEntry): String = "follow:${releaseEventKey(entry)}"
+
+fun followWorkAlertEventKey(entry: ReleaseEntry): String = "follow:${releaseWorkEventKey(entry)}"
+
+fun subscribeFollow(old: ReleaseState, target: DiscoveryTarget, enabled: Boolean, today: LocalDate): ReleaseState {
+    val key = target.key
+    if (!enabled) return old.copy(subscribedFollows = old.subscribedFollows - key)
+    val baseline = old.entries.filter { matchesDiscoveryTarget(it.book, target) && it.key !in old.hidden }
+        .flatMap { listOf(followAlertEventKey(it), followWorkAlertEventKey(it)) }.toSet()
+    return old.copy(subscribedFollows = old.subscribedFollows + key, followAlertDelivered = old.followAlertDelivered + baseline)
+}
+
+fun acknowledgeFollowDelivery(old: ReleaseState, entries: List<ReleaseEntry>): ReleaseState {
+    val works = entries.map { it.workKey to it.region }.toSet()
+    val acknowledged = (entries + old.entries.filter { (it.workKey to it.region) in works })
+        .flatMap { listOf(followAlertEventKey(it), followWorkAlertEventKey(it)) }
+    return old.copy(followAlertDelivered = old.followAlertDelivered + acknowledged)
+}
+
+fun followAlertEntries(
+    state: ReleaseState,
+    follows: List<Follow>,
+    today: LocalDate,
+    languageFilter: LanguageFilter = LanguageFilter(),
+): List<ReleaseEntry> {
+    val active = discoveryFollows(follows).filter { it.key in state.subscribedFollows }
+    return state.entries.filter { entry ->
+        entry.key !in state.hidden &&
+            languageFilter.allows(entry.book) &&
+            active.any { matchesDiscoveryTarget(entry.book, it) } &&
+            followAlertEventKey(entry) !in state.followAlertDelivered &&
+            followWorkAlertEventKey(entry) !in state.followAlertDelivered &&
+            (entry.day?.let { !it.isBefore(today.minusDays(30)) } == true ||
+                entry.precision == ReleaseDatePrecision.MONTH && entry.date?.let { runCatching {
+                    java.time.YearMonth.parse(it).isAfter(java.time.YearMonth.from(today))
+                }.getOrDefault(false) } == true)
+    }.distinctBy { it.workKey }
+}
+
+/** Merge freshly refreshed subscribed targets without wiping unsubscribed follows, listened authors, or failed targets. */
+fun observeSubscribedReleases(
+    old: ReleaseState,
+    refreshedTargets: List<DiscoveryTarget>,
+    candidates: List<CatalogBook>,
+    saved: List<Book>,
+    follows: List<Follow>,
+    region: String,
+    checkedAt: Long,
+    today: LocalDate,
+): ReleaseState {
+    val projected = releaseEntries(candidates, saved, follows, region, checkedAt)
+    val retained = retainAwaitedReleaseEntries(old, projected, candidates, follows, region, checkedAt)
+    val refreshedKeys = refreshedTargets.map { it.key }.toSet()
+    val otherFollows = discoveryFollows(follows).filter { it.key !in refreshedKeys }
+    val listenedAuthors = saved.filter(PersonalDiscovery::hasListened)
+        .flatMap { LocalRecommender.authorsOf(it.author) }
+        .map(::discoveryName)
+        .filter { it.isNotBlank() && it != "unknown author" }
+        .toSet()
+    val preserved = old.entries.filter { prior ->
+        prior.region != region ||
+            refreshedTargets.none { matchesDiscoveryTarget(prior.book, it) } ||
+            otherFollows.any { matchesDiscoveryTarget(prior.book, it) } ||
+            LocalRecommender.authorsOf(prior.book.author).any { discoveryName(it) in listenedAuthors }
+    }
+    val merged = (retained + preserved).distinctBy { it.key }
+    return observeReleases(old, merged, follows, today)
+}
 
 /** Pure transition used by refresh and tests; first observation/follow is a silent baseline. */
 fun observeReleases(old: ReleaseState, entries: List<ReleaseEntry>, follows: List<Follow>, today: LocalDate): ReleaseState {
@@ -137,7 +243,8 @@ fun reconcileReleaseScope(old: ReleaseState, enabledSources: Set<String>, region
     val all = (old.entries + old.suspendedEntries).distinctBy { it.key }
         .map { entry -> entry.copy(explicitFollow = targets.any { matchesDiscoveryTarget(entry.book, it) }) }
     val (active, suspended) = all.partition { it.region == region && it.book.sourceId in enabledSources }
-    return old.copy(entries = active, suspendedEntries = suspended)
+    return old.copy(entries = active, suspendedEntries = suspended,
+        subscribedFollows = old.subscribedFollows.intersect(targets.map { it.key }.toSet()))
 }
 fun releaseEntryForNotification(state: ReleaseState, key: String): ReleaseEntry? =
     (state.entries + state.suspendedEntries).firstOrNull { it.key == key }
