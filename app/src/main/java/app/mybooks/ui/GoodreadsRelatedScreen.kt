@@ -6,13 +6,16 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.ui.Alignment
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import app.mybooks.sources.CatalogBook
+import app.mybooks.sources.goodreads.GoodreadsRelated
 import app.mybooks.sources.goodreads.GoodreadsRelatedResult
 
 /** Provider order is intentional: these are Goodreads recommendations, not local similarity scores. */
@@ -25,12 +28,14 @@ import app.mybooks.sources.goodreads.GoodreadsRelatedResult
     var result by remember(seed) { mutableStateOf<GoodreadsRelatedResult?>(null) }
     var loading by remember(seed) { mutableStateOf(false) }
     var refresh by remember(seed) { mutableIntStateOf(0) }
+    var linkFailed by remember(seed) { mutableStateOf(false) }
+    val uri = LocalUriHandler.current
     LaunchedEffect(seed, installed, refresh) {
         if (!installed) { result = null; return@LaunchedEffect }
         loading = true
         try { result = load(seed, refresh > 0) }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (_: Exception) { result = GoodreadsRelatedResult(emptyList(), warning = "Goodreads recommendations are unavailable. Try again later.") }
+        catch (_: Exception) { result = GoodreadsRelatedResult(emptyList(), openUrl = GoodreadsRelated.openUrl(seed), warning = "Goodreads recommendations are unavailable. Try again later.") }
         finally { loading = false }
     }
     var covers by rememberSaveable { mutableStateOf(true) }
@@ -54,6 +59,15 @@ import app.mybooks.sources.goodreads.GoodreadsRelatedResult
                     if (value.stale) Text("Showing saved recommendations. " + (value.warning ?: "Goodreads could not be refreshed."), color = Muted)
                     else value.warning?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     if (!loading && value.books.isEmpty() && value.warning == null) Text("Goodreads has no recommendations for this book.", color = Muted)
+                    // Goodreads may gate automated requests; the listener can still open the book there directly.
+                    if (!loading && (value.warning != null || value.stale || value.books.isEmpty())) value.openUrl?.let { link ->
+                        TextButton(onClick = { linkFailed = runCatching { uri.openUri(link) }.isFailure }) {
+                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Open on Goodreads")
+                        }
+                        if (linkFailed) Text("No browser could open Goodreads.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
             }
         }
