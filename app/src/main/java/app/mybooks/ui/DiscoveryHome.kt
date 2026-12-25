@@ -405,12 +405,15 @@ internal fun discoveryStatusLine(checked: Int, total: Int, updated: String?) =
             } else {
                 if (!entityOpen) item(key = "release-agenda-entry") {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val next = nextInlineRelease(releaseState, releaseToday, languageFilter)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Coming up", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
+                            Text(if (next != null && isPastRelease(next, releaseToday)) "Recently released" else "Coming up", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
                             TextButton(onClick = { agendaOpen = true }) { Text("See agenda") }
                         }
-                        val next = nextInlineRelease(releaseState, releaseToday, languageFilter)
-                        if (next != null) ReleaseCard(next, true, true, next.key in releaseState.reminders, releaseToday,
+                        if (next != null && isPastRelease(next, releaseToday)) RecentReleaseCard(next, releaseToday,
+                            onOpen = { detail = CatalogGroup(next.workKey, next.book, listOf(next.book)) },
+                            onHide = { scope.launch(Dispatchers.IO) { releaseRepository.hide(next.key) } })
+                        else if (next != null) ReleaseCard(next, true, true, next.key in releaseState.reminders, releaseToday,
                             onOpen = { detail = CatalogGroup(next.workKey, next.book, listOf(next.book)) },
                             onReminder = { inlineReminder = next },
                             onHide = { scope.launch(Dispatchers.IO) { releaseRepository.hide(next.key) } })
