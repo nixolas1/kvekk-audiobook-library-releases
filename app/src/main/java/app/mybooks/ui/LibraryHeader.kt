@@ -97,7 +97,11 @@ import app.mybooks.R
             Text("Sort library", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(12.dp))
             app.mybooks.data.LibrarySort.entries.forEach { option ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { onSort(option) }, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable {
+                    onSort(option)
+                    // Home has no direction to flip, so selecting it should return straight to the library.
+                    if (option == app.mybooks.data.LibrarySort.HOME) onDismiss()
+                }, verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(selected = sort == option, onClick = null)
                     Text(option.label, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
                     if (sort == option && option != app.mybooks.data.LibrarySort.HOME) TextButton(onClick = { onDirection(!descending) }) {

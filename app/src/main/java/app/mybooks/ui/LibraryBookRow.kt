@@ -63,8 +63,9 @@ internal fun libraryProgress(book: Book): Float? = when {
 }
 internal fun libraryRemaining(book: Book): String? = if (!libraryInProgress(book)) null else
     lengthOf(book).takeIf { it > 0 }?.let { total -> libraryElapsed(book)?.let { formatLength((total - it).coerceAtLeast(0))?.plus(" left") } }
+/** The active book stays in the strip even before its first checkpoint; finished and unstarted others drop out. */
 internal fun continueListening(books: List<Book>, currentBookId: String?): List<Book> = books.filter {
-    it.hasAudio && libraryInProgress(it)
+    it.hasAudio && !it.finished && (libraryInProgress(it) || it.id == currentBookId)
 }.sortedWith(compareByDescending<Book> { it.id == currentBookId }.thenByDescending { it.lastPlayedAt }.thenBy { it.id }).take(6)
 
 /** Matches existing cover status badges, leaving progress and playback controls unobstructed. */
