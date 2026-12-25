@@ -167,7 +167,7 @@ class AppSmokeTest {
             finished = true, positionMs = 1234, tracks = listOf(AudioTrack("file:///retained.mp3", "retained.mp3")))
         app.library.dao.save(saved)
         val remote = Book(title = "Updated title", author = "Author", sourceId = sourceId, sourceBookId = saved.sourceBookId)
-        repeat(2) { app.library.mergeSourceBooks(listOf(remote), setOf("audible", sourceId)) }
+        repeat(2) { app.library.mergeSourceBooks(listOf(SourceLibraryBook(remote)), setOf("audible", sourceId)) }
         val matches = app.library.dao.allBooks().filter { it.sourceBookId == saved.sourceBookId }
         assertEquals(1, matches.size)
         val merged = matches.single()
