@@ -14,8 +14,8 @@ android {
         applicationId = "no.nixo.kvekk"
         minSdk = 26
         targetSdk = 36
-        versionCode = 127
-        versionName = "2026.12.15.3"
+        versionCode = 131
+        versionName = "2026.12.25.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
