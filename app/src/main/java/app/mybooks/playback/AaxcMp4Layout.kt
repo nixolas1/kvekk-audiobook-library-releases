@@ -362,6 +362,7 @@ internal class EncryptedAudioSource(val file: File, val key: ByteArray, val iv: 
  * Presents an AAXC file as its decrypted self. Any [open] position is served by locating the covering sample with a
  * binary search and decrypting only the 16-byte blocks the read touches, so seeking is exact and cheap.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 internal class AaxcDecryptingReader(source: EncryptedAudioSource) : Closeable {
     private val layout = source.layout
     private val key = source.key
