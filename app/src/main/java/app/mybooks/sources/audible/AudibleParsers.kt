@@ -66,7 +66,19 @@ internal object AudibleParsers {
             preview = preview(o.optString("sample_url"), sourceId, asin, marketDomain),
             narrator = names(o.optJSONArray("narrators")).joinToString(", ").takeIf { it.isNotEmpty() }
                 ?.let { TextSanitizer.line(it, TextSanitizer.MAX_AUTHOR) }?.takeIf { it.isNotEmpty() },
+            purchasedAt = purchaseInstant(o.optString("purchase_date")),
         )
+    }
+
+    private val offsetWithoutColon = Regex("([+-]\\d{2})(\\d{2})$")
+
+    /** Library `purchase_date` is an ISO-8601 instant (`2024-03-09T14:36:31.318+00:00`, `Z` or `+0000`) or a bare
+     * `yyyy-MM-dd` (midnight UTC, day precision only); anything missing or malformed is unknown. */
+    internal fun purchaseInstant(raw: String?): Long? {
+        val text = raw?.trim().orEmpty()
+        if ('T' !in text) return runCatching { java.time.LocalDate.parse(text) }.getOrNull()
+            ?.atStartOfDay(java.time.ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
+        return runCatching { java.time.OffsetDateTime.parse(text.replace(offsetWithoutColon, "$1:$2")).toInstant().toEpochMilli() }.getOrNull()
     }
 
     /** Public catalog list prices are retail cash amounts, independent of account membership. */

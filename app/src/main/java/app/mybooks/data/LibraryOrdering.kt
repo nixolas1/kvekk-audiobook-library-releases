@@ -56,9 +56,12 @@ fun sortedLibrary(books: List<Book>, sort: LibrarySort, query: String, descendin
         val haystack = fold(listOfNotNull(book.title, book.author, book.series, book.narrator).joinToString("\n"))
         terms.all { it in haystack }
     }
+    // "Newest added" ties put playable books before saved-for-later bookmarks; zero is a legacy unknown date.
+    // "Recently played" breaks ties by addition date in the chosen direction.
     val order: Comparator<Book> = when (sort) {
-        LibrarySort.RECENT -> unknownLast({ b -> b.lastPlayedAt.takeIf { it > 0 } }, descending).thenByDescending { it.addedAt }
-        LibrarySort.ADDED -> unknownLast({ b -> b.addedAt }, descending)
+        LibrarySort.RECENT -> unknownLast({ b -> b.lastPlayedAt.takeIf { it > 0 } }, descending)
+            .then(unknownLast({ b -> b.addedAt.takeIf { it > 0 } }, descending))
+        LibrarySort.ADDED -> unknownLast({ b -> b.addedAt.takeIf { it > 0 } }, descending).thenByDescending { it.hasAudio }
         LibrarySort.TITLE -> if (descending) byTitle.reversed() else byTitle
         LibrarySort.AUTHOR -> unknownLast({ b -> fold(b.author).takeIf { knownAuthor(b) } }, descending)
         LibrarySort.NARRATOR -> unknownLast({ b -> b.narrator?.takeIf { it.isNotBlank() }?.let(::fold) }, descending)

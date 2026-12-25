@@ -96,4 +96,24 @@ class LibraryOrderingTest {
         assertEquals(emptyList<Book>(), sortedLibrary(listOf(status), LibrarySort.RECENT, ""))
     }
 
+    @Test fun addedTiesPreferPlayableBooksAndTreatZeroAsUnknown() {
+        val saved = Book(id = "saved", title = "A title", addedAt = 10)
+        val playable = Book(id = "playable", title = "Z title", addedAt = 10, tracks = listOf(AudioTrack("file:///book.m4b", "book")))
+        val undated = Book(id = "undated", title = "B title", addedAt = 0)
+        assertEquals(listOf("playable", "saved", "undated"), ids(listOf(undated, saved, playable), LibrarySort.ADDED))
+        assertEquals(listOf("playable", "saved", "undated"),
+            sortedLibrary(listOf(undated, saved, playable), LibrarySort.ADDED, "", descending = false).map { it.id })
+    }
+
+    @Test fun recentTiesFollowTheChosenDirectionAndKeepReadStatusesLast() {
+        val older = Book(id = "older", title = "A", addedAt = 1, lastPlayedAt = 100)
+        val newer = Book(id = "newer", title = "B", addedAt = 2, lastPlayedAt = 100)
+        val undated = Book(id = "undated", title = "C", addedAt = 0, lastPlayedAt = 100)
+        val status = Book(id = "status", title = "D", addedAt = READ_STATUS_ADDED_AT, lastPlayedAt = 100, finished = true)
+        val books = listOf(status, undated, newer, older)
+        assertEquals(listOf("newer", "older", "undated", "status"), ids(books, LibrarySort.RECENT))
+        assertEquals(listOf("older", "newer", "undated", "status"),
+            sortedLibrary(books, LibrarySort.RECENT, "", descending = false).map { it.id })
+    }
+
 }

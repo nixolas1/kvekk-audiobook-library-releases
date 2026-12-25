@@ -54,6 +54,8 @@ data class CatalogBook(
     val abbEvidence: AbbRecordingEvidence? = null,
     /** Public queue facts for this exact Libby library/title; retained by catalog caches. */
     val libbyAvailability: LibbyCatalogAvailability? = null,
+    /** Epoch millis of the provider's purchase instant for an owned library row; null = unknown, never inferred. */
+    val purchasedAt: Long? = null,
 )
 
 data class SourceInfo(

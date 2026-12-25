@@ -397,6 +397,46 @@ fun mergeBookMetadata(local: Book, remote: Book): Book {
         narrator = remote.narrator ?: local.narrator)
 }
 
+/** One row of a refreshed provider library: an owned entitlement plus the provider's purchase instant, null when unknown. */
+data class SourceLibraryBook(val book: Book, val purchasedAt: Long? = null)
+
+private const val DAY_MS = 86_400_000L
+
+/** A bookmark that just became owned is observed now; a provider instant only wins when it is a real, strictly newer one. */
+private fun acquiredAt(previous: Long, purchasedAt: Long?, now: Long): Long =
+    if (purchasedAt == null || purchasedAt <= previous || purchasedAt % DAY_MS == 0L) now else purchasedAt
+
+/**
+ * Applies a refreshed provider library, newest first, to one snapshot and returns the rows to save.
+ * An already-owned row keeps its addition date unless the provider reports a strictly newer purchase.
+ * A saved-for-later or read-status bookmark that just became owned is promoted in place, so the purchase rises
+ * to the top of "Newest added" instead of leaving a stale duplicate behind; read-status bookmarks match by work
+ * because they never hold a recording. New rows without a purchase instant keep the provider's order through
+ * distinct descending timestamps instead of tying and falling back to the alphabet.
+ */
+internal fun planSourceMerge(existing: List<Book>, incoming: List<SourceLibraryBook>, relatedSourceIds: Set<String>,
+                             now: Long = System.currentTimeMillis()): List<Book> {
+    val owned = existing.filter { it.sourceId in relatedSourceIds }.associateBy { it.sourceBookId }.toMutableMap()
+    val bookmarks = existing.filter { it.isReadStatusOnly }.groupBy { catalogWorkKey(it.discoveryBook()) }
+        .mapValues { it.value.toMutableList() }.toMutableMap()
+    var newest = now
+    return incoming.map { remote ->
+        val row = remote.book
+        require(row.sourceId in relatedSourceIds && row.sourceBookId != null)
+        val key = requireNotNull(row.sourceBookId)
+        val purchasedAt = remote.purchasedAt?.takeIf { it in 1..now }
+        val local = owned[key] ?: bookmarks[catalogWorkKey(row.discoveryBook())]?.removeFirstOrNull()
+        val merged = when {
+            local == null -> row.copy(addedAt = minOf(purchasedAt ?: newest, newest)).also { newest = it.addedAt - 1 }
+            local.sourceId == row.sourceId && !local.isReadStatusOnly ->
+                mergeBookMetadata(local, row).copy(addedAt = purchasedAt?.takeIf { it > local.addedAt } ?: local.addedAt)
+            else -> mergeBookMetadata(local, row).copy(sourceBookId = key, addedAt = acquiredAt(local.addedAt, purchasedAt, now))
+        }
+        owned[key] = merged
+        merged.asLibraryAddition(now)
+    }
+}
+
 class LibraryRepository(private val context: Context) {
     private val database = Room.databaseBuilder(context, LibraryDatabase::class.java, "library.db")
         .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
@@ -631,16 +671,10 @@ class LibraryRepository(private val context: Context) {
     }
 
     /** Refresh source metadata while keeping the same local record, audio and listening history. */
-    suspend fun mergeSourceBooks(incoming: List<Book>, relatedSourceIds: Set<String>) = database.withTransaction {
-        val existing = dao.allBooks().filter { it.sourceId in relatedSourceIds }.associateBy { it.sourceBookId }.toMutableMap()
-        dao.protectRatingRecords(incoming.mapNotNull { existing[it.sourceBookId]?.id }.toSet())
-        incoming.forEach { remote ->
-            require(remote.sourceId in relatedSourceIds && remote.sourceBookId != null)
-            val local = existing[remote.sourceBookId]
-            val merged = local?.let { mergeBookMetadata(it, remote) } ?: remote
-            dao.save(merged.asLibraryAddition())
-            existing[remote.sourceBookId] = merged
-        }
+    suspend fun mergeSourceBooks(incoming: List<SourceLibraryBook>, relatedSourceIds: Set<String>) = database.withTransaction {
+        val saves = planSourceMerge(dao.allBooks(), incoming, relatedSourceIds)
+        dao.protectRatingRecords(saves.map { it.id }.toSet())
+        saves.forEach { dao.save(it) }
     }
 
     suspend fun importFiles(uris: List<Uri>, groupTitle: String? = null, managed: Boolean = false,
@@ -680,7 +714,11 @@ class LibraryRepository(private val context: Context) {
             check(committedReplay) { "This saved book already has audio. Its existing files were kept." }
             return@withTransaction
         }
-        dao.save(book.asLibraryAddition().copy(tracks = tracks, acquisitionId = jobId, acquisitionUri = source, acquisitionKind = kind, acquisitionSourceId = sourceId,
+        val now = System.currentTimeMillis()
+        val saved = book.asLibraryAddition(now)
+        // The first audio on a saved book is an acquisition like any purchase: it leads "Newest added".
+        val addedAt = if (book.hasAudio) saved.addedAt else maxOf(saved.addedAt, now)
+        dao.save(saved.copy(addedAt = addedAt, tracks = tracks, acquisitionId = jobId, acquisitionUri = source, acquisitionKind = kind, acquisitionSourceId = sourceId,
             durationMs = tracks.knownDurationMs().takeIf { it > 0 } ?: book.durationMs,
             sizeBytes = tracks.knownSizeBytes().takeIf { it > 0 } ?: book.sizeBytes))
         }
