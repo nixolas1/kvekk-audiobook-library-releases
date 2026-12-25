@@ -136,4 +136,77 @@ class SeriesWorkMergeTest {
         assertEquals(2, seriesWorkClusters(input, "Saga").size)
     }
 
+    @Test fun matchingAliasOnlyDungeonVolumesMergeAndKeepCleanDisplayTitles() {
+        val series = "This Used to Be About Dungeons"
+        val author = "Alexander Wales"
+        val firstLong = b("a", "$series: Volume 1: This Used to Be About Dungeons, Book 1", author, "$series #1")
+        val firstClean = b("b", "This Used to Be about Dungeons: Volume 1", author, "$series #1")
+        val secondLong = b("c", "$series: Volume 2: This Used to Be About Dungeons, Book 2", author, "$series #2")
+        val secondClean = b("d", "This Used to Be about Dungeons: Volume 2", author, "$series #2")
+        val result = seriesWorkClusters(listOf(firstLong, firstClean, secondLong, secondClean), series)
+        assertEquals(2, result.size)
+        assertEquals(listOf(firstLong, firstClean), result[0])
+        assertEquals(listOf(secondLong, secondClean), result[1])
+        assertEquals("This Used to Be about Dungeons: Volume 1", seriesWorkDisplayTitle(result[0], series))
+        assertEquals("This Used to Be about Dungeons: Volume 2", seriesWorkDisplayTitle(result[1], series))
+        assertEquals(listOf(firstLong, firstClean, secondLong, secondClean), result.flatten())
+    }
+
+    @Test fun aliasOnlyMergeRequiresKnownCompatibleAuthorsAndExplicitMatchingPosition() {
+        val series = "Saga"
+        fun aliases(authorA: String, authorB: String, seriesA: String? = "Saga #1", seriesB: String? = "Saga #1") = listOf(
+            b("a", "Saga: Volume 1", authorA, seriesA), b("b", "Saga, Book 1", authorB, seriesB)
+        )
+        assertEquals(2, seriesWorkClusters(aliases("Alice Smith", "Bob Smith"), series).size)
+        assertEquals(2, seriesWorkClusters(aliases("Unknown", "Unknown Author"), series).size)
+        assertEquals(2, seriesWorkClusters(aliases("Author", "Author", "Saga #1", "Saga #2"), series).size)
+        assertEquals(2, seriesWorkClusters(aliases("Author", "Author", "Saga #1", null), series).size)
+        assertEquals(2, seriesWorkClusters(aliases("Author", "Author", "Other #1", "Other #1"), series).size)
+        val bundle = aliases("Author", "Author").let { it.first() to it.last().copy(title = "Saga Books 1-3") }
+        assertEquals(2, seriesWorkClusters(listOf(bundle.first, bundle.second), series).size)
+    }
+
+    @Test fun unmatchedAliasesDoNotMergeAtAmbiguousNamedPosition() {
+        val series = "Saga"
+        val input = listOf(
+            b("a", "Alpha", "Author", "Saga #1"),
+            b("b", "Beta", "Author", "Saga #1"),
+            b("c", "Saga: Volume 1", "Author", "Saga #1"),
+            b("d", "Saga, Book 1", "Author", "Saga #1"),
+        )
+        assertEquals(4, seriesWorkClusters(input, series).size)
+    }
+
+    @Test fun aliasDisplayTitlePrefersSeriesNameAndCountsAdjacentRepeats() {
+        val series = "Saga"
+        val genreOnly = b("a", "A LitRPG Adventure", "Author", "Saga #1")
+        val clean = b("b", "Saga: Volume 1", "Author", "Saga #1")
+        val adjacentRepeat = b("c", "Saga: Saga, Book 1", "Author", "Saga #1")
+        assertEquals("Saga: Volume 1", seriesWorkDisplayTitle(listOf(genreOnly, clean), series))
+        assertEquals("Saga: Volume 1", seriesWorkDisplayTitle(listOf(adjacentRepeat, clean), series))
+    }
+
+    @Test fun blankSeriesNameDoesNotMergeAliasesAndThreeAliasesMerge() {
+        val punctuationAliases = listOf(
+            b("a", "A LitRPG Adventure", "Author", "!!! #1"),
+            b("b", "A LitRPG Novel", "Author", "!!! #1"),
+        )
+        assertEquals(2, seriesWorkClusters(punctuationAliases, "!!!").size)
+
+        val punctuationNamedAndAlias = listOf(
+            b("a", "A LitRPG Adventure", "Author", "!!! #1"),
+            b("b", "A Fantasy Novel", "Author", "!!! #1"),
+        )
+        assertEquals(2, seriesWorkClusters(punctuationNamedAndAlias, "!!!").size)
+
+        val threeWay = listOf(
+            b("a", "Saga: Volume 1: Saga, Book 1", "Author", "Saga #1"),
+            b("b", "Saga: Volume 1", "Author", "Saga #1"),
+            b("c", "Saga, Book 1", "Author", "Saga #1"),
+        )
+        val merged = seriesWorkClusters(threeWay, "Saga")
+        assertEquals(1, merged.size)
+        assertEquals(threeWay, merged.single())
+    }
+
 }
