@@ -12,9 +12,26 @@ internal fun sameReadSeries(book: CatalogBook, seed: CatalogBook): Boolean =
 internal fun seriesReadKey(book: CatalogBook): String =
     "${catalogWorkKey(book)}|${discoverySeries(book.series)?.let(::discoveryName)}|${SearchRanking.seriesPosition(book.series)}"
 
-internal fun seriesReadBooks(seed: CatalogBook, candidates: List<CatalogBook>): List<CatalogBook> =
-    candidates.filter { sameReadSeries(it, seed) }.distinctBy(::seriesReadKey)
-        .sortedWith(compareBy<CatalogBook> { SearchRanking.seriesPosition(it.series) ?: Double.MAX_VALUE }.thenBy { it.title })
+internal fun seriesReadBooks(seed: CatalogBook, candidates: List<CatalogBook>): List<CatalogBook> {
+    val matching = candidates.filter { sameReadSeries(it, seed) }
+    val seriesName = discoverySeries(seed.series).orEmpty()
+    return seriesWorkClusters(matching, seriesName).map { cluster ->
+        val displayTitle = seriesWorkDisplayTitle(cluster, seriesName)
+        val normalizedDisplay = SearchRanking.normalize(displayTitle)
+        val representative = cluster.minWith(
+            compareBy<CatalogBook>(
+                { it.coverUrl.isNullOrBlank() },
+                { SearchRanking.normalize(it.title) != normalizedDisplay },
+                { SearchRanking.normalize(it.title).length },
+                { it.title != displayTitle },
+            )
+        )
+        val positionedSeries = representative.series?.takeIf { SearchRanking.seriesPosition(it) != null }
+            ?: cluster.firstNotNullOfOrNull { book -> book.series?.takeIf { SearchRanking.seriesPosition(it) != null } }
+            ?: representative.series
+        representative.copy(title = displayTitle.ifBlank { representative.title }, series = positionedSeries)
+    }.sortedWith(compareBy<CatalogBook> { SearchRanking.seriesPosition(it.series) ?: Double.MAX_VALUE }.thenBy { it.title })
+}
 
 internal data class SeriesReadPlan(val finishedIds: Set<String>, val additions: List<Book>)
 
@@ -23,8 +40,15 @@ internal fun planSeriesRead(existing: List<Book>, seed: CatalogBook, checked: Li
     val ids = mutableSetOf<String>()
     val additions = mutableListOf<Book>()
     val known = existing.toMutableList()
+    val seriesName = discoverySeries(seed.series).orEmpty()
     seriesReadBooks(seed, checked).forEach { candidate ->
-        val matches = known.filter { sameReadSeries(it.discoveryBook(), seed) && seriesReadKey(it.discoveryBook()) == seriesReadKey(candidate) }
+        val matches = known.filter { row ->
+            val rowBook = row.discoveryBook()
+            sameReadSeries(rowBook, seed) && (
+                seriesReadKey(rowBook) == seriesReadKey(candidate) ||
+                    seriesWorkClusters(listOf(candidate, rowBook), seriesName).size == 1
+                )
+        }
         if (matches.isNotEmpty()) ids += matches.map { it.id }
         else {
             val book = Book(title = candidate.title, author = candidate.author, description = candidate.description,

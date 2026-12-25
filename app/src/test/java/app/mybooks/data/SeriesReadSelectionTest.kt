@@ -124,4 +124,63 @@ class SeriesReadSelectionTest {
         assertTrue(planSeriesRead(emptyList(), catalog(1), listOf(catalog(1), catalog(2))).additions.all { it.isReadStatusOnly })
     }
 
+    @Test fun seriesReadBooksDeduplicatesAudibleAndAbbAliasVolumesWithConciseTitle() {
+        val series = "This Used to Be About Dungeons"
+        val author = "Alexander Wales"
+        val audible1 = CatalogBook("audible", "aud-1", "This Used to Be About Dungeons: Volume 1: This Used to Be About Dungeons, Book 1",
+            author, coverUrl = "https://cdn.example/vol1.jpg", series = "$series #1")
+        val abb1 = CatalogBook("abb", "abb-1", "This Used to Be about Dungeons: Volume 1",
+            author, coverUrl = null, series = "$series #1")
+        val audible2 = CatalogBook("audible", "aud-2", "This Used to Be About Dungeons: Volume 2: This Used to Be About Dungeons, Book 2",
+            author, coverUrl = "https://cdn.example/vol2.jpg", series = "$series #2")
+        val abb2 = CatalogBook("abb", "abb-2", "This Used to Be about Dungeons: Volume 2",
+            author, coverUrl = null, series = "$series #2")
+
+        val books = seriesReadBooks(audible1, listOf(audible2, abb1, audible1, abb2))
+        assertEquals(listOf("This Used to Be about Dungeons: Volume 1", "This Used to Be about Dungeons: Volume 2"), books.map { it.title })
+        assertEquals(listOf("https://cdn.example/vol1.jpg", "https://cdn.example/vol2.jpg"), books.map { it.coverUrl })
+    }
+
+    @Test fun planSeriesReadMarksExistingAliasEditionFinishedWithoutAddingDuplicate() {
+        val series = "This Used to Be About Dungeons"
+        val author = "Alexander Wales"
+        val audible1 = CatalogBook("audible", "aud-1", "This Used to Be About Dungeons: Volume 1: This Used to Be About Dungeons, Book 1",
+            author, coverUrl = "https://cdn.example/vol1.jpg", series = "$series #1")
+        val abb1 = CatalogBook("abb", "abb-1", "This Used to Be about Dungeons: Volume 1",
+            author, series = "$series #1")
+        val audible2 = CatalogBook("audible", "aud-2", "This Used to Be About Dungeons: Volume 2: This Used to Be About Dungeons, Book 2",
+            author, coverUrl = "https://cdn.example/vol2.jpg", series = "$series #2")
+        val abb2 = CatalogBook("abb", "abb-2", "This Used to Be about Dungeons: Volume 2",
+            author, series = "$series #2")
+        val ownedAbb = Book(id = "owned-abb", title = abb1.title, author = author, series = "$series #1",
+            sourceId = "abb", sourceBookId = "abb-1", tracks = listOf(AudioTrack("file://vol1", "Ch 1")),
+            positionMs = 4321, narrator = "Actual voice")
+
+        val plan = planSeriesRead(listOf(ownedAbb), audible1, listOf(audible1, audible2, abb2))
+        assertEquals(setOf("owned-abb"), plan.finishedIds)
+        assertEquals(listOf("This Used to Be about Dungeons: Volume 2"), plan.additions.map { it.title })
+        assertTrue(plan.additions.single().isReadStatusOnly)
+        assertEquals(4321L, ownedAbb.positionMs)
+        assertEquals("Actual voice", ownedAbb.narrator)
+
+        val ownedAudible = Book(id = "owned-audible", title = audible1.title, author = author, series = "$series #1",
+            sourceId = "audible", sourceBookId = "aud-1", positionMs = 999)
+        val reversePlan = planSeriesRead(listOf(ownedAudible), abb1, listOf(abb1))
+        assertEquals(setOf("owned-audible"), reversePlan.finishedIds)
+        assertTrue(reversePlan.additions.isEmpty())
+    }
+
+    @Test fun competingNamedWorksAtSamePositionNeverMerge() {
+        val crimson = catalog(1, source = "audible", title = "The Crimson Blade")
+        val emerald = catalog(1, source = "abb", title = "The Emerald Shield")
+
+        assertEquals(listOf("The Crimson Blade", "The Emerald Shield"),
+            seriesReadBooks(crimson, listOf(emerald, crimson)).map { it.title })
+
+        val existing = Book(id = "owned-crimson", title = "The Crimson Blade", author = "Author", series = "Saga #1")
+        val plan = planSeriesRead(listOf(existing), emerald, listOf(emerald))
+        assertTrue(plan.finishedIds.isEmpty())
+        assertEquals(listOf("The Emerald Shield"), plan.additions.map { it.title })
+    }
+
 }
