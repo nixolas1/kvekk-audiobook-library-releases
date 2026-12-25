@@ -95,4 +95,114 @@ class ChapterNumberingTest {
         assertSame(unique, ChapterNumbering().project(unique))
     }
 
+    @Test fun leadingNumberWithRepeatedSuffixNormalizesToChapters() {
+        val chapters = (1..10).map { number ->
+            AudioChapter("%02d - This Is How You Lose the Time War".format(number), number - 1, 0, 60_000)
+        }
+        val projected = ChapterNumbering().project(chapters)
+        assertEquals((1..10).map { "Chapter $it" }, projected.map { it.title })
+        assertEquals(chapters, projected.mapIndexed { index, chapter -> chapter.copy(title = chapters[index].title) })
+        assertEquals(listOf("Intro 1") + (1..9).map { "Chapter $it" }, ChapterNumbering(1).project(chapters).map { it.title })
+    }
+
+    @Test fun leadingNumberSupportsCommonSeparatorsAndZeroIndexedOpener() {
+        val chapters = listOf(
+            "00 - This Is How You Lose the Time War",
+            "01. This Is How You Lose the Time War",
+            "02_This Is How You Lose the Time War",
+            "03: This Is How You Lose the Time War",
+            "04 This Is How You Lose the Time War",
+        ).mapIndexed { index, title -> AudioChapter(title, index, 0, 60_000) }
+        assertEquals(listOf("Chapter 0", "Chapter 1", "Chapter 2", "Chapter 3", "Chapter 4"),
+            ChapterNumbering().project(chapters).map { it.title })
+    }
+
+    @Test fun identicalUnnumberedChapterTitlesRenumberSequentially() {
+        val chapters = (0 until 4).map { index ->
+            AudioChapter("This Is How You Lose the Time War", 0, index * 30_000L, (index + 1) * 30_000L)
+        }
+        val projected = ChapterNumbering().project(chapters)
+        assertEquals(listOf("Chapter 1", "Chapter 2", "Chapter 3", "Chapter 4"), projected.map { it.title })
+        assertEquals(chapters, projected.mapIndexed { index, chapter -> chapter.copy(title = chapters[index].title) })
+
+        val mixedCase = listOf("  Audio Track ", "audio track", "AUDIO TRACK")
+            .mapIndexed { index, title -> AudioChapter(title, index, 0, 30_000) }
+        assertEquals(listOf("Chapter 1", "Chapter 2", "Chapter 3"),
+            ChapterNumbering().project(mixedCase).map { it.title })
+
+        val repeatedYearTitle = listOf("2001: A Space Odyssey", "2001: A Space Odyssey")
+            .mapIndexed { index, title -> AudioChapter(title, index, 0, 30_000) }
+        assertEquals(listOf("Chapter 1", "Chapter 2"),
+            ChapterNumbering().project(repeatedYearTitle).map { it.title })
+
+        val blanks = listOf(AudioChapter("", 0, 0, 10_000), AudioChapter("   ", 0, 10_000, 20_000))
+        assertSame(blanks, ChapterNumbering().project(blanks))
+    }
+
+    @Test fun mixedNamedOpenerAndCloserRemainUntouchedAroundIdenticalTitlesAndAvoidCollisions() {
+        val framed = listOf(
+            "Prologue",
+            "This Is How You Lose the Time War",
+            "This Is How You Lose the Time War",
+            "This Is How You Lose the Time War",
+            "Epilogue",
+        ).mapIndexed { index, title -> AudioChapter(title, index, 0, 45_000) }
+        assertEquals(listOf("Prologue", "Chapter 1", "Chapter 2", "Chapter 3", "Epilogue"),
+            ChapterNumbering().project(framed).map { it.title })
+
+        val colliding = listOf("Chapter 1", "Audio Track", "Audio Track", "Chapter 3", "Audio Track")
+            .mapIndexed { index, title -> AudioChapter(title, index, 0, 45_000) }
+        assertEquals(listOf("Chapter 1", "Chapter 2", "Chapter 4", "Chapter 3", "Chapter 5"),
+            ChapterNumbering().project(colliding).map { it.title })
+    }
+
+    @Test fun distinctTitledChaptersWithLeadingNumbersAndYearsRemainUntouched() {
+        val distinct = listOf(
+            "01 - The Beginning",
+            "02 - The Journey",
+            "03 - The Return",
+            "04 - Home",
+        ).mapIndexed { index, title -> AudioChapter(title, index, 0, 60_000) }
+        assertSame(distinct, ChapterNumbering().project(distinct))
+
+        val years = listOf("Prologue", "1984: London", "2014: London", "Epilogue")
+            .mapIndexed { index, title -> AudioChapter(title, index, 0, 60_000) }
+        assertSame(years, ChapterNumbering().project(years))
+
+        val bookNamedYear = listOf("01 - 1984", "02 - 1984")
+            .mapIndexed { index, title -> AudioChapter(title, index, 0, 60_000) }
+        assertEquals(listOf("Chapter 1", "Chapter 2"), ChapterNumbering().project(bookNamedYear).map { it.title })
+    }
+
+    @Test fun structuralSuffixesRemainSafeFromLeadingNumberRewrite() {
+        val numberedChapters = listOf("01 - Chapter 1", "02 - Chapter 2", "03 - Chapter 3")
+            .mapIndexed { index, title -> AudioChapter(title, index, 0, 60_000) }
+        assertSame(numberedChapters, ChapterNumbering().project(numberedChapters))
+
+        val repeatedPartHeading = listOf("01 - Part 1", "02 - Part 1", "03 - Part 2", "04 - Part 2")
+            .mapIndexed { index, title -> AudioChapter(title, index, 0, 60_000) }
+        assertSame(repeatedPartHeading, ChapterNumbering().project(repeatedPartHeading))
+
+        val bareStructural = listOf("01 - Chapter", "02 - Chapter", "03 - Chapter")
+            .mapIndexed { index, title -> AudioChapter(title, index, 0, 60_000) }
+        assertSame(bareStructural, ChapterNumbering().project(bareStructural))
+
+        val repeatedChapterOne = listOf("01 - Chapter 1", "02 - Chapter 1")
+            .mapIndexed { index, title -> AudioChapter(title, index, 0, 60_000) }
+        assertSame(repeatedChapterOne, ChapterNumbering().project(repeatedChapterOne))
+
+        val bareRepeatedChapters = listOf("Chapter", "Chapter")
+            .mapIndexed { index, title -> AudioChapter(title, index, 0, 60_000) }
+        assertSame(bareRepeatedChapters, ChapterNumbering().project(bareRepeatedChapters))
+
+        val repeatedInterludes = listOf("Opening", "Interlude", "Journey", "Interlude", "Ending")
+            .mapIndexed { index, title -> AudioChapter(title, index, 0, 60_000) }
+        assertSame(repeatedInterludes, ChapterNumbering().project(repeatedInterludes))
+
+        val repeatedIdenticalPart = listOf("Book - Part 1", "Book - Part 1")
+            .mapIndexed { index, title -> AudioChapter(title, index, 0, 60_000) }
+        assertEquals(listOf("Part 1", "Part 1 (2)"),
+            ChapterNumbering().project(repeatedIdenticalPart).map { it.title })
+    }
+
 }
