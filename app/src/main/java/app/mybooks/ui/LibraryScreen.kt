@@ -231,8 +231,7 @@ import kotlinx.coroutines.flow.first
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)) {
                         Column(horizontalAlignment = Alignment.Start) {
                             Text(sort.label, style = MaterialTheme.typography.labelLarge)
-                            val count = if (books.size == 1) "1 book" else "${books.size} books"
-                            Text(if (shown.size == books.size) count else "${shown.size} of $count", style = MaterialTheme.typography.bodySmall)
+                            Text(libraryHeaderCountLabel(books, shown, filter), style = MaterialTheme.typography.bodySmall)
                         }
                         Spacer(Modifier.width(6.dp))
                         Icon(Icons.Rounded.ExpandMore, null, Modifier.size(20.dp))
@@ -463,6 +462,15 @@ import kotlinx.coroutines.flow.first
     if (suggestionsEnabled && assistantOpen && !playerOpen && books.isNotEmpty()) LibraryAssistantSheet(books, follows, onBook = onBook, onManageBookLists = onManageBookLists,
         onDismiss = { assistantOpen = false }, onSaveSuggestedList = onSaveSuggestedList)
 
+}
+
+/** Read-status rows only count as books under Finished; elsewhere they must not inflate the header. */
+internal fun libraryHeaderCountLabel(books: List<Book>, shown: List<Book>, filter: String): String {
+    val includeReadStatus = filter == "Finished"
+    val total = if (includeReadStatus) books.size else books.count { !it.isReadStatusOnly }
+    val visible = if (includeReadStatus) shown.size else shown.count { !it.isReadStatusOnly }
+    val label = if (total == 1) "1 book" else "$total books"
+    return if (visible == total) label else "$visible of $label"
 }
 
 

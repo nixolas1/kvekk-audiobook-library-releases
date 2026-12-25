@@ -54,4 +54,21 @@ class LibraryHomeSectionTest {
         assertTrue(home.nextUp.isEmpty())
         assertTrue(home.recentlyReleased.isEmpty())
     }
+
+    @Test fun headerCountExcludesReadStatusRowsOutsideFinished() {
+        val read = playable("read")
+        val saved = playable("saved")
+        val finished = playable("finished", finished = true)
+        val status = Book(id = "status", title = "Read marker", addedAt = READ_STATUS_ADDED_AT, finished = true)
+        val books = listOf(read, saved, finished, status)
+        assertEquals("3 books", libraryHeaderCountLabel(books, books, "All"))
+        assertEquals("2 of 3 books", libraryHeaderCountLabel(books, listOf(read, saved), "All"))
+        // A read-status row leaking into a non-Finished shelf must not inflate the visible count.
+        assertEquals("1 of 3 books", libraryHeaderCountLabel(books, listOf(saved, status), "Saved"))
+        assertEquals("4 books", libraryHeaderCountLabel(books, books, "Finished"))
+        assertEquals("2 of 4 books", libraryHeaderCountLabel(books, listOf(finished, status), "Finished"))
+        assertEquals("1 book", libraryHeaderCountLabel(listOf(read), listOf(read), "All"))
+        assertEquals("1 book", libraryHeaderCountLabel(listOf(status), listOf(status), "Finished"))
+        assertEquals("0 books", libraryHeaderCountLabel(listOf(status), emptyList(), "All"))
+    }
 }

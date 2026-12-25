@@ -16,6 +16,17 @@ class LibraryProgressTest {
         assertEquals(listOf("only"), continueListening(listOf(book("only")), "only").map { it.id })
         assertTrue(continueListening(emptyList(), null).isEmpty())
     }
+    @Test fun unstartedCurrentBookStaysFirstAtZeroPositionWhileFinishedCurrentAndUnplayedOthersDropOut() {
+        val current = book("current", position = 0)
+        val finished = book("finished", position = 0, finished = true)
+        val unstarted = book("unstarted", position = 0)
+        val inProgress = book("progress", played = 5)
+        val silent = book("silent").copy(tracks = emptyList())
+        assertEquals(listOf("current", "progress"), continueListening(listOf(unstarted, inProgress, finished, current), "current").map { it.id })
+        assertEquals(listOf("progress"), continueListening(listOf(unstarted, inProgress, finished, current), "finished").map { it.id })
+        assertEquals(listOf("progress"), continueListening(listOf(unstarted, inProgress, silent), "silent").map { it.id })
+        assertEquals(listOf("progress"), continueListening(listOf(unstarted, inProgress), null).map { it.id })
+    }
     @Test fun progressUsesWholeBookAndUnknownPreviousTracksDoNotInventProgress() {
         val current = book("book").copy(trackIndex = 1, positionMs = 30_000,
             tracks = listOf(AudioTrack("file:///one", "one", durationMs = 60_000), AudioTrack("file:///two", "two", durationMs = 60_000)))
