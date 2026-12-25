@@ -104,6 +104,9 @@ class TextSanitizerTest {
         assertEquals("2 * 3 = 6", TextSanitizer.description("2 * 3 = 6"))
         assertEquals("* Bullet item", TextSanitizer.description("* Bullet item"))
         assertEquals("f**k", TextSanitizer.description("f**k"))
+        assertEquals("bold italic", TextSanitizer.description("***bold italic***"))
+        assertEquals("A New York Times bestseller", TextSanitizer.description("**A *New York Times* bestseller**"))
+        assertEquals("See https://example.com/*a* for details.", TextSanitizer.description("See https://example.com/*a* for details."))
     }
 
     @Test fun bestWorkDescriptionPrefersACompleteAudioSummaryAndLetsMetadataFillGaps() {
