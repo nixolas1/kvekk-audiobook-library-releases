@@ -38,4 +38,15 @@ class ReleaseDateLineTest {
         assertEquals(listOf("Dec 11th", "Dec 12th", "Dec 13th"), listOf("2026-12-11", "2026-12-12", "2026-12-13").map(::short))
         assertEquals(listOf("Dec 21st", "Dec 22nd", "Dec 23rd", "Dec 30th"), listOf("2026-12-21", "2026-12-22", "2026-12-23", "2026-12-30").map(::short))
     }
+    @Test fun displayDateLineKeepsShortDateNonBreakingAndLeavesUnknownUnchanged() {
+        assertEquals("Released 3 days ago · Dec\u00a022nd", formatReleaseDateLineForDisplay("Released 3 days ago · Dec 22nd"))
+        assertEquals("59 days · Jan\u00a012th,\u00a02027", formatReleaseDateLineForDisplay(line("2027-01-12")))
+        assertEquals("4 days · 18.\u00a0nov", formatReleaseDateLineForDisplay(line("2026-11-18", Locale("nb", "NO"))))
+        assertEquals("Dec\u00a022nd", formatReleaseDateLineForDisplay("Dec 22nd"))
+        assertEquals("Jan\u00a012th,\u00a02027", formatReleaseDateLineForDisplay("Jan 12th, 2027"))
+        assertEquals("18.\u00a0nov", formatReleaseDateLineForDisplay("18. nov"))
+        assertEquals("December\u00a02026", formatReleaseDateLineForDisplay(line("2026-12")))
+        assertEquals("Date to be announced", formatReleaseDateLineForDisplay(line(null)))
+        assertEquals("Date to be announced", formatReleaseDateLineForDisplay("Date to be announced"))
+    }
 }

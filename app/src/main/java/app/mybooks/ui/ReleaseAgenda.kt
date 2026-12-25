@@ -160,6 +160,16 @@ internal fun releaseDateLine(entry: ReleaseEntry, today: LocalDate, locale: Loca
     return releaseLead(entry, today, quantity)?.let { "$it · $date" } ?: date
 }
 
+/** Keep short-date tokens together on wrap ("Dec\u00a022nd") so wrapping prefers the separator over mid-date orphans. */
+internal fun formatReleaseDateLineForDisplay(dateLine: String): String {
+    if (dateLine == "Date to be announced") return dateLine
+    val separator = " · "
+    val separatorIndex = dateLine.lastIndexOf(separator)
+    if (separatorIndex < 0) return dateLine.replace(' ', '\u00a0')
+    val dateStart = separatorIndex + separator.length
+    return dateLine.substring(0, dateStart) + dateLine.substring(dateStart).replace(' ', '\u00a0')
+}
+
 /** Positive whole-day countdown that the lead starts with (null for today/tomorrow/passed/month-only/unknown). */
 internal fun releaseCountdownDays(entry: ReleaseEntry, today: LocalDate): Int? =
     entry.day?.let { ChronoUnit.DAYS.between(today, it).toInt() }?.takeIf { it > 1 }
@@ -268,7 +278,7 @@ internal fun releaseCountdownDays(entry: ReleaseEntry, today: LocalDate): Int? =
             Box(Modifier.size(72.dp).clip(MaterialTheme.shapes.small)) { Cover(entry.book.title, entry.book.coverUrl, Modifier.fillMaxSize()) }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(entry.book.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(dateLine, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                Text(formatReleaseDateLineForDisplay(dateLine), Modifier.semantics { contentDescription = dateLine }, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
                 if (!entry.available) Text("Availability unconfirmed", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 Text(entry.book.author, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -564,7 +574,7 @@ internal val ReleaseBellEndInset = 16.dp
                 Column(Modifier.weight(1f).padding(start = 12.dp, end = 60.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(entry.book.title, color = ink, style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    Text(dateLine, Modifier.semantics { contentDescription = if (entry.day != null) "$fullDate, $relative" else fullDate },
+                    Text(formatReleaseDateLineForDisplay(dateLine), Modifier.semantics { contentDescription = if (entry.day != null) "$fullDate, $relative" else fullDate },
                         color = Color(0xFFF1B278), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                     entry.book.series?.takeIf { it.isNotBlank() }?.let { Text(it, color = supportingInk, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
