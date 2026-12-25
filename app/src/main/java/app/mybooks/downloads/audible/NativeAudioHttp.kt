@@ -12,15 +12,27 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaType
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.delay
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /** Bounded unauthenticated CDN/provisioning transport; no account headers cross redirects. */
 internal class NativeAudioHttp(client: OkHttpClient = OkHttpClient()) {
+    private companion object {
+        const val MAX_DOWNLOAD_BYTES = 16L * 1024 * 1024 * 1024
+        const val SPACE_RESERVE = 64L * 1024 * 1024
+        const val MAX_DOWNLOAD_RETRIES = 3
+        const val MAX_DOWNLOAD_SLICES = 4096
+        val RANGE = Regex("bytes ([0-9]+)-([0-9]+)/([0-9]+)")
+    }
     private val http = client.newBuilder().followRedirects(false).followSslRedirects(false)
-        .connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).callTimeout(10, TimeUnit.MINUTES).build()
+        .connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
+        // A call includes the entire streamed body. A fixed wall-clock limit makes large books fail
+        // even when the connection is healthy; readTimeout and cancellation still bound the call.
+        .callTimeout(0, TimeUnit.SECONDS).build()
     private data class Reply<T>(val location: String?, val value: T?)
     suspend fun manifest(url: String): Pair<String, ByteArray> = withTimeout(45_000) {
         get(url) { response, current ->
@@ -29,51 +41,132 @@ internal class NativeAudioHttp(client: OkHttpClient = OkHttpClient()) {
         }
     }
     suspend fun download(url: String, file: File, onProgress: (Long, Long) -> Unit): Long {
-        val offset = file.takeIf { it.isFile }?.length() ?: 0L
+        file.parentFile?.mkdirs()
+        var reported = file.takeIf { it.isFile }?.length() ?: 0L
+        var reportedTotal = -1L
+        var attempt = 0
+        while (true) {
+            try {
+                return transfer(url, file) { downloaded, total ->
+                    reported = maxOf(reported, downloaded)
+                    if (total > 0) reportedTotal = maxOf(reportedTotal, total)
+                    onProgress(reported, if (reportedTotal > 0) reportedTotal else total)
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: NativeAudioUnsupported) {
+                throw error
+            } catch (error: TransferFailure) {
+                if (!error.retryable || attempt >= MAX_DOWNLOAD_RETRIES) throw error
+                attempt++
+                delay(retryDelay(attempt))
+            } catch (error: IOException) {
+                if (attempt >= MAX_DOWNLOAD_RETRIES) throw error
+                attempt++
+                delay(retryDelay(attempt))
+            }
+        }
+    }
+
+    private suspend fun transfer(url: String, file: File, report: (Long, Long) -> Unit): Long {
+        var done = file.takeIf { it.isFile }?.length() ?: 0L
+        var total = -1L
+        val maximum = maximumBytes(file, done)
+        if (done > maximum) throw TransferFailure("Free more storage to download this audiobook.")
+        var slices = 0
+        while (true) {
+            val offset = done
         // Match the public player request profile used by AudibleApi/Libation.
         // https://github.com/rmcrackan/AudibleApi/blob/master/AudibleApi/Resources.cs#L10
         // These public headers carry no account credentials; live CDN acceptance is unverified.
-        val headers = mapOf(
-            "Range" to "bytes=$offset-",
-            "User-Agent" to "com.audible.playersdk.player/3.96.1 (Linux;Android 14) AndroidXMedia3/1.3.0",
-            "Accept-Encoding" to "identity",
-        )
-        return get(url, headers, allowCompleteRange = offset > 0) { response, _ ->
+        val headers = buildMap {
+            if (offset > 0) put("Range", "bytes=$offset-")
+            put("User-Agent", "com.audible.playersdk.player/3.96.1 (Linux;Android 14) AndroidXMedia3/1.3.0")
+            put("Accept-Encoding", "identity")
+        }
+        var next: Long? = null
+        var completed: Long? = null
+        get(url, headers, allowCompleteRange = offset > 0) { response, _ ->
             if (response.code == 416) {
                 val total = response.header("Content-Range")?.removePrefix("bytes */")?.toLongOrNull()
-                if (total != offset || offset <= 0) throw IOException("The native audio range is unavailable")
-                onProgress(offset, offset)
-                return@get offset
+                if (total != offset || offset <= 0) throw TransferFailure("The native audio range is unavailable")
+                report(offset, offset)
+                completed = offset
+                return@get Unit
             }
             val body = response.body ?: throw IOException("The audio download is empty")
             val append = response.code == 206
-            val range = if (append) Regex("bytes ([0-9]+)-([0-9]+)/([0-9]+|\\*)").matchEntire(response.header("Content-Range").orEmpty()) else null
-            if (append && (range == null || range.groupValues[1].toLongOrNull() != offset)) throw IOException("The native audio range does not match")
-            val total = if (append) {
-                val end = range!!.groupValues[2].toLongOrNull() ?: throw IOException("The native audio range is invalid")
-                val complete = range.groupValues[3].toLongOrNull() ?: throw IOException("The complete native audio size is unknown")
-                if (end < offset || end != complete - 1 || (body.contentLength() >= 0 && body.contentLength() != end - offset + 1))
-                    throw IOException("The native audio response is not the complete remaining file")
-                complete
-            } else body.contentLength().takeIf { it > 0 } ?: throw NativeAudioUnsupported()
-            val maximum = minOf(16L * 1024 * 1024 * 1024, file.parentFile!!.usableSpace + offset - 64L * 1024 * 1024)
-            if (maximum <= 0 || total > maximum) throw TransferFailure("Free more storage to download this audiobook.")
-            var done = if (append) offset else 0L
-            body.byteStream().use { input -> java.io.FileOutputStream(file, append).use { output ->
+            val range = if (append) RANGE.matchEntire(response.header("Content-Range").orEmpty()) else null
+            if (append && range == null) throw TransferFailure("The native audio range is invalid")
+            if (append) {
+                val start = range!!.groupValues[1].toLongOrNull()
+                val end = range.groupValues[2].toLongOrNull()
+                val complete = range.groupValues[3].toLongOrNull()
+                if (start != offset || end == null || end < offset || complete == null || end >= complete ||
+                    complete > maximum || (total > 0 && complete != total))
+                    throw TransferFailure("The native audio range does not match (offset=$offset, start=$start, end=$end, total=$complete)")
+                val expected = end - start + 1
+                if (expected <= 0 || body.contentLength() >= 0 && body.contentLength() != expected)
+                    throw TransferFailure("The native audio range length is invalid")
+                total = complete
+            } else {
+                // A server may ignore Range. In that case the response is the complete file and
+                // must replace the partial file, never append duplicate bytes.
+                done = 0L
+                total = body.contentLength().takeIf { it >= 0 } ?: -1L
+                if (total > maximum) throw TransferFailure("Free more storage to download this audiobook.")
+            }
+            var received = 0L
+            body.byteStream().use { input -> FileOutputStream(file, append).use { output ->
                 val bytes = ByteArray(64 * 1024)
                 while (true) {
                     val count = input.read(bytes)
                     if (count < 0) break
-                    done += count
-                    if (done > maximum) throw TransferFailure("Free more storage to download this audiobook.")
+                    received += count
+                    val current = done + count
+                    if (current > maximum)
+                        throw TransferFailure("Free more storage to download this audiobook.")
+                    if (total > 0 && current > total)
+                        throw TransferFailure("The native audio response exceeded its declared size.")
                     output.write(bytes, 0, count)
-                    onProgress(done, total)
+                    done = current
+                    report(done, total)
                 }
             } }
-            if (done <= 0 || (total > 0 && total != done)) throw IOException("The audio download is incomplete")
-            done
+            if (append) {
+                val end = range!!.groupValues[2].toLongOrNull()!!
+                val expected = end - offset + 1
+                if (received != expected) throw TransferFailure("The native audio range ended early")
+                if (done >= total) {
+                    if (done != total) throw IOException("The native audio download is incomplete")
+                    report(done, total)
+                    completed = done
+                    return@get Unit
+                }
+                if (++slices > MAX_DOWNLOAD_SLICES || done <= offset)
+                    throw IOException("The native audio range made no progress")
+                next = done
+            } else {
+                if (done <= 0 || total > 0 && total != done) throw IOException("The audio download is incomplete")
+                report(done, if (total > 0) total else done)
+                completed = done
+                return@get Unit
+            }
+        }
+        completed?.let { return it }
+            next ?: throw IOException("The native audio range made no progress")
         }
     }
+
+    private fun maximumBytes(file: File, existing: Long): Long {
+        val parent = file.parentFile ?: throw IOException("The audio download folder is unavailable")
+        val free = parent.usableSpace
+        val maximum = minOf(MAX_DOWNLOAD_BYTES, free + existing - SPACE_RESERVE)
+        if (maximum <= 0) throw TransferFailure("Free more storage to download this audiobook.")
+        return maximum
+    }
+
+    private fun retryDelay(attempt: Int) = 500L shl (attempt - 1)
     suspend fun provision(url: String, data: ByteArray): ByteArray {
         val safe = NativeAudioPolicy.https(url)
         // Match current Media3/Widevine provisioning: the challenge is JSON POST data,
