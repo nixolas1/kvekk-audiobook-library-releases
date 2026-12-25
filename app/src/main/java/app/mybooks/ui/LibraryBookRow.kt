@@ -64,8 +64,8 @@ internal fun libraryProgress(book: Book): Float? = when {
 internal fun libraryRemaining(book: Book): String? = if (!libraryInProgress(book)) null else
     lengthOf(book).takeIf { it > 0 }?.let { total -> libraryElapsed(book)?.let { formatLength((total - it).coerceAtLeast(0))?.plus(" left") } }
 internal fun continueListening(books: List<Book>, currentBookId: String?): List<Book> = books.filter {
-    it.id != currentBookId && it.hasAudio && libraryInProgress(it)
-}.sortedWith(compareByDescending<Book> { it.lastPlayedAt }.thenBy { it.id }).take(5)
+    it.hasAudio && libraryInProgress(it)
+}.sortedWith(compareByDescending<Book> { it.id == currentBookId }.thenByDescending { it.lastPlayedAt }.thenBy { it.id }).take(6)
 
 /** Matches existing cover status badges, leaving progress and playback controls unobstructed. */
 @Composable internal fun LibraryCloudBadge(book: Book, modifier: Modifier = Modifier) {

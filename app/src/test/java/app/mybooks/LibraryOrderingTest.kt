@@ -84,6 +84,21 @@ class LibraryOrderingTest {
         assertEquals(listOf("b", "a", "u"), sortedLibrary(books, LibrarySort.NARRATOR, "").map { it.id })
         assertEquals(listOf("a", "b", "u"), sortedLibrary(books, LibrarySort.NARRATOR, "", descending = true).map { it.id })
     }
+    @Test fun homeSavedNameRoundTripsAndOrdersProgressBeforeRecentAdditions() {
+        assertEquals(LibrarySort.HOME, librarySortFromSaved("HOME"))
+        assertEquals(LibrarySort.ADDED, librarySortFromSaved(null))
+        val books = listOf(Book(id = "new", title = "New", addedAt = 20),
+            Book(id = "playing", title = "Playing", addedAt = 1, positionMs = 1, lastPlayedAt = 5),
+            Book(id = "old", title = "Old", addedAt = 2))
+        assertEquals(listOf("playing", "new", "old"), ids(books, LibrarySort.HOME))
+    }
+    @Test fun continueListeningKeepsCurrentBookAndPlacesItFirst() {
+        val current = Book(id = "current", title = "Current", positionMs = 10, lastPlayedAt = 1,
+            tracks = listOf(AudioTrack("file:///current.mp3", "One", 1000)))
+        val other = current.copy(id = "other", lastPlayedAt = 20)
+        assertEquals(listOf("current", "other"), app.mybooks.ui.continueListening(listOf(other, current), "current").map { it.id })
+        assertEquals(listOf("current"), app.mybooks.ui.continueListening(listOf(current), "current").map { it.id })
+    }
     @Test fun catalogReadStatusesStayAfterRealAdditionsInEverySortAndDirection() {
         val status = Book(id = "status", title = "A", author = "A", finished = true,
             addedAt = READ_STATUS_ADDED_AT, durationMs = 100, sizeBytes = 100, releaseDate = "2030-01-01")

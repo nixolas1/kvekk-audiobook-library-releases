@@ -24,6 +24,15 @@ class LibraryProjectionTest {
         assertTrue(result.shelves.isEmpty())
     }
 
+    @Test fun homeProjectionUsesCuratedOrderingWithoutDroppingReadStatusRows() = runBlocking {
+        val recent = Book(id = "recent", title = "Recent", positionMs = 4, lastPlayedAt = 10,
+            tracks = listOf(app.mybooks.data.AudioTrack("file:///recent.mp3", "One", 1000)))
+        val added = Book(id = "added", title = "Added", addedAt = 20)
+        val result = projectLibrary(LibraryProjectionRequest(listOf(added, recent), emptySet(), "All",
+            LibrarySort.HOME, "", emptyMap(), false))
+        assertEquals(listOf("recent", "added"), result.shown.map { it.id })
+    }
+
     private fun request(books: List<Book>, query: String = "", seriesView: Boolean = true) =
         LibraryProjectionRequest(books, setOf("hidden"), "All", LibrarySort.ADDED, query, emptyMap(), seriesView)
 

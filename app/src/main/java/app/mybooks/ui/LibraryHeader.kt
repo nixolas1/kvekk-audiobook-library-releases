@@ -100,7 +100,7 @@ import app.mybooks.R
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { onSort(option) }, verticalAlignment = Alignment.CenterVertically) {
                     RadioButton(selected = sort == option, onClick = null)
                     Text(option.label, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
-                    if (sort == option) TextButton(onClick = { onDirection(!descending) }) {
+                    if (sort == option && option != app.mybooks.data.LibrarySort.HOME) TextButton(onClick = { onDirection(!descending) }) {
                         Icon(Icons.Rounded.SwapVert, "Reverse sort direction", Modifier.size(20.dp))
                         Spacer(Modifier.width(4.dp))
                         Text(sort.directionLabel(descending))
