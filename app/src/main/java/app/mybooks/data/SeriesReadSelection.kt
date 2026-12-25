@@ -30,7 +30,8 @@ internal fun seriesReadBooks(seed: CatalogBook, candidates: List<CatalogBook>): 
             ?: cluster.firstNotNullOfOrNull { book -> book.series?.takeIf { SearchRanking.seriesPosition(it) != null } }
             ?: representative.series
         representative.copy(title = displayTitle.ifBlank { representative.title }, series = positionedSeries)
-    }.sortedWith(compareBy<CatalogBook> { SearchRanking.seriesPosition(it.series) ?: Double.MAX_VALUE }.thenBy { it.title })
+    }.distinctBy(::seriesReadKey)
+        .sortedWith(compareBy<CatalogBook> { SearchRanking.seriesPosition(it.series) ?: Double.MAX_VALUE }.thenBy { it.title })
 }
 
 internal data class SeriesReadPlan(val finishedIds: Set<String>, val additions: List<Book>)

@@ -24,9 +24,10 @@ object TextSanitizer {
     }
     private val spaceRegex = Regex("\\s+")
     private val entities = mapOf("&amp;" to "&", "&lt;" to "<", "&gt;" to ">", "&quot;" to "\"", "&#39;" to "'", "&nbsp;" to " ")
-    /** Paired `**bold**` / `*italic*` markers only when the delimiters stand clear of a word, so `f**k`, `2 * 3 = 6` and `* bullets` are left alone. */
-    private val boldMarkdown = Regex("(?<![\\p{L}\\p{N}*])\\*\\*(?!\\s)([^*\\n]+?)(?<!\\s)\\*\\*(?![\\p{L}\\p{N}*])")
-    private val italicMarkdown = Regex("(?<![\\p{L}\\p{N}*])\\*(?!\\s)([^*\\n]+?)(?<!\\s)\\*(?![\\p{L}\\p{N}*])")
+    /** Paired bold/italic asterisk markers only when delimiters stand clear of words and URL paths. */
+    private val boldItalicMarkdown = Regex("(?<![\\p{L}\\p{N}*/])\\*\\*\\*(?!\\s)([^*\\n]+?)(?<!\\s)\\*\\*\\*(?![\\p{L}\\p{N}*/])")
+    private val boldMarkdown = Regex("(?<![\\p{L}\\p{N}*/])\\*\\*(?!\\s)([^*\\n]+?)(?<!\\s)\\*\\*(?![\\p{L}\\p{N}*/])")
+    private val italicMarkdown = Regex("(?<![\\p{L}\\p{N}*/])\\*(?!\\s)([^*\\n]+?)(?<!\\s)\\*(?![\\p{L}\\p{N}*/])")
 
     private val refusalStart = Regex(
         "^(i can't|i cannot|i won't|i am unable to|i'm unable to) (rewrite|write|provide|help|create|generate|summarize|summarise|paraphrase|describe|produce)\\b" +
@@ -106,8 +107,17 @@ object TextSanitizer {
     }
 
     private fun stripInlineMarkdown(text: String): String {
-        val bold = boldMarkdown.replace(text) { it.groupValues[1] }
-        return italicMarkdown.replace(bold) { it.groupValues[1] }
+        var current = text
+        repeat(3) {
+            val next = italicMarkdown.replace(
+                boldMarkdown.replace(
+                    boldItalicMarkdown.replace(current) { it.groupValues[1] }
+                ) { it.groupValues[1] }
+            ) { it.groupValues[1] }
+            if (next == current) return current
+            current = next
+        }
+        return current
     }
 
     /** A marker alone could appear in legitimate prose; require an assistant-style cue too. */

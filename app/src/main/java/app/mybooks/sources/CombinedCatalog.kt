@@ -30,7 +30,7 @@ data class CatalogGroup(val key: String, val book: CatalogBook, val offers: List
 
 /** Sources whose text is a catalog or generated blurb rather than a publisher summary for the recording. */
 internal fun isMetadataCatalogSource(sourceId: String): Boolean =
-    sourceId in setOf("goodreads", AudiobookDbSource.ID, "org.openlibrary.metadata", "librarything")
+    sourceId in setOf("goodreads", AudiobookDbSource.ID, "org.openlibrary.metadata", "librarything", app.mybooks.data.PickBooksFeed.STARTER_SOURCE)
 
 fun groupCatalog(books: List<CatalogBook>): List<CatalogGroup> = books.distinctBy { it.sourceId to it.id }
     .groupBy(::catalogWorkKey).flatMap { (key, offers) -> splitConflictingPositions(key, offers) }.map { (key, offers) ->
