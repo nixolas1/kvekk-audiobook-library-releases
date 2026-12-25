@@ -15,9 +15,10 @@ class LibraryHomeSectionTest {
         addedAt = added, positionMs = position, finished = finished, lastPlayedAt = played,
         tracks = listOf(AudioTrack("file:///$id.mp3", "Audio", 10_000)))
 
-    private fun release(id: String, date: String, work: String = id) = ReleaseEntry(
+    private fun release(id: String, date: String, work: String = id, available: Boolean = false) = ReleaseEntry(
         key = id, workKey = work, book = CatalogBook("audible", id, id, "Author", coverUrl = null), region = "us",
-        date = date, precision = ReleaseDatePrecision.DAY, reason = "Followed", explicitFollow = true, checkedAt = 1)
+        date = date, precision = ReleaseDatePrecision.DAY, reason = "Followed", explicitFollow = true, checkedAt = 1,
+        available = available)
 
     @Test fun buildsContinueRecentNextUpAndRecentReleaseSectionsWithoutCrossSectionDuplicates() {
         val first = playable("first", "Saga One", "Saga #1", added = 5, position = 100, finished = true)
@@ -42,8 +43,8 @@ class LibraryHomeSectionTest {
 
     @Test fun releaseWindowIncludesTodayAndThirtyDaysButExcludesOlderAndFuture() {
         val today = LocalDate.parse("2025-06-30")
-        val releases = listOf(release("today", "2025-06-30"), release("edge", "2025-05-31"),
-            release("old", "2025-05-30"), release("future", "2025-07-01"))
+        val releases = listOf(release("today", "2025-06-30", available = true), release("unconfirmed-today", "2025-06-30", available = false),
+            release("edge", "2025-05-31"), release("old", "2025-05-30"), release("future", "2025-07-01"))
         assertEquals(listOf("today", "edge"), buildLibraryHome(emptyList(), null, emptyList(), emptyList(), releases, today).recentlyReleased.map { it.key })
     }
 

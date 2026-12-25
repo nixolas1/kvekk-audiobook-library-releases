@@ -70,7 +70,9 @@ import kotlinx.coroutines.flow.first
     onConnectCloud: () -> Unit = {}, onCreateList: (String) -> Unit = {},
     onMoveBook: suspend (bookId: String, from: String, to: String) -> Unit = { _, _, _ -> },
     suggestionsEnabled: Boolean = false, onSaveSuggestedList: (suspend (String, Set<String>) -> Unit)? = null,
-    playerOpen: Boolean = false, releaseEntries: List<app.mybooks.sources.ReleaseEntry> = emptyList()) {
+    playerOpen: Boolean = false, releaseEntries: List<app.mybooks.sources.ReleaseEntry> = emptyList(),
+    onOpenRelease: (app.mybooks.sources.ReleaseEntry) -> Unit = { onDiscover() },
+    onOpenAgenda: (() -> Unit)? = null) {
     val context = LocalContext.current
     val displayPrefs = remember(context) { context.getSharedPreferences("library_display", android.content.Context.MODE_PRIVATE) }
     var seriesView by rememberSaveable { mutableStateOf(displayPrefs.getBoolean("series", true)) }
@@ -285,8 +287,13 @@ import kotlinx.coroutines.flow.first
                     DropdownMenu(displayOpen, onDismissRequest = { displayOpen = false }) {
                         listOf(true to "Series shelves", false to "Book list").forEach { (value, label) ->
                             DropdownMenuItem(text = { Text(label) }, leadingIcon = { Icon(if (value) Icons.Rounded.ViewCarousel else Icons.AutoMirrored.Rounded.ViewList, null) },
-                                trailingIcon = { if (!bookshelf && seriesView == value) Icon(Icons.Rounded.Check, "Selected") },
-                                onClick = { bookshelf = false; seriesView = value; displayPrefs.edit().putBoolean("bookshelf", false).putBoolean("series", value).apply(); displayOpen = false })
+                                trailingIcon = { if (!homeMode && !bookshelf && seriesView == value) Icon(Icons.Rounded.Check, "Selected") },
+                                onClick = {
+                                    bookshelf = false; seriesView = value
+                                    displayPrefs.edit().putBoolean("bookshelf", false).putBoolean("series", value).apply()
+                                    if (sort == LibrarySort.HOME) onSort(LibrarySort.ADDED)
+                                    displayOpen = false
+                                })
                         }
                         DropdownMenuItem(text = { Text("Bookshelf") }, leadingIcon = { Icon(Icons.Rounded.LocalLibrary, null) },
                             trailingIcon = { if (bookshelf) Icon(Icons.Rounded.Check, "Selected") },
@@ -310,7 +317,7 @@ import kotlinx.coroutines.flow.first
             else item { controls() }
         }
         if (homeMode && shown.isNotEmpty()) item(key = "library-home") {
-            home?.let { LibraryHomeSection(it, onPlay, onBook, { book -> selection = LibrarySelection(book.title, listOf(book), false) }, onSort, onRelease = { onDiscover() }) }
+            home?.let { LibraryHomeSection(it, onPlay, onBook, { book -> selection = LibrarySelection(book.title, listOf(book), false) }, onSort, onRelease = onOpenRelease, onAgenda = onOpenAgenda) }
         }
         if (shown.isEmpty()) item {
             if (continueOpen) EmptyShelf("No books in progress", "Your unfinished listens appear here after you start playing.", "Back to library", { continueOpen = false })

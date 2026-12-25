@@ -162,6 +162,10 @@ internal fun discoveryStatusLine(checked: Int, total: Int, updated: String?) =
         }
         scope.launch(Dispatchers.IO) { releaseRepository.setFollowSubscribed(followTarget, enabled) }
     }
+    fun notifySubscriptionChanged(followTarget: DiscoveryTarget, enabled: Boolean) {
+        val text = if (enabled) "Release alerts on for ${followTarget.name}" else "Release alerts off for ${followTarget.name}"
+        Toast.makeText(context.applicationContext, text, Toast.LENGTH_SHORT).show()
+    }
     fun notifyFollowNotificationsOff() {
         followNotificationsNotice = FOLLOW_NOTIFICATIONS_OFF_MESSAGE
         Toast.makeText(context.applicationContext, FOLLOW_NOTIFICATIONS_OFF_MESSAGE, Toast.LENGTH_LONG).show()
@@ -172,7 +176,10 @@ internal fun discoveryStatusLine(checked: Int, total: Int, updated: String?) =
         if (pending != null) {
             applyFollowSubscription(pending)
             if (pending.second && (!granted || !followNotificationsAllowed(context))) notifyFollowNotificationsOff()
-            else followNotificationsNotice = null
+            else {
+                followNotificationsNotice = null
+                notifySubscriptionChanged(pending.first, pending.second)
+            }
         }
     }
     fun requestFollowSubscription(followTarget: DiscoveryTarget, enabled: Boolean) {
@@ -182,7 +189,10 @@ internal fun discoveryStatusLine(checked: Int, total: Int, updated: String?) =
         } else {
             applyFollowSubscription(followTarget to enabled)
             if (enabled && !followNotificationsAllowed(context)) notifyFollowNotificationsOff()
-            else followNotificationsNotice = null
+            else {
+                followNotificationsNotice = null
+                notifySubscriptionChanged(followTarget, enabled)
+            }
         }
     }
     val releaseState by releaseRepository.state.collectAsStateWithLifecycle()
@@ -531,7 +541,8 @@ internal fun discoveryStatusLine(checked: Int, total: Int, updated: String?) =
                                 },
                             ) {
                                 Icon(if (subscribed) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsNone,
-                                    contentDescription = if (subscribed) "Unsubscribe from ${target.kind} notifications" else "Subscribe to ${target.kind} notifications")
+                                    contentDescription = if (subscribed) "Unsubscribe from ${target.kind} notifications" else "Subscribe to ${target.kind} notifications",
+                                    tint = if (subscribed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }

@@ -101,6 +101,10 @@ internal fun relatedTargetFollows(target: DiscoveryTarget, follows: List<Follow>
             withContext(Dispatchers.IO) { releaseRepository.setFollowSubscribed(target, enabled) }
         }
     }
+    fun notifySubscriptionChanged(enabled: Boolean) {
+        val text = if (enabled) "Release alerts on for ${target.name}" else "Release alerts off for ${target.name}"
+        Toast.makeText(context.applicationContext, text, Toast.LENGTH_SHORT).show()
+    }
     fun notifyNotificationsOff() {
         notificationsNotice = FOLLOW_NOTIFICATIONS_OFF_MESSAGE
         Toast.makeText(context.applicationContext, FOLLOW_NOTIFICATIONS_OFF_MESSAGE, Toast.LENGTH_LONG).show()
@@ -111,7 +115,10 @@ internal fun relatedTargetFollows(target: DiscoveryTarget, follows: List<Follow>
         if (pending != null) {
             applySubscription(pending)
             if (pending && (!granted || !followNotificationsAllowed(context))) notifyNotificationsOff()
-            else notificationsNotice = null
+            else {
+                notificationsNotice = null
+                notifySubscriptionChanged(pending)
+            }
         }
     }
     fun requestSubscription(enabled: Boolean) {
@@ -121,7 +128,10 @@ internal fun relatedTargetFollows(target: DiscoveryTarget, follows: List<Follow>
         } else {
             applySubscription(enabled)
             if (enabled && !followNotificationsAllowed(context)) notifyNotificationsOff()
-            else notificationsNotice = null
+            else {
+                notificationsNotice = null
+                notifySubscriptionChanged(enabled)
+            }
         }
     }
     LaunchedEffect(target) {
@@ -203,6 +213,7 @@ internal fun relatedTargetFollows(target: DiscoveryTarget, follows: List<Follow>
                                 Icon(
                                     if (subscribed) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsNone,
                                     contentDescription = if (subscribed) "Unsubscribe from ${target.name} notifications" else "Subscribe to ${target.name} notifications",
+                                    tint = if (subscribed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }

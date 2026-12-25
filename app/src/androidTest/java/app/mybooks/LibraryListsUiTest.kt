@@ -38,6 +38,22 @@ class LibraryListsUiTest {
         compose.runOnIdle { assertEquals(setOf("one", "two"), result) }
     }
 
+    @Test fun creatingNewListInsideBookListsDialogAutoChecksIt() {
+        var result: Set<String>? = null
+        val listsState = androidx.compose.runtime.mutableStateOf(listOf(LibraryList("one", "Weekend")))
+        compose.setContent { AppTheme(ThemeMode.LIGHT) { Surface {
+            BookListsDialog("A book", listsState.value, setOf("one"), {}, { result = it }, { name ->
+                listsState.value = listsState.value + LibraryList("created-id", name)
+            })
+        } } }
+        compose.onNodeWithText("New list").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("Roadtrip")
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Roadtrip").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Done").performClick()
+        compose.runOnIdle { assertEquals(setOf("one", "created-id"), result) }
+    }
+
     @Test fun finishedDisclosureRequiresExplicitReversal() {
         var calls = 0
         compose.setContent { AppTheme(ThemeMode.LIGHT) { Surface { FinishedDisclosure({ calls++ }) } } }

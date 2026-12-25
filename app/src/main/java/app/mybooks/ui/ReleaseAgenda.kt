@@ -202,7 +202,7 @@ internal fun releaseCountdownDays(entry: ReleaseEntry, today: LocalDate): Int? =
         agendaSections(state.entries, state.hidden, languageFilter, todayFor, month)
     }
     val months = (if (released) allSections.released else allSections.recentlyReleased + allSections.upcoming)
-        .mapNotNull(::releaseMonth).distinct().sorted()
+        .mapNotNull(::releaseMonth).distinct().let { if (released) it.sortedDescending() else it.sorted() }
     val recentEntries = if (released) emptyList() else sections.recentlyReleased
     val upcomingEntries = if (released) emptyList() else sections.upcoming
     val entries = if (released) sections.released else emptyList()
@@ -260,7 +260,7 @@ internal fun releaseCountdownDays(entry: ReleaseEntry, today: LocalDate): Int? =
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val group = entry.day?.format(DateTimeFormatter.ofPattern("MMMM yyyy")) ?: if (entry.date?.length == 7) "Month announced" else "Date to be announced"
                     val previous = entries.getOrNull(index - 1)?.let { it.day?.format(DateTimeFormatter.ofPattern("MMMM yyyy")) ?: if (it.date?.length == 7) "Month announced" else "Date to be announced" }
-                    if (index == 1 || group != previous) Text(if (index == 1) "Later · $group" else group, style = MaterialTheme.typography.titleMedium)
+                    if (index == 0 || group != previous) Text(group, style = MaterialTheme.typography.titleSmall)
                     ReleaseCard(entry, index == 0, !released, entry.key in state.reminders, todayFor(entry), { onOpen(entry) }, { reminderEntry = entry }, { onHide(entry.key) })
                 }
             }

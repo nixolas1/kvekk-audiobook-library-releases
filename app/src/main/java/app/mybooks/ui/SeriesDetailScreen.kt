@@ -131,7 +131,8 @@ internal fun seriesOverview(target: DiscoveryTarget, candidates: List<CatalogBoo
                                 },
                             ) {
                                 Icon(if (subscribed) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsNone,
-                                    contentDescription = if (subscribed) "Unsubscribe from series notifications" else "Subscribe to series notifications")
+                                    contentDescription = if (subscribed) "Unsubscribe from series notifications" else "Subscribe to series notifications",
+                                    tint = if (subscribed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                         Spacer(Modifier.weight(1f))
@@ -145,7 +146,11 @@ internal fun seriesOverview(target: DiscoveryTarget, candidates: List<CatalogBoo
                     }
                     val playable = overview.playable
                     val next = overview.next
-                    if (playable != null || next != null) Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.medium) {
+                    if (playable != null || next != null) Surface(
+                        onClick = { if (playable != null) onPlay(playable) else onOpenBook(next!!) },
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
                         Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             val selected = playable?.discoveryBook() ?: next!!.book
                             NaturalCover(selected.title, selected.coverUrl, Modifier.width(72.dp), maxHeight = 100.dp)

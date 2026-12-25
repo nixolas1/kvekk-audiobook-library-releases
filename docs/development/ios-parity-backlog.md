@@ -58,6 +58,7 @@ Android branch `fix/listener-batch-2026-12` (`2fd6535..35f1616`, 14 listener fix
 - [ ] Adopt leading-number and identical chapter-title normalization (preserving named/structural headings), fuller book summaries with conservative `bestDescription` ranking, and past-30-day recent releases in Coming up / Agenda.
 - [ ] Add followed author/series release notification subscriptions (platform-appropriate scheduling with scope/language filtering) and keep book samples playing in a mini-player while browsing.
 - [ ] Pull shared `SeriesWorkMerge` alias-only duplicate merging and `CatalogBook.purchasedAt`, plus evaluate platform-equivalent encrypted Audible play-first/background conversion, chunked/ranged/long native transfer resilience, and Goodreads HTTP 202 cached-config backoff with an external Goodreads link.
+- [ ] Move frog customization under **Profile → Appearance & storage**, add a primary **Start listening** / **Continue listening** CTA inside active converting download cards, and align UX polish across Library Home (Recently released opens book details + agenda link, Continue listening card opens details with trailing Play button, Display menu exits Home, shared `isRecentRelease`), Add to list auto-checking newly created lists, Release Agenda month sorting/headers, follow-alert bell tint/toasts/notification copy, and clickable Series detail hero card.
 
 ## IOS-FROG-20261216 — Profile avatar and rewards
 
