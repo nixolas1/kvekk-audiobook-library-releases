@@ -242,7 +242,8 @@ class AudibleSourceTest {
     // ---- library ----
     private val libraryJson = """{"items":[
       {"asin":"B002V02KPU","title":"Dune","authors":[{"name":"Frank Herbert"}],"series":[{"title":"Dune","sequence":"1"}],
-       "product_images":{"500":"https://m.media-amazon.com/images/I/x.jpg"},"publisher_summary":"<p>Spice &amp; sand</p>"},
+       "product_images":{"500":"https://m.media-amazon.com/images/I/x.jpg"},"publisher_summary":"<p>Spice &amp; sand</p>",
+       "purchase_date":"2024-03-09T14:36:31.318+00:00"},
       {"asin":"bad","title":"Skipped"},{"asin":"B0000000AB","title":""}]}"""
 
     @Test fun libraryParsesAndSendsSignedRequestForMarketHost() {
@@ -254,6 +255,7 @@ class AudibleSourceTest {
         assertEquals("audible.owned", b.sourceId); assertEquals("B002V02KPU", b.id)
         assertEquals("Frank Herbert", b.author); assertEquals("Dune #1", b.series)
         assertEquals("Spice & sand", b.description); assertTrue(b.coverUrl!!.startsWith("https://"))
+        assertEquals(java.time.Instant.parse("2024-03-09T14:36:31.318Z").toEpochMilli(), b.purchasedAt)
         val rec = server.takeRequest()
         assertTrue(rec.path!!.startsWith("/1.0/library?"))
         assertEquals("ADP", rec.getHeader("x-adp-token")); assertNotNull(rec.getHeader("x-adp-signature"))

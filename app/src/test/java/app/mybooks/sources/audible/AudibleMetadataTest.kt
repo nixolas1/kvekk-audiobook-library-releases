@@ -1,5 +1,6 @@
 package app.mybooks.sources.audible
 
+import app.mybooks.sources.CatalogBook
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -70,5 +71,23 @@ class AudibleMetadataTest {
         assertEquals("T", parse("").title)
         assertEquals("T", parse(""","subtitle":"null"""").title)
         assertEquals("T: Null", parse(""","subtitle":"Null"""").title)
+    }
+    @Test fun purchaseDateReadsInstantsOffsetsAndBareDatesWithoutInventingOne() {
+        fun at(raw: String) = parse(""","purchase_date":"$raw"""").purchasedAt
+        fun instant(text: String) = java.time.Instant.parse(text).toEpochMilli()
+        fun midnight(text: String) = java.time.LocalDate.parse(text).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        assertEquals(instant("2024-03-09T14:36:31.318Z"), at("2024-03-09T14:36:31.318+00:00"))
+        assertEquals(instant("2024-03-09T14:36:31Z"), at("2024-03-09T14:36:31Z"))
+        assertEquals(instant("2024-03-09T12:36:31Z"), at("2024-03-09T14:36:31+02:00"))
+        assertEquals(instant("2024-03-09T14:36:31Z"), at("2024-03-09T14:36:31+0000"))
+        assertEquals(midnight("2016-04-10"), at("2016-04-10"))
+        assertNull(parse("").purchasedAt)
+        assertNull(parse(""","purchase_date":null""").purchasedAt)
+        listOf("soon", "2024-13-40", "2024-03-09T14:36", "2024-03-09T14:36:31", "null").forEach { assertNull(it, at(it)) }
+    }
+    @Test fun cachedCatalogJsonWithoutPurchaseInstantStillDecodes() {
+        val book = kotlinx.serialization.json.Json.decodeFromString(CatalogBook.serializer(),
+            """{"sourceId":"audible.owned","id":"B000000001","title":"T","author":"A"}""")
+        assertNull(book.purchasedAt)
     }
 }

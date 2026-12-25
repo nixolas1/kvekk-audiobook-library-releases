@@ -339,7 +339,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
         } }
         fun refreshAudibleLibrary() { task {
             val remote = app.sources.audibleLibrary()
-            app.library.mergeSourceBooks(remote.map { it.libraryBook() }, setOf("audible", AudibleSource.LIBRARY_SOURCE_ID))
+            app.library.mergeSourceBooks(remote.map { it.sourceLibraryBook() }, setOf("audible", AudibleSource.LIBRARY_SOURCE_ID))
             message("Audible library refreshed")
         } }
         var pendingDownload by remember { mutableStateOf<PendingBookDownload?>(null) }
@@ -574,7 +574,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                     }
                     if (!deviceOnly && !cloudOnly && app.sources.audible.signedInMarket() != null) steps += "Audible" to {
                         val remote = app.sources.audibleLibrary()
-                        app.library.mergeSourceBooks(remote.map { it.libraryBook() }, setOf("audible", AudibleSource.LIBRARY_SOURCE_ID))
+                        app.library.mergeSourceBooks(remote.map { it.sourceLibraryBook() }, setOf("audible", AudibleSource.LIBRARY_SOURCE_ID))
                         "Audible library refreshed."
                     }
                     if (!deviceOnly && app.audiobookshelf.state.value.connection?.connected == true) steps += "Audiobookshelf" to {
@@ -835,7 +835,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                             onSignOut = { id -> task { app.sources.signOut(id); message("Signed out") } },
                             publicLibrarySources = sources.filter { app.sources.supportsPublicLibrary(it.id) }.map { it.id }.toSet(),
                             onPublicLibrary = { publicLibrarySource = it },
-                            onSyncAudible = { task { val remote = app.sources.audibleLibrary(); app.library.mergeSourceBooks(remote.map { it.libraryBook() }, setOf("audible", AudibleSource.LIBRARY_SOURCE_ID)); message("Synced ${remote.size} Audible books"); libraryDownloads = false; tab = 0 } },
+                            onSyncAudible = { task { val remote = app.sources.audibleLibrary(); app.library.mergeSourceBooks(remote.map { it.sourceLibraryBook() }, setOf("audible", AudibleSource.LIBRARY_SOURCE_ID)); message("Synced ${remote.size} Audible books"); libraryDownloads = false; tab = 0 } },
                             onMarketplace = { marketplaceOpen = true }, onInstall = { sourcePicker.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }, onRemove = { id -> task { withContext(Dispatchers.IO) { app.sources.remove(id) } } },
                             libbyCardCount = libbyCards.size, libbyLibraryCount = libbyLibraries.size)
                         "Languages" -> LanguageSettingsScreen()
@@ -1339,6 +1339,8 @@ private fun CatalogBook.libraryBook() = Book(title = title, author = author, des
     sourceId = sourceId, sourceBookId = id, series = series,
     durationMs = durationMs, sizeBytes = sizeBytes, releaseDate = releaseDate, narrator = narrator)
 
+/** A refreshed library row carries the provider's purchase instant so a new purchase ranks first in "Newest added". */
+private fun CatalogBook.sourceLibraryBook() = SourceLibraryBook(libraryBook(), purchasedAt)
 
 private fun CatalogBook.relatedSourceIds(): Set<String> =
     if (sourceId in setOf("audible", AudibleSource.LIBRARY_SOURCE_ID)) setOf("audible", AudibleSource.LIBRARY_SOURCE_ID) else setOf(sourceId)
