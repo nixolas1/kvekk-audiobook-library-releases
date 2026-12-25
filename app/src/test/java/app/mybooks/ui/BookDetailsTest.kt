@@ -203,4 +203,11 @@ class BookDetailsTest {
         assertEquals(ContributorSlice(anthology.take(3), 18), contributorSlice(anthology, expanded = false))
         assertEquals(ContributorSlice(anthology, 0), contributorSlice(anthology, expanded = true))
     }
+
+    @Test fun collapsedContributorToggleShowsTheWholeListCount() {
+        val four = (1..4).map { "Name $it" }
+        assertEquals("Show all (4)", contributorToggleLabel(four, expanded = false))
+        assertEquals("Show all (9)", contributorToggleLabel((1..9).map { "Name $it" }, expanded = false))
+        assertEquals("Show less", contributorToggleLabel(four, expanded = true))
+    }
 }

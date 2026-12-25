@@ -28,13 +28,17 @@ data class CatalogGroup(val key: String, val book: CatalogBook, val offers: List
     }
 }
 
+/** Sources whose text is a catalog or generated blurb rather than a publisher summary for the recording. */
+internal fun isMetadataCatalogSource(sourceId: String): Boolean =
+    sourceId in setOf("goodreads", AudiobookDbSource.ID, "org.openlibrary.metadata", "librarything")
+
 fun groupCatalog(books: List<CatalogBook>): List<CatalogGroup> = books.distinctBy { it.sourceId to it.id }
     .groupBy(::catalogWorkKey).flatMap { (key, offers) -> splitConflictingPositions(key, offers) }.map { (key, offers) ->
         val primary = offers.maxBy { (if (it.coverUrl != null) 4 else 0) + (if (it.description.isNotBlank()) 2 else 0) + (if (it.durationMs > 0) 1 else 0) }
         val seriesTexts = offers.mapNotNull { it.series?.takeIf(String::isNotBlank) }
         val display = primary.copy(
             coverUrl = primary.coverUrl ?: offers.firstNotNullOfOrNull { it.coverUrl },
-            description = TextSanitizer.bestDescription(offers.map { it.description }),
+            description = TextSanitizer.bestWorkDescription(offers, ::isMetadataCatalogSource),
             series = primary.series ?: seriesTexts.firstOrNull { SearchRanking.seriesPosition(it) != null } ?: seriesTexts.firstOrNull(),
             goodreadsRating = offers.firstNotNullOfOrNull { it.goodreadsRating },
             goodreadsRatingCount = offers.firstNotNullOfOrNull { it.goodreadsRatingCount },

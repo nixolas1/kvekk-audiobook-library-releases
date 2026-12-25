@@ -146,6 +146,10 @@ internal fun contributorSlice(names: List<String>, expanded: Boolean): Contribut
     if (expanded || names.size <= COLLAPSED_CONTRIBUTOR_LIMIT) ContributorSlice(names, 0)
     else ContributorSlice(names.take(COLLAPSED_CONTRIBUTOR_LIMIT), names.size - COLLAPSED_CONTRIBUTOR_LIMIT)
 
+/** The toggle advertises the whole list, not just the names currently hidden. */
+internal fun contributorToggleLabel(names: List<String>, expanded: Boolean): String =
+    if (expanded) "Show less" else "Show all (${names.size})"
+
 @Composable internal fun BookDetailHeader(book: CatalogBook, onBrowseTarget: (DiscoveryTarget) -> Unit, sample: @Composable () -> Unit = {}) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         NaturalCover(book.title, book.coverUrl, Modifier.widthIn(max = 176.dp), maxHeight = 200.dp)
@@ -212,7 +216,7 @@ internal fun contributorSlice(names: List<String>, expanded: Boolean): Contribut
         }
         if (names.size > COLLAPSED_CONTRIBUTOR_LIMIT) {
             TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {
-                Text(if (expanded) "Show less" else "Show all (${slice.hiddenCount})")
+                Text(contributorToggleLabel(names, expanded))
             }
         }
     }
@@ -439,7 +443,7 @@ internal fun detailNextInSeries(seed: CatalogBook, candidates: List<CatalogBook>
             audibleRating = audible?.audibleRating ?: group.book.audibleRating,
             audibleRatingCount = audible?.audibleRatingCount ?: group.book.audibleRatingCount,
             audibleUrl = audible?.audibleUrl ?: group.book.audibleUrl,
-            description = TextSanitizer.bestDescription(matched.map { it.description } + baseBook.description),
+            description = TextSanitizer.bestWorkDescription(listOf(baseBook) + matched, ::isMetadataOnly),
             goodreadsRating = matched.firstNotNullOfOrNull { it.goodreadsRating },
             goodreadsRatingCount = matched.firstNotNullOfOrNull { it.goodreadsRatingCount },
             goodreadsUrl = matched.firstNotNullOfOrNull { it.goodreadsUrl }), offers = matched)

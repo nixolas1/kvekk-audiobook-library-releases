@@ -95,4 +95,27 @@ class TextSanitizerTest {
         assertEquals("c".repeat(50), TextSanitizer.bestDescription(listOf(summary, "c".repeat(50))))
         assertEquals(summary, TextSanitizer.bestDescription(listOf(summary, "c".repeat(49))))
     }
+
+    @Test fun stripsPairedInlineMarkdownAsterisksOnly() {
+        assertEquals("The Sandman: Act II", TextSanitizer.description("*The Sandman: Act II*"))
+        assertEquals("Bold", TextSanitizer.description("**Bold**"))
+        assertEquals("Bold and italic prose.", TextSanitizer.description("**Bold** and *italic* prose."))
+        assertEquals("The Sandman: Act II\n\nFrom the author.", TextSanitizer.description("<i>The Sandman: Act II</i><br>*From the author.*"))
+        assertEquals("2 * 3 = 6", TextSanitizer.description("2 * 3 = 6"))
+        assertEquals("* Bullet item", TextSanitizer.description("* Bullet item"))
+        assertEquals("f**k", TextSanitizer.description("f**k"))
+    }
+
+    @Test fun bestWorkDescriptionPrefersACompleteAudioSummaryAndLetsMetadataFillGaps() {
+        val publisher = CatalogBook("audible", "a", "Title", "Author", description = "The complete publisher summary.")
+        val blurb = CatalogBook("goodreads", "g", "Title", "Author", description = "A longer generated catalog blurb. ".repeat(10).trim())
+        val metadataOnly = { sourceId: String -> sourceId == "goodreads" }
+        assertTrue(blurb.description.length > publisher.description.length)
+        assertEquals(publisher.description, TextSanitizer.bestWorkDescription(listOf(blurb, publisher), metadataOnly))
+        assertEquals(publisher.description, TextSanitizer.bestWorkDescription(listOf(publisher, blurb.copy(description = "Short...")), metadataOnly))
+        assertEquals(blurb.description, TextSanitizer.bestWorkDescription(listOf(publisher.copy(description = ""), blurb), metadataOnly))
+        assertEquals(blurb.description, TextSanitizer.bestWorkDescription(listOf(publisher.copy(description = "Cut off..."), blurb), metadataOnly))
+        assertEquals("Cut off...", TextSanitizer.bestWorkDescription(listOf(publisher.copy(description = "Cut off..."), blurb.copy(description = "")), metadataOnly))
+        assertEquals("", TextSanitizer.bestWorkDescription(emptyList(), metadataOnly))
+    }
 }

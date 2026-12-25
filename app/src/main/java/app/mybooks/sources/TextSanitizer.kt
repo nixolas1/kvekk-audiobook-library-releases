@@ -24,6 +24,9 @@ object TextSanitizer {
     }
     private val spaceRegex = Regex("\\s+")
     private val entities = mapOf("&amp;" to "&", "&lt;" to "<", "&gt;" to ">", "&quot;" to "\"", "&#39;" to "'", "&nbsp;" to " ")
+    /** Paired `**bold**` / `*italic*` markers only when the delimiters stand clear of a word, so `f**k`, `2 * 3 = 6` and `* bullets` are left alone. */
+    private val boldMarkdown = Regex("(?<![\\p{L}\\p{N}*])\\*\\*(?!\\s)([^*\\n]+?)(?<!\\s)\\*\\*(?![\\p{L}\\p{N}*])")
+    private val italicMarkdown = Regex("(?<![\\p{L}\\p{N}*])\\*(?!\\s)([^*\\n]+?)(?<!\\s)\\*(?![\\p{L}\\p{N}*])")
 
     private val refusalStart = Regex(
         "^(i can't|i cannot|i won't|i am unable to|i'm unable to) (rewrite|write|provide|help|create|generate|summarize|summarise|paraphrase|describe|produce)\\b" +
@@ -70,6 +73,14 @@ object TextSanitizer {
     fun bestDescription(candidates: Iterable<String>): String = candidates.filter { it.isNotBlank() }
         .maxWithOrNull(compareBy<String> { completenessLength(it) }.thenBy { !isTruncatedSnippet(it) }).orEmpty()
 
+    /** A whole summary from an audio provider is the publisher's text for the recording; a longer catalog or generated blurb only fills a missing or cut-off one. */
+    fun bestWorkDescription(offers: List<CatalogBook>, metadataOnly: (String) -> Boolean): String {
+        val (metadata, audio) = offers.partition { metadataOnly(it.sourceId) }
+        val audioBest = bestDescription(audio.map { it.description })
+        if (audioBest.isNotBlank() && !isTruncatedSnippet(audioBest)) return audioBest
+        return bestDescription(audio.map { it.description } + metadata.map { it.description })
+    }
+
     /** Preserve publisher paragraph boundaries while decoding and removing markup. */
     fun paragraphs(raw: String?): String {
         val text = raw?.take(MAX_INPUT) ?: return ""
@@ -90,8 +101,13 @@ object TextSanitizer {
             }
         }.replace("\r\n", "\n").replace('\r', '\n')
         return blocks.split(Regex("\\n[ \\t]*\\n+"))
-            .map { org.jsoup.Jsoup.parseBodyFragment(it).text().trim() }
+            .map { stripInlineMarkdown(org.jsoup.Jsoup.parseBodyFragment(it).text().trim()) }
             .filter { it.isNotEmpty() }.joinToString("\n\n")
+    }
+
+    private fun stripInlineMarkdown(text: String): String {
+        val bold = boldMarkdown.replace(text) { it.groupValues[1] }
+        return italicMarkdown.replace(bold) { it.groupValues[1] }
     }
 
     /** A marker alone could appear in legitimate prose; require an assistant-style cue too. */
