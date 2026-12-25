@@ -37,6 +37,7 @@ ios/NativeTorrent/Frameworks/
 .agents/skills/*
 !.agents/skills/README.md
 !.agents/skills/unslop/
+!.agents/skills/feature-audit/
 .claude/
 .codex/
 .cursor/
