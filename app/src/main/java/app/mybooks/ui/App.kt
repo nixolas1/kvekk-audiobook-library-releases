@@ -740,7 +740,16 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.background))
         }, bottomBar = {
             Column {
-                if (player.bookId != null) MiniPlayer(player, playerBook, { if (playerOpen) frozenMiniPosition else position.value }, onClick = { playerOpen = true }, onToggle = playback::toggle, onRewind = { playback.skip(-SeekPreference.get(context).state.value.backSeconds * 1000L) }, onCoverBounds = { miniCoverBounds = it }, hideCover = playerCovering, onContainerBounds = { miniPlayerBounds = it }, dragModifier = Modifier.playerMiniSheetDrag(playerSheetState) { playerOpen = true }, onCoverTint = { playerArtworkTint = it })
+                val previewController = LocalBookPreviews.current
+                val previewState = if (previewController != null) previewController.state.collectAsStateWithLifecycle().value else BookPreviewState()
+                if (previewState.active && !playerCovering) SampleMiniPlayer(previewState,
+                    onClick = {
+                        previewState.book?.let { sample ->
+                            detail = null
+                            catalogDetail = CatalogGroup(catalogWorkKey(sample), sample, listOf(sample))
+                        }
+                    }, onToggle = { previewController?.toggleCurrent() }, onDismiss = { previewController?.dismiss() })
+                else if (player.bookId != null) MiniPlayer(player, playerBook, { if (playerOpen) frozenMiniPosition else position.value }, onClick = { playerOpen = true }, onToggle = playback::toggle, onRewind = { playback.skip(-SeekPreference.get(context).state.value.backSeconds * 1000L) }, onCoverBounds = { miniCoverBounds = it }, hideCover = playerCovering, onContainerBounds = { miniPlayerBounds = it }, dragModifier = Modifier.playerMiniSheetDrag(playerSheetState) { playerOpen = true }, onCoverTint = { playerArtworkTint = it })
                 bottomNavigation(Modifier.graphicsLayer { alpha = if (playerCovering) 0f else 1f })
             }
         }) { padding ->

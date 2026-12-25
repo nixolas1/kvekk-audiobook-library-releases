@@ -19,7 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.mybooks.playback.BookPreviewPlayer
 import app.mybooks.playback.PlaybackConnection
 
-private val LocalBookPreviews = staticCompositionLocalOf<BookPreviewPlayer?> { null }
+internal val LocalBookPreviews = staticCompositionLocalOf<BookPreviewPlayer?> { null }
 private val LocalPreviewOwner = staticCompositionLocalOf<Any?> { null }
 
 /** One host owns every detail sample; normal audiobook playback remains a separate session. */
@@ -28,7 +28,7 @@ private val LocalPreviewOwner = staticCompositionLocalOf<Any?> { null }
     val previews = remember(playback) { BookPreviewPlayer(context, playback::pause) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val main by playback.stable.collectAsStateWithLifecycle()
-    LaunchedEffect(main.playing) { if (main.playing) previews.stop() }
+    LaunchedEffect(main.playing, main.loading) { if (main.playing || main.loading) previews.stop() }
     DisposableEffect(previews, lifecycle) {
         previews.setForeground(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
         val observer = LifecycleEventObserver { _, event ->
@@ -52,14 +52,11 @@ private val LocalPreviewOwner = staticCompositionLocalOf<Any?> { null }
     CompositionLocalProvider(LocalPreviewOwner provides owner, content = content)
 }
 
-@Composable internal fun BookPreviewAction(recordingKey: String, url: String, modifier: Modifier = Modifier) {
+@Composable internal fun BookPreviewAction(recordingKey: String, url: String, title: String = "", author: String = "", coverUrl: String? = null, book: app.mybooks.sources.CatalogBook? = null, modifier: Modifier = Modifier) {
     val previews = LocalBookPreviews.current ?: return
     val owner = LocalPreviewOwner.current ?: return
     val state by previews.state.collectAsStateWithLifecycle()
     val selected = state.recordingKey == recordingKey
-    DisposableEffect(previews, owner, recordingKey, url) {
-        onDispose { previews.stop(owner, recordingKey) }
-    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val status = when {
             selected && state.loading -> "Loading sample"
@@ -68,7 +65,7 @@ private val LocalPreviewOwner = staticCompositionLocalOf<Any?> { null }
             selected && state.error != null -> "Sample unavailable"
             else -> "Sample stopped"
         }
-        OutlinedButton(onClick = { previews.toggle(owner, recordingKey, url) }, modifier = Modifier.semantics { stateDescription = status }) {
+        OutlinedButton(onClick = { previews.toggle(owner, recordingKey, url, title, author, coverUrl, book) }, modifier = Modifier.semantics { stateDescription = status }) {
             if (selected && state.loading) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             else Icon(if (selected && state.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null)
             Spacer(Modifier.width(6.dp))
