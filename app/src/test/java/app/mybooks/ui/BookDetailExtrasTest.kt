@@ -18,6 +18,17 @@ class BookDetailExtrasTest {
         assertEquals(book, detailRecordingExtras(book, book.copy(sourceId = "other", priceLabel = "USD 1.00")))
     }
 
+    @Test fun exactDetailDescriptionFillsGapsAndUpgradesTruncatedSnippetsWithoutBorrowingAnotherRecording() {
+        val full = "The complete publisher summary that the detail page returned."
+        val snippet = "A longer search snippet that the catalog cut off mid-sentence because the list view only shows..."
+        assertEquals(full, detailRecordingExtras(offer("librofm", "isbn"), offer("librofm", "isbn").copy(description = full)).description)
+        assertEquals(full, detailRecordingExtras(offer("librofm", "isbn").copy(description = "Spice and…"), offer("librofm", "isbn").copy(description = full)).description)
+        assertEquals(full, detailRecordingExtras(offer("librofm", "isbn").copy(description = full), offer("librofm", "isbn").copy(description = snippet)).description)
+        assertEquals(snippet, detailRecordingExtras(offer("librofm", "isbn").copy(description = snippet), offer("librofm", "isbn").copy(description = "")).description)
+        assertEquals("", detailRecordingExtras(offer("librofm", "isbn").copy(description = ""), offer("librofm", "other").copy(description = "Other recording")).description)
+        assertEquals("", detailRecordingExtras(offer("librofm", "isbn").copy(description = ""), offer("kobo", "isbn").copy(description = "Other source")).description)
+    }
+
     @Test fun samplesPreferExactPrimaryThenSourceOrderWithoutChangingRecordingFacts() {
         val primary = offer("audible", "asin").copy(narrator = "First narrator", durationMs = 1_000)
         val alternative = offer("librofm", "isbn").copy(narrator = "Other narrator", durationMs = 2_000)

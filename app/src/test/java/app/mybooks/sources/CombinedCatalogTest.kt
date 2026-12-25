@@ -26,6 +26,16 @@ class CombinedCatalogTest {
         assertEquals(4.8, group.displayOffer(owned).audibleRating!!, 0.001)
     }
 
+    @Test fun workDescriptionPrefersACompleteSummaryOverALongerTruncatedSnippet() {
+        val complete = book("audible").copy(description = "The complete publisher summary.")
+        val snippet = book("goodreads").copy(description = "A longer search snippet that the catalog cut off mid-sentence because the list view only shows...")
+        assertEquals(complete.description, groupCatalog(listOf(snippet, complete)).single().book.description)
+        assertEquals(snippet.description, groupCatalog(listOf(book("audible").copy(description = "Short..."), snippet)).single().book.description)
+        val group = groupCatalog(listOf(book("librofm").copy(description = "Spice and…"), complete)).single()
+        assertEquals(complete.description, group.displayOffer(group.offers.first { it.sourceId == "librofm" }).description)
+        assertEquals(complete.description, groupCatalog(listOf(complete)).single().displayOffer(complete.copy(description = "")).description)
+    }
+
     @Test fun doesNotMergeSequelsDifferentAuthorsOrUnknownAuthors() {
         assertEquals(5, groupCatalog(listOf(book("a"), book("b", "Artificial Condition"), book("c", author = "Another Author"), book("d", author = ""), book("e", author = ""))).size)
     }

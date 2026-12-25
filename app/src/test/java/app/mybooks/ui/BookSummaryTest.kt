@@ -22,4 +22,11 @@ class BookSummaryTest {
         val text = "a long sentence ".repeat(70).trim()
         assertEquals(text, readableBookSummary(text))
     }
+    @Test fun keepsTypographicPunctuationAndLongFlattenedSummariesInFull() {
+        val sentence = "Despite this—or maybe because of it—the “Kings’ Eat” stands in the city’s heart. "
+        val text = sentence.repeat(120).trim()
+        assertTrue(text.length > 4000)
+        assertEquals(text, readableBookSummary(text).replace("\n\n", " "))
+        assertEquals("It—he said—’counts.’", readableBookSummary("It—he said—’counts.’"))
+    }
 }

@@ -60,6 +60,7 @@ import kotlinx.coroutines.sync.withPermit
 internal fun detailRecordingExtras(offer: CatalogBook, detail: CatalogBook): CatalogBook {
     if (offer.sourceId != detail.sourceId || offer.id != detail.id) return offer
     return offer.copy(priceLabel = detail.priceLabel ?: offer.priceLabel, preview = detail.preview ?: offer.preview,
+        description = TextSanitizer.bestDescription(listOf(offer.description, detail.description)),
         booksellerRecommendations = detail.booksellerRecommendations.ifEmpty { offer.booksellerRecommendations })
 }
 
@@ -438,7 +439,7 @@ internal fun detailNextInSeries(seed: CatalogBook, candidates: List<CatalogBook>
             audibleRating = audible?.audibleRating ?: group.book.audibleRating,
             audibleRatingCount = audible?.audibleRatingCount ?: group.book.audibleRatingCount,
             audibleUrl = audible?.audibleUrl ?: group.book.audibleUrl,
-            description = (matched.map { it.description } + baseBook.description).maxByOrNull { it.length }.orEmpty(),
+            description = TextSanitizer.bestDescription(matched.map { it.description } + baseBook.description),
             goodreadsRating = matched.firstNotNullOfOrNull { it.goodreadsRating },
             goodreadsRatingCount = matched.firstNotNullOfOrNull { it.goodreadsRatingCount },
             goodreadsUrl = matched.firstNotNullOfOrNull { it.goodreadsUrl }), offers = matched)
