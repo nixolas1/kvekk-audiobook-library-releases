@@ -10,6 +10,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import app.mybooks.sources.CatalogBook
 import java.net.URI
 
 internal data class BookPreviewState(
@@ -20,19 +21,93 @@ internal data class BookPreviewState(
     val durationMs: Long = 0,
     val positionMs: Long = 0,
     val error: String? = null,
-)
+    val title: String = "",
+    val author: String = "",
+    val coverUrl: String? = null,
+    val book: CatalogBook? = null,
+) {
+    val active: Boolean get() = recordingKey != null && (loading || playing || paused)
+}
+
+internal interface PreviewPlaybackEngine {
+    interface Listener {
+        fun onPlaybackStateChanged(playbackState: Int)
+        fun onIsPlayingChanged(isPlaying: Boolean)
+        fun onInterrupted()
+        fun onError()
+    }
+
+    val isPlaying: Boolean
+    val playWhenReady: Boolean
+    val playbackState: Int
+    val duration: Long
+    val currentPosition: Long
+
+    fun setListener(listener: Listener)
+    fun load(url: String)
+    fun play()
+    fun pause()
+    fun release()
+}
+
+private class ExoPlayerPreviewEngine(private val player: ExoPlayer) : PreviewPlaybackEngine {
+    override val isPlaying: Boolean get() = player.isPlaying
+    override val playWhenReady: Boolean get() = player.playWhenReady
+    override val playbackState: Int get() = player.playbackState
+    override val duration: Long get() = player.duration
+    override val currentPosition: Long get() = player.currentPosition
+
+    override fun setListener(listener: PreviewPlaybackEngine.Listener) {
+        player.setAudioAttributes(
+            AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(),
+            true,
+        )
+        player.setHandleAudioBecomingNoisy(true)
+        player.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) = listener.onPlaybackStateChanged(playbackState)
+            override fun onIsPlayingChanged(isPlaying: Boolean) = listener.onIsPlayingChanged(isPlaying)
+            override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+                if (playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) listener.onInterrupted()
+            }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady && reason in setOf(
+                        Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS,
+                        Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY,
+                    )
+                ) listener.onInterrupted()
+            }
+            override fun onPlayerError(error: PlaybackException) = listener.onError()
+        })
+    }
+
+    override fun load(url: String) {
+        player.setMediaItem(MediaItem.Builder().setUri(url).setMediaId("preview").build())
+        player.prepare()
+    }
+
+    override fun play() = player.play()
+    override fun pause() = player.pause()
+    override fun release() = player.release()
+}
 
 /** A foreground sample has no audiobook session, repository, notification or persistent media identity. */
-internal class BookPreviewPlayer(
-    context: Context,
+internal class BookPreviewPlayer internal constructor(
     private val pauseAudiobook: () -> Unit,
-    private val createPlayer: () -> ExoPlayer = { ExoPlayer.Builder(context.applicationContext).build() },
+    private val createEngine: () -> PreviewPlaybackEngine,
+    dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
 ) {
+    constructor(
+        context: Context,
+        pauseAudiobook: () -> Unit,
+        createPlayer: () -> ExoPlayer = { ExoPlayer.Builder(context.applicationContext).build() },
+    ) : this(pauseAudiobook, { ExoPlayerPreviewEngine(createPlayer()) })
+
     private val mutable = MutableStateFlow(BookPreviewState())
     val state = mutable.asStateFlow()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val owners = mutableListOf<Any>()
-    private var player: ExoPlayer? = null
+    private var player: PreviewPlaybackEngine? = null
     private var ticker: Job? = null
     private var foreground = true
     private var released = false
@@ -40,18 +115,16 @@ internal class BookPreviewPlayer(
 
     fun enter(owner: Any) {
         if (released || owner in owners) return
-        stop()
         owners.add(owner)
     }
     fun leave(owner: Any) {
-        if (owners.lastOrNull() === owner) stop()
         owners.remove(owner)
     }
     fun setForeground(value: Boolean) {
         foreground = value
         if (!value) stop()
     }
-    fun toggle(owner: Any, recordingKey: String, url: String) {
+    fun toggle(owner: Any, recordingKey: String, url: String, title: String = "", author: String = "", coverUrl: String? = null, book: CatalogBook? = null) {
         if (released || !foreground || owners.lastOrNull() !== owner) return
         if (mutable.value.recordingKey == recordingKey) {
             when {
@@ -66,27 +139,18 @@ internal class BookPreviewPlayer(
             return
         }
         pauseAudiobook()
-        mutable.value = BookPreviewState(recordingKey, loading = true)
+        mutable.value = BookPreviewState(recordingKey, loading = true, title = title, author = author, coverUrl = coverUrl, book = book)
         try {
-            val engine = player ?: createPlayer().also { created ->
+            val engine = player ?: createEngine().also { created ->
                 player = created
-                created.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(), true)
-                created.setHandleAudioBecomingNoisy(true)
-                created.addListener(object : Player.Listener {
+                created.setListener(object : PreviewPlaybackEngine.Listener {
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         if (stopping) return
                         if (playbackState == Player.STATE_ENDED) stop() else publish()
                     }
                     override fun onIsPlayingChanged(isPlaying: Boolean) { if (!stopping) publish() }
-                    override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
-                        if (!stopping && playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) stop()
-                    }
-                    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                        if (!stopping && !playWhenReady && reason in setOf(Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS,
-                                Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY)) stop()
-                    }
-                    override fun onPlayerError(error: PlaybackException) {
+                    override fun onInterrupted() { if (!stopping) stop() }
+                    override fun onError() {
                         if (stopping) return
                         val key = mutable.value.recordingKey
                         stop()
@@ -94,8 +158,7 @@ internal class BookPreviewPlayer(
                     }
                 })
             }
-            engine.setMediaItem(MediaItem.Builder().setUri(url).setMediaId("preview").build())
-            engine.prepare()
+            engine.load(url)
             engine.play()
             publish()
         } catch (_: Exception) {
@@ -103,6 +166,15 @@ internal class BookPreviewPlayer(
             mutable.value = BookPreviewState(recordingKey, error = "Could not play this sample. Try again.")
         }
     }
+    fun toggleCurrent() {
+        if (released || !foreground || !mutable.value.active) return
+        when {
+            mutable.value.loading -> stop()
+            mutable.value.playing -> { player?.pause(); publish() }
+            mutable.value.paused -> { pauseAudiobook(); player?.play(); publish() }
+        }
+    }
+    fun dismiss() = stop()
     private fun publish() {
         val engine = player ?: return
         if (mutable.value.recordingKey == null) return
@@ -119,9 +191,6 @@ internal class BookPreviewPlayer(
     private fun publishPosition() {
         val engine = player ?: return
         if (mutable.value.playing) mutable.value = mutable.value.copy(positionMs = engine.currentPosition.coerceAtLeast(0))
-    }
-    fun stop(owner: Any, recordingKey: String) {
-        if (owners.lastOrNull() === owner && mutable.value.recordingKey == recordingKey) stop()
     }
     fun stop() {
         if (stopping) return

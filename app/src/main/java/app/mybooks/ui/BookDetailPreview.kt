@@ -33,7 +33,17 @@ private fun previewRecordingKey(preview: AudioPreview) = "${preview.sourceId}:${
     var menuOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(top = 12.dp).testTag("book-detail-preview"), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BookPreviewAction(previewRecordingKey(preview), preview.url)
+            val sampleTitle = selected.title.ifBlank { book.title }
+            val sampleAuthor = selected.author.ifBlank { book.author }
+            val sampleCover = selected.coverUrl?.takeIf { it.isNotBlank() } ?: book.coverUrl
+            BookPreviewAction(
+                previewRecordingKey(preview),
+                preview.url,
+                sampleTitle,
+                sampleAuthor,
+                sampleCover,
+                selected.copy(title = sampleTitle, author = sampleAuthor, coverUrl = sampleCover),
+            )
             if (choices.size > 1) Box {
                 IconButton(onClick = { menuOpen = true }) { Icon(Icons.Rounded.ArrowDropDown, "Choose sample recording") }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {

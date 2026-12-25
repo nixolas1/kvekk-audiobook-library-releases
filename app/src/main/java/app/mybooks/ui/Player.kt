@@ -79,6 +79,7 @@ import app.mybooks.data.ListeningSettings
 import app.mybooks.playback.PlaybackConnection
 import app.mybooks.playback.HistoryPosition
 import app.mybooks.playback.PlaybackState
+import app.mybooks.playback.BookPreviewState
 
 /** Whether the player screen should open by itself at launch: only for a restored book, never over an install link or another screen. */
 internal fun shouldAutoOpenPlayer(handled: Boolean, restoredBookId: String?, installUrl: String?, otherOpen: Boolean, releaseKey: String? = null): Boolean =
@@ -149,6 +150,46 @@ internal fun miniPlayerShowsFinished(state: PlaybackState, book: Book?): Boolean
                 }
             }
             if (state.durationMs > 0) LinearProgressIndicator(progress = { (position().toFloat() / state.durationMs).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(2.dp), color = accent, trackColor = container)
+        }
+    }
+}
+
+internal fun sampleMiniPlayerCaption(state: BookPreviewState): String {
+    val detail = previewRemainingTime(state.durationMs, state.positionMs) ?: if (state.loading) "Loading…" else null
+    return listOfNotNull(state.author.takeIf { it.isNotBlank() }, detail).joinToString(" · ")
+}
+
+@Composable internal fun SampleMiniPlayer(state: BookPreviewState, onClick: () -> Unit, onToggle: () -> Unit, onDismiss: () -> Unit) {
+    val container = MaterialTheme.colorScheme.miniPlayerContainer
+    val content = MaterialTheme.colorScheme.onSurface
+    val caption = sampleMiniPlayerCaption(state)
+    Surface(onClick = onClick, color = container, contentColor = content) {
+        Column {
+            Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                NaturalCover(state.title, state.coverUrl, Modifier.widthIn(max = 56.dp).height(42.dp)
+                    .clearAndSetSemantics { contentDescription = "Sample cover" }, maxHeight = 42.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Sample · ${state.title.ifBlank { "Book sample" }}", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp)
+                    if (caption.isNotEmpty()) Text(caption,
+                        modifier = Modifier.testTag("sample-mini-player-caption"), color = content.copy(alpha = .75f),
+                        fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(onClick = onToggle, Modifier.size(48.dp)) {
+                    Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).background(content), contentAlignment = Alignment.Center) {
+                        CompositionLocalProvider(LocalContentColor provides container) {
+                            PlaybackToggleIcon(state.playing, Modifier.size(30.dp), loading = state.loading)
+                        }
+                    }
+                }
+                IconButton(onClick = onDismiss, Modifier.size(48.dp).semantics { contentDescription = "Close sample player" }) {
+                    Icon(Icons.Rounded.Close, contentDescription = null)
+                }
+            }
+            if (state.durationMs > 0) LinearProgressIndicator(
+                progress = { (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().height(2.dp), color = MaterialTheme.colorScheme.primary, trackColor = container)
         }
     }
 }

@@ -87,7 +87,8 @@ class BookPreviewPlaybackTest {
             await { previews.state.value.playing && previews.state.value.positionMs > paused + 100 }
             withContext(Dispatchers.Main) {
                 previews.enter(child)
-                assertNull(previews.state.value.recordingKey)
+                assertEquals("fixture:a", previews.state.value.recordingKey)
+                assertTrue(previews.state.value.playing)
                 assertFalse(mainController.isPlaying)
                 previews.toggle(child, "fixture:b", "https://samples.example.test/b.m4b")
             }
@@ -127,7 +128,21 @@ class BookPreviewPlaybackTest {
             await { previews.state.value.playing }
             withContext(Dispatchers.Main) {
                 previews.leave(child)
+                assertEquals("fixture:d", previews.state.value.recordingKey)
+                assertTrue(previews.state.value.playing)
+                assertFalse(mainController.isPlaying)
+                previews.toggleCurrent()
+            }
+            await { previews.state.value.paused }
+            withContext(Dispatchers.Main) {
+                assertEquals("fixture:d", previews.state.value.recordingKey)
+                previews.toggleCurrent()
+            }
+            await { previews.state.value.playing }
+            withContext(Dispatchers.Main) {
+                previews.dismiss()
                 assertNull(previews.state.value.recordingKey)
+                assertFalse(previews.state.value.active)
                 assertFalse(mainController.isPlaying)
             }
             assertEquals(beforeIds + book.id, app.library.dao.allBooks().map { it.id }.toSet())
