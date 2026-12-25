@@ -9,6 +9,7 @@ import app.mybooks.sources.SearchRanking
 import app.mybooks.sources.SourceException
 import app.mybooks.sources.SourceInfo
 import app.mybooks.sources.SourcePermissions
+import app.mybooks.sources.TextSanitizer
 import app.mybooks.sources.auth.SecretStore
 import app.mybooks.sources.normalizeQuery
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -201,14 +202,15 @@ class AudibleSource internal constructor(
         return expandSeries(q, market, primary)
     }
 
-    /** Refresh an exact recording's public retail price even for a saved/owned library item. */
+    /** Refresh an exact recording's public retail price and full publisher summary even for a saved/owned library item. */
     override suspend fun detail(book: CatalogBook): CatalogBook {
         require(book.sourceId in setOf(CATALOG_SOURCE_ID, LIBRARY_SOURCE_ID))
         if (!AudibleParsers.ASIN.matches(book.id)) return book
         val market = signedInMarket() ?: AudibleMarkets.US
         val exact = catalogProducts(market, "asins" to book.id).singleOrNull { it.id == book.id } ?: return book
         // Public price evidence never establishes account ownership or download eligibility.
-        return book.copy(priceLabel = exact.priceLabel ?: book.priceLabel, preview = exact.preview ?: book.preview)
+        return book.copy(priceLabel = exact.priceLabel ?: book.priceLabel, preview = exact.preview ?: book.preview,
+            description = TextSanitizer.bestDescription(listOf(book.description, exact.description)))
     }
 
     private suspend fun catalogProducts(market: AudibleMarket, param: Pair<String, String>): List<CatalogBook> =

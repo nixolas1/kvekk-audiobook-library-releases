@@ -16,7 +16,7 @@ data class CatalogGroup(val key: String, val book: CatalogBook, val offers: List
             offer.sourceId in setOf("audible", "audible.owned") && it.audibleRating != null }
         return offer.copy(
             coverUrl = offer.coverUrl ?: book.coverUrl,
-            description = offer.description.ifBlank { book.description },
+            description = TextSanitizer.bestDescription(listOf(offer.description, book.description)),
             series = offer.series ?: book.series,
             goodreadsRating = offer.goodreadsRating ?: book.goodreadsRating,
             goodreadsRatingCount = offer.goodreadsRatingCount ?: book.goodreadsRatingCount,
@@ -34,7 +34,7 @@ fun groupCatalog(books: List<CatalogBook>): List<CatalogGroup> = books.distinctB
         val seriesTexts = offers.mapNotNull { it.series?.takeIf(String::isNotBlank) }
         val display = primary.copy(
             coverUrl = primary.coverUrl ?: offers.firstNotNullOfOrNull { it.coverUrl },
-            description = offers.maxByOrNull { it.description.length }?.description.orEmpty(),
+            description = TextSanitizer.bestDescription(offers.map { it.description }),
             series = primary.series ?: seriesTexts.firstOrNull { SearchRanking.seriesPosition(it) != null } ?: seriesTexts.firstOrNull(),
             goodreadsRating = offers.firstNotNullOfOrNull { it.goodreadsRating },
             goodreadsRatingCount = offers.firstNotNullOfOrNull { it.goodreadsRatingCount },

@@ -362,6 +362,30 @@ class AudibleSourceTest {
         assertNull(rec.getHeader("x-adp-signature"))
     }
 
+    @Test fun detailRequestsProductDescAndReturnsTheExactRecordingFullPublisherSummary() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"products":[
+            {"asin":"B002V02KPU","title":"Dune","authors":[{"name":"Frank Herbert"}],"publisher_summary":"<p>Spice &amp; sand.</p><p>Full second paragraph.</p>"},
+            {"asin":"B000000002","title":"Other","authors":[{"name":"Someone"}],"publisher_summary":"<p>Other recording</p>"}]}"""))
+        val stored = CatalogBook("audible.owned", "B002V02KPU", "Dune", "Frank Herbert", description = "Spice & sand…")
+        val out = source().detail(stored)
+        assertEquals("Spice & sand.\n\nFull second paragraph.", out.description)
+        assertEquals(stored.copy(description = out.description), out)
+        val rec = server.takeRequest()
+        assertEquals("B002V02KPU", server.url(rec.path!!).queryParameter("asins"))
+        assertTrue(server.url(rec.path!!).queryParameter("response_groups")!!.split(',').containsAll(listOf("product_desc", "price", "sample")))
+        assertNull(rec.getHeader("x-adp-signature"))
+    }
+
+    @Test fun detailKeepsTheStoredSummaryWhenTheCatalogOnlyHasATruncatedSnippetOrNone() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"products":[{"asin":"B002V02KPU","title":"Dune","authors":[{"name":"Frank Herbert"}],"merchandising_summary":"<p>Cut short...</p>"}]}"""))
+        val stored = CatalogBook("audible", "B002V02KPU", "Dune", "Frank Herbert", description = "The complete publisher summary kept on the device.")
+        assertEquals(stored, source().detail(stored))
+        assertNotNull(server.takeRequest())
+        server.enqueue(MockResponse().setBody("""{"products":[{"asin":"B000000009","title":"Dune","authors":[{"name":"Frank Herbert"}],"publisher_summary":"<p>Another recording</p>"}]}"""))
+        assertEquals(stored, source().detail(stored))
+        assertNotNull(server.takeRequest())
+    }
+
     // ---- browse / series recall ----
     private fun product(asin: String, title: String, author: String, series: String? = null, seq: String = "1") =
         """{"asin":"$asin","title":"$title","authors":[{"name":"$author"}]""" +

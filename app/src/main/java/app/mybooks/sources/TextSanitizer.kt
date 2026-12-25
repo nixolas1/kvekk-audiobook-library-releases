@@ -4,9 +4,9 @@ package app.mybooks.sources
 object TextSanitizer {
     const val MAX_TITLE = 300
     const val MAX_AUTHOR = 300
-    const val MAX_DESCRIPTION = 4000
+    const val MAX_DESCRIPTION = 16_000
 
-    private const val MAX_INPUT = 32_000
+    private const val MAX_INPUT = 64_000
     private fun stripTags(raw: String): String {
         val text = raw.take(MAX_INPUT)
         val out = StringBuilder(text.length)
@@ -54,6 +54,21 @@ object TextSanitizer {
         if (refusalMarkers.count { it in norm } >= 1 && looksGeneratedMeta(norm)) return ""
         return truncate(text, MAX_DESCRIPTION)
     }
+
+    private val trailingEllipsis = Regex("(?:\\.{3,}|…+|\\.\\s*\\.\\s*\\.)[\"'”’)\\]]*\\s*$")
+
+    /** True when a catalog snippet was cut off by the provider (Goodreads `auto_complete` and similar end in `...` / `…`). */
+    fun isTruncatedSnippet(text: String): Boolean = trailingEllipsis.containsMatchIn(text)
+
+    /** An ellipsis can also end a whole publisher summary dramatically, so a snippet must be this much longer to outrank a whole text. */
+    private const val RICH_SNIPPET_FACTOR = 16
+
+    private fun completenessLength(text: String): Int =
+        if (isTruncatedSnippet(text)) text.length else text.length * RICH_SNIPPET_FACTOR
+
+    /** The most complete description: a whole text beats an ellipsis-truncated snippet unless the snippet is far richer, then the longest wins; ties keep the earlier candidate. */
+    fun bestDescription(candidates: Iterable<String>): String = candidates.filter { it.isNotBlank() }
+        .maxWithOrNull(compareBy<String> { completenessLength(it) }.thenBy { !isTruncatedSnippet(it) }).orEmpty()
 
     /** Preserve publisher paragraph boundaries while decoding and removing markup. */
     fun paragraphs(raw: String?): String {
