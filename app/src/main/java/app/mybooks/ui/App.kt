@@ -242,7 +242,7 @@ fun MyAudiobooks(app: AudiobookApp, playback: PlaybackConnection, installUrl: St
         var discoveryQuery by rememberSaveable { mutableStateOf<String?>(null) }
         var discoverySearchRequest by rememberSaveable { mutableIntStateOf(0) }
         var localReleaseRequest by remember { mutableStateOf<String?>(null) }
-        val effectiveReleaseKey = localReleaseRequest ?: releaseKey
+        val effectiveReleaseKey = releaseKey ?: localReleaseRequest
         LaunchedEffect(effectiveReleaseKey) { if (effectiveReleaseKey != null) { tab = 1; playerOpen = false; launchHandled = true } }
         // Registered before the tab content, so screens with their own back handling (Discover views, Series picks) take precedence.
         BackHandler(enabled = !playerOpen && tab != 0) { if (tab == 2 && profilePage == "Libby") closeLibby() else if (tab == 2 && profilePage != "Profile") profilePage = "Profile" else tab = 0 }
