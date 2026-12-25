@@ -12,6 +12,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.nio.ByteBuffer
 
 class ProtectedAudioEngineTest {
     @get:Rule val tmp = TemporaryFolder()
@@ -26,6 +27,55 @@ class ProtectedAudioEngineTest {
     private fun encryptedFixture() = ByteArray(128).apply {
         byteArrayOf(0, 0, 0, 32).copyInto(this)
         "ftypaaxc".toByteArray().copyInto(this, 4)
+    }
+
+    private fun playableAaxcFixture(): ByteArray {
+        fun be(value: Int) = ByteBuffer.allocate(4).putInt(value).array()
+        fun box(type: String, vararg parts: ByteArray): ByteArray {
+            val payload = parts.fold(ByteArray(0)) { acc, bytes -> acc + bytes }
+            return be(payload.size + 8) + type.toByteArray() + payload
+        }
+        val ftyp = box("ftyp", "aaxc".toByteArray(), ByteArray(4))
+        val sizes = intArrayOf(35)
+        fun moov(offset: Int) = box("moov", box("trak", box("mdia",
+            box("hdlr", ByteArray(8), "soun".toByteArray()),
+            box("minf", box("stbl",
+                box("stsd", ByteArray(4), be(1), box("aaxc", ByteArray(8))),
+                box("stsz", ByteArray(4), be(0), be(1), be(sizes.single())),
+                box("stsc", ByteArray(4), be(1), be(1), be(1), be(1)),
+                box("stco", ByteArray(4), be(1), be(offset)),
+            )),
+        )))
+        val initialMoov = moov(0)
+        val dataOffset = ftyp.size + initialMoov.size + 8
+        return ftyp + moov(dataOffset) + box("mdat", ByteArray(35) { it.toByte() })
+    }
+
+    @Test fun playableAttachHappensBeforeConvertAndSurvivesConversionFailure() = runBlocking {
+        MockWebServer().use { server ->
+            server.start()
+            val secrets = Secrets()
+            server.enqueue(MockResponse().setBody(Buffer().write(playableAaxcFixture())))
+            var conversionStarted = false
+            var attached: DownloadedAudio? = null
+            val engine = ProtectedAudioEngine(secrets, HttpDownloader(allowCleartext = true, spaceReserve = 0),
+                resolve = { ProtectedAudioInput(server.url("/audio").toString(), key, iv) },
+                convert = { _, _, _, _, _ -> conversionStarted = true; throw AudibleConversionException("fixture failure") },
+                spaceReserve = 0, validUrl = { true })
+            val dir = File(tmp.root, "play-first")
+            val result = runCatching {
+                engine.download("12345678-1234-1234-1234-123456789abc", "audible:B000000ABC", "Book", dir,
+                    { _, _ -> }, { _, _ -> }, onPlayableReady = { assertFalse(conversionStarted); attached = it })
+            }
+            assertTrue(result.exceptionOrNull() is TransferFailure)
+            assertNotNull(attached)
+            assertTrue(conversionStarted)
+            assertTrue(File(dir, "protected.aaxc").isFile)
+            assertNotNull(engine.playableSource("12345678-1234-1234-1234-123456789abc", dir))
+            app.mybooks.playback.AudibleEncryptedPlayback.revoke("12345678-1234-1234-1234-123456789abc")
+            assertNull(engine.playableSource("12345678-1234-1234-1234-123456789abc", dir))
+            server.shutdown()
+        }
     }
 
     @Test fun resumeReusesEncryptedFileAndKeepsSecretsOutOfJobState() = runBlocking {

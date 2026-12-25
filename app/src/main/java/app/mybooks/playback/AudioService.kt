@@ -136,7 +136,9 @@ class AudioService : MediaLibraryService() {
         })
         outputMonitor = AudioOutputMonitor(this, app.sound::setOutput) { port -> localOutputs?.observed(port) }
         localPlayer = ExoPlayer.Builder(this, SoundRenderersFactory(this, soundProcessor, outputMonitor, audioReadiness))
-            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, app.nativeSources.wrapPlaybackDataSourceFactory(NativeDataSourceFactory(app.nativeSources.playbackDataSources, app.transfers.playbackDataSourceFactory()))))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, app.nativeSources.wrapPlaybackDataSourceFactory(NativeDataSourceFactory(
+                app.nativeSources.playbackDataSources + (AudibleEncryptedPlayback.SCHEME to app.transfers.encryptedPlaybackDataSourceFactory()),
+                app.transfers.playbackDataSourceFactory()))))
                 .setDrmSessionManagerProvider { item -> app.nativeSources.drmSessionManager(item) ?: app.audibleOffline.drmSessionManagerProvider().get(item) })
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(), true)
             .setHandleAudioBecomingNoisy(true).setWakeMode(C.WAKE_MODE_LOCAL).setSeekBackIncrementMs(seekPreference.current.backSeconds * 1000L).setSeekForwardIncrementMs(seekPreference.current.forwardSeconds * 1000L).build()
@@ -489,6 +491,69 @@ class AudioService : MediaLibraryService() {
         }
         castBridge = app.cast.createPlaybackBridge(applicationContext)
         castBridge.start(onAvailable = ::switchTo, onUnavailable = { switchTo(localPlayer) })
+        AudibleEncryptedPlayback.addListener(encryptedTrackListener)
+    }
+    /** Library hand-offs for `audible-encrypted:` tracks arrive from any thread; the player swaps or stops on its looper. */
+    private val encryptedTrackListener: suspend (AudibleEncryptedPlayback.Event) -> Unit = { event ->
+        scope.launch { handleEncryptedTrack(event) }.join()
+    }
+
+    private suspend fun handleEncryptedTrack(event: AudibleEncryptedPlayback.Event) {
+        when (event) {
+            is AudibleEncryptedPlayback.Event.Converted -> swapToConverted(event)
+            is AudibleEncryptedPlayback.Event.Revoked -> stopRevoked(event.jobId)
+        }
+    }
+
+    private fun localPlayerHoldsEncryptedJob(jobId: String): Boolean {
+        val current = localPlayer.currentMediaItem?.let(ProtectedOfflinePlayback::originalUri)
+        if (current != null && AudibleEncryptedPlayback.jobId(current) == jobId) return true
+        return (0 until localPlayer.mediaItemCount).any { i ->
+            val uri = ProtectedOfflinePlayback.originalUri(localPlayer.getMediaItemAt(i))
+            uri != null && AudibleEncryptedPlayback.jobId(uri) == jobId
+        }
+    }
+
+    /** The converted file takes the temporary encrypted track's place at the live position with the play state unchanged. */
+    private suspend fun swapToConverted(event: AudibleEncryptedPlayback.Event.Converted) {
+        if (!localPlayerHoldsEncryptedJob(event.jobId)) return
+        val book = app.library.dao.book(event.bookId)
+        if (!localPlayerHoldsEncryptedJob(event.jobId)) return
+        if (book == null || book.tracks.isEmpty()) {
+            if (player === localPlayer) saveProgress(checkpoint = true, durable = true)
+            localPlayer.stop()
+            localPlayer.clearMediaItems()
+            return
+        }
+        if (book.tracks.any { AudibleEncryptedPlayback.owns(it.uri) }) {
+            if (book.tracks.any { AudibleEncryptedPlayback.jobId(it.uri) == event.jobId }) {
+                if (player === localPlayer) saveProgress(checkpoint = true, durable = true)
+                localPlayer.stop()
+                localPlayer.clearMediaItems()
+            }
+            return
+        }
+        if (player !== localPlayer) {
+            localPlayer.stop()
+            localPlayer.clearMediaItems()
+            return
+        }
+        saveProgress(checkpoint = true)
+        val position = localPlayer.currentPosition.coerceAtLeast(0)
+        val playWhenReady = localPlayer.playWhenReady
+        val index = localPlayer.currentMediaItemIndex.coerceIn(book.tracks.indices)
+        localPlayer.setMediaItems(book.tracks.indices.map { libraryMediaItem(book, it) }, index, position)
+        localPlayer.prepare()
+        localPlayer.playWhenReady = playWhenReady
+        loadSelectedBookChapters(book.id, force = true)
+    }
+
+    /** The download was cancelled or dismissed: its encrypted staging is gone, so this book stops here. */
+    private fun stopRevoked(jobId: String) {
+        if (!localPlayerHoldsEncryptedJob(jobId)) return
+        if (player === localPlayer) saveProgress(checkpoint = true, durable = true)
+        localPlayer.stop()
+        localPlayer.clearMediaItems()
     }
     private fun controllerAccess(controller: MediaSession.ControllerInfo) = AudioControllerAccess(
         callerUid = controller.uid,
@@ -588,8 +653,7 @@ class AudioService : MediaLibraryService() {
 
     private fun resolveMediaItems(mediaItems: List<MediaItem>): ListenableFuture<List<MediaItem>> {
         if (player !== localPlayer && mediaItems.any {
-                !ProtectedOfflinePlayback.canCast(it) ||
-                    app.nativeSources.ownsProtectedUri(it.localConfiguration?.uri?.toString().orEmpty())
+                !AudibleEncryptedPlayback.canCast(it) || app.nativeSources.ownsProtectedUri(it.localConfiguration?.uri?.toString().orEmpty())
             }) {
             switchTo(localPlayer)
             app.cast.disconnect()
@@ -599,7 +663,9 @@ class AudioService : MediaLibraryService() {
         return try {
             Futures.immediateFuture(mediaItems.map { item ->
                 val uri = item.localConfiguration?.uri?.toString()
-                val isProtected = uri?.startsWith("audible-offline:") == true ||
+                // Opaque app-private references keep their original URI in the metadata so controllers and chapter
+                // loading never depend on the resolved form; only the service resolves them.
+                val isProtected = uri?.startsWith("audible-offline:") == true || AudibleEncryptedPlayback.owns(uri.orEmpty()) ||
                     (uri != null && app.nativeSources.ownsProtectedUri(uri))
                 val original = if (isProtected) item.buildUpon().setMediaMetadata(
                     item.mediaMetadata.buildUpon().setExtras(Bundle(item.mediaMetadata.extras ?: Bundle.EMPTY).apply {
@@ -715,7 +781,7 @@ class AudioService : MediaLibraryService() {
      * playing from the phone speaker.
      */
     private fun switchTo(target: Player) {
-        if (target !== localPlayer && (0 until localPlayer.mediaItemCount).any { !ProtectedOfflinePlayback.canCast(localPlayer.getMediaItemAt(it)) }) {
+        if (target !== localPlayer && (0 until localPlayer.mediaItemCount).any { !AudibleEncryptedPlayback.canCast(localPlayer.getMediaItemAt(it)) }) {
             localPlayer.pause()
             notifyPlaybackNotice(ProtectedOfflinePlayback.CAST_ERROR)
             app.cast.disconnect()
@@ -753,7 +819,7 @@ class AudioService : MediaLibraryService() {
         if (target === localPlayer && playWhenReady && hasBook) record("Paused", allowIdle = true)
     }
     private fun loadCast(remote: Player, items: List<MediaItem>, startIndex: Int, startPositionMs: Long, playWhenReady: Boolean) {
-        if (items.any { !ProtectedOfflinePlayback.canCast(it) }) {
+        if (items.any { !AudibleEncryptedPlayback.canCast(it) }) {
             notifyPlaybackNotice(ProtectedOfflinePlayback.CAST_ERROR)
             remote.pause()
             return
@@ -889,8 +955,8 @@ class AudioService : MediaLibraryService() {
         return HistoryPosition(track, position.coerceAtLeast(0), chapter)
     }
     /** Selection can keep playWhenReady unchanged, so chapter detection cannot depend on a Started event. */
-    private fun loadSelectedBookChapters(bookId: String?) {
-        if (chapterBookId == bookId) return
+    private fun loadSelectedBookChapters(bookId: String?, force: Boolean = false) {
+        if (!force && chapterBookId == bookId) return
         chapterBookId = bookId
         chapterLoad?.cancel()
         serviceChapters = null
@@ -981,6 +1047,7 @@ class AudioService : MediaLibraryService() {
         pendingHistorySeek = null
         chapterTimerMessage?.cancel(); chapterTimerMessage = null
         app.sleep.detach()
+        AudibleEncryptedPlayback.removeListener(encryptedTrackListener)
         journal.close()
         castBridge.release()
         scope.cancel(); session?.release(); localPlayer.release(); super.onDestroy()

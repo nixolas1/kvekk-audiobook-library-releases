@@ -2,6 +2,9 @@ package app.mybooks.downloads
 
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.delay
+import app.mybooks.data.AudioTrack
+import app.mybooks.data.Book
+import app.mybooks.data.withDownloadedTracks
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -78,12 +81,106 @@ class DownloadCoordinatorTest {
         libby: (() -> app.mybooks.sources.libby.LibbyClient)? = null,
         singleM4b: () -> Boolean = { false },
         method: () -> LibbyDownloadMethod = { LibbyDownloadMethod.NATIVE },
+        protectedAudio: AudibleDecryptEngine? = null,
     ) = DownloadCoordinator(
         destination = { dest }, onComplete = { t, a -> completed += t.title to a }, root = root, publisher = publisher,
         http = HttpDownloader(allowCleartext = true, maxAttempts = 2, backoffMs = { 0 }, spaceReserve = 0),
         validate = validate, startService = { serviceStarts.incrementAndGet() },
         uploadRunner = upload, libbyFactory = libby, libbySingleM4b = singleM4b, libbyDownloadMethod = method, torrentFactory = torrent, streamFactory = { throw IllegalStateException("no streams in unit test") },
+        protectedAudioFactory = protectedAudio?.let { engine -> { engine } },
     ).also { made += it }
+
+    @Test fun encryptedTrackAttachesBeforeConversionAndConvertedAssetReplacesIt() = runBlocking {
+        val events = mutableListOf<String>()
+        var capturedJobId = ""
+        val engine = object : AudibleDecryptEngine {
+            override fun hasPending(id: String, directory: File) = File(directory, "protected.aaxc").isFile
+            override suspend fun download(id: String, locator: String, title: String, directory: File,
+                onStatus: (String, String?) -> Unit, onProgress: (Long, Long) -> Unit,
+                onPreparation: (AudioPreparationProgress) -> Unit, onPlayableReady: suspend (DownloadedAudio) -> Unit): StagedFile {
+                capturedJobId = id
+                File(directory, "protected.aaxc").writeBytes(ByteArray(32))
+                onPlayableReady(DownloadedAudio(app.mybooks.playback.AudibleEncryptedPlayback.uri(id), "Book (converting)", offlinePackage = true))
+                events += "playable-attached"
+                events += "convert"
+                val output = File(directory, "decrypted.m4b").apply { writeBytes(fakeAudioBytes("book.m4b", 256)) }
+                return StagedFile(output.name, "Book.m4b", "audio/mp4", output.length())
+            }
+            override fun forget(id: String) {
+                assertTrue("forget must run before staging dir is deleted", File(root, "jobs/$id/protected.aaxc").isFile)
+                events += "forget"
+            }
+        }
+        val c = coordinator(protectedAudio = engine)
+        val id = c.enqueue("Book", "audible:B000000ABC", TransferKind.AAXC)
+        c.await(id, TransferStates.READY)
+        assertEquals(id, capturedJobId)
+        assertEquals(listOf("playable-attached", "convert", "forget"), events)
+        assertFalse(File(root, "jobs/$id").exists())
+        assertFalse(c.hasEncryptedAudio(id))
+        assertEquals(2, completed.size)
+        assertEquals(app.mybooks.playback.AudibleEncryptedPlayback.uri(id), completed.first().second.single().uri)
+        assertTrue(completed.last().second.single().uri.startsWith("file:"))
+    }
+
+    @Test fun removeEncryptedAudioCancelsConversionDeletesSecretsBeforeStagingAndPreventsLateAttach() = runBlocking {
+        val conversionStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val events = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val engine = object : AudibleDecryptEngine {
+            override fun hasPending(id: String, directory: File) = File(directory, "protected.aaxc").isFile
+            override suspend fun download(id: String, locator: String, title: String, directory: File,
+                onStatus: (String, String?) -> Unit, onProgress: (Long, Long) -> Unit,
+                onPreparation: (AudioPreparationProgress) -> Unit, onPlayableReady: suspend (DownloadedAudio) -> Unit): StagedFile {
+                File(directory, "protected.aaxc").writeBytes(ByteArray(64))
+                onPlayableReady(DownloadedAudio(app.mybooks.playback.AudibleEncryptedPlayback.uri(id), "Book (converting)", offlinePackage = true))
+                conversionStarted.complete(Unit)
+                kotlinx.coroutines.awaitCancellation()
+            }
+            override fun forget(id: String) {
+                assertTrue("forget must run before staging dir is deleted", File(root, "jobs/$id/protected.aaxc").isFile)
+                events += "forget"
+            }
+        }
+        val revoked = mutableListOf<String>()
+        val listener: suspend (app.mybooks.playback.AudibleEncryptedPlayback.Event) -> Unit = { event ->
+            if (event is app.mybooks.playback.AudibleEncryptedPlayback.Event.Revoked) revoked += event.jobId
+        }
+        app.mybooks.playback.AudibleEncryptedPlayback.addListener(listener)
+        try {
+            val c = coordinator(protectedAudio = engine)
+            val id = c.enqueue("Book", "audible:B000000ABC", TransferKind.AAXC)
+            kotlinx.coroutines.withTimeout(5000) { conversionStarted.await() }
+            assertTrue(c.hasEncryptedAudio(id))
+            assertTrue(c.removeEncryptedAudio(id))
+            assertEquals(TransferStates.CANCELLED, c.jobs.value.single().state)
+            assertFalse(c.hasEncryptedAudio(id))
+            assertFalse(File(root, "jobs/$id").exists())
+            assertEquals(listOf("forget"), events.toList())
+            assertTrue(id in revoked)
+            // Only the temporary encrypted track was ever handed off; converted M4B never attached.
+            assertEquals(1, completed.size)
+            assertEquals(app.mybooks.playback.AudibleEncryptedPlayback.uri(id), completed.single().second.single().uri)
+        } finally {
+            app.mybooks.playback.AudibleEncryptedPlayback.removeListener(listener)
+        }
+    }
+
+    @Test fun convertedTrackSwapKeepsListeningProgressAndBookIdentity() {
+        val original = Book(id = "book-id", title = "Book", tracks = listOf(
+            AudioTrack("audible-encrypted:12345678-1234-1234-1234-123456789abc", "Book", offlinePackage = true),
+        ), trackIndex = 0, positionMs = 321_000, finished = true, addedAt = 100, lastPlayedAt = 200,
+            acquisitionId = "12345678-1234-1234-1234-123456789abc", acquisitionUri = "audible:book", acquisitionKind = "AAXC")
+        val converted = original.withDownloadedTracks(original.acquisitionId!!, "audible:book", "AAXC",
+            listOf(AudioTrack("content://converted.m4b", "Book.m4b", durationMs = 900_000, sizeBytes = 1024)), null, 300)
+        assertEquals(original.id, converted.id)
+        assertEquals(original.trackIndex, converted.trackIndex)
+        assertEquals(original.positionMs, converted.positionMs)
+        assertEquals(original.lastPlayedAt, converted.lastPlayedAt)
+        assertEquals(original.finished, converted.finished)
+        assertEquals(original.addedAt, converted.addedAt)
+        assertEquals(original.acquisitionId, converted.acquisitionId)
+        assertEquals("content://converted.m4b", converted.tracks.single().uri)
+    }
 
     private fun DownloadCoordinator.await(id: String, state: String, ms: Long = 15_000): TransferJob = runBlocking {
         val t0 = System.currentTimeMillis()

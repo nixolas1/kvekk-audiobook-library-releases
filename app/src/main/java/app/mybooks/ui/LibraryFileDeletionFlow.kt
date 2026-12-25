@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.mybooks.AudiobookApp
 import app.mybooks.data.*
+import app.mybooks.playback.AudibleEncryptedPlayback
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -31,11 +32,18 @@ import kotlinx.coroutines.launch
     val scope = rememberCoroutineScope()
     val engine = remember(app) { AudioFileDeletionEngine(context, app.library,
         protectedDelete = { file ->
-            val id = requireNotNull(file.packageId) { "This offline package has no download reference." }
-            app.transfers.removeOffline(id, protectedPackage = app.audibleOffline.owns(file.uri))
-            true
+            val encryptedJobId = AudibleEncryptedPlayback.jobId(file.uri)
+            if (encryptedJobId != null) {
+                app.transfers.removeEncryptedAudio(encryptedJobId, notifyLibrary = false)
+            } else {
+                val id = requireNotNull(file.packageId) { "This offline package has no download reference." }
+                app.transfers.removeOffline(id, protectedPackage = app.audibleOffline.owns(file.uri))
+                true
+            }
         }, protectedExists = { file ->
-            if (app.audibleOffline.owns(file.uri)) app.audibleOffline.packageExists(file.uri)
+            val encryptedJobId = AudibleEncryptedPlayback.jobId(file.uri)
+            if (encryptedJobId != null) app.transfers.hasEncryptedAudio(encryptedJobId)
+            else if (app.audibleOffline.owns(file.uri)) app.audibleOffline.packageExists(file.uri)
             else app.transfers.streamingPackageExists(requireNotNull(file.packageId))
         }) }
     var plan by remember(bookIds) { mutableStateOf<AudioFileDeletionPlan?>(null) }
@@ -101,8 +109,29 @@ import kotlinx.coroutines.launch
                 busy = true; deleting = true; error = null
                 try {
                     val affected = confirmed.files.filter { it.access == AudioFileDeleteAccess.Ready }.flatMap { it.bookIds }.toSet()
+                    val stillEncrypted = confirmed.files.filter { file ->
+                        file.access == AudioFileDeleteAccess.Ready && AudibleEncryptedPlayback.owns(file.uri) &&
+                            file.bookIds.all { bookId -> app.library.dao.book(bookId)?.tracks?.any { it.uri == file.uri } == true }
+                    }.toSet()
                     onBeforeDelete(affected)
-                    val outcome = engine.delete(confirmed)
+                    val encryptedOutcomes = LinkedHashMap<AudioFileDeletionItem, AudioFileDeleteOutcome>(stillEncrypted.size)
+                    for (file in stillEncrypted) {
+                        val jobId = AudibleEncryptedPlayback.jobId(file.uri)!!
+                        val removed = app.transfers.removeEncryptedAudio(jobId)
+                        app.library.forgetEncryptedAudio(jobId)
+                        encryptedOutcomes[file] = if (removed && !app.transfers.hasEncryptedAudio(jobId)) {
+                            AudioFileDeleteOutcome(file, AudioFileDeleteStatus.Deleted)
+                        } else {
+                            AudioFileDeleteOutcome(file, AudioFileDeleteStatus.Failed, "Could not cancel or delete this encrypted download; kept.")
+                        }
+                    }
+                    val remaining = confirmed.files.filter { it !in stillEncrypted }
+                    val engineOutcomes = if (remaining.isNotEmpty()) {
+                        engine.delete(confirmed.copy(files = remaining)).items.associateBy { it.file }
+                    } else emptyMap()
+                    val outcome = AudioFileDeletionResult(confirmed.files.map { file ->
+                        encryptedOutcomes[file] ?: engineOutcomes.getValue(file)
+                    })
                     result = outcome
                     onAfterDelete(outcome)
                 }

@@ -1,5 +1,7 @@
 package app.mybooks.downloads
 
+import app.mybooks.playback.AudibleEncryptedPlayback
+import app.mybooks.playback.EncryptedAudioSource
 import app.mybooks.sources.auth.SecretStore
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
@@ -22,20 +24,14 @@ internal class ProtectedAudioEngine(
         id: String, locator: String, title: String, directory: File,
         onStatus: (String, String?) -> Unit, onProgress: (Long, Long) -> Unit,
         onPreparation: (AudioPreparationProgress) -> Unit,
+        onPlayableReady: suspend (DownloadedAudio) -> Unit,
     ): StagedFile {
         val key = secretKey(id)
         val part = File(directory, "protected.part")
         val encrypted = File(directory, "protected.aaxc")
         val output = File(directory, "decrypted.m4b")
         directory.mkdirs()
-        val cached = secrets.read(key)?.let { raw ->
-            try {
-                JSONObject(raw).let {
-                    ProtectedAudioInput(it.getString("url"), it.getString("key"), it.getString("iv"), it.optString("activation").ifEmpty { null })
-                }
-            }
-            catch (_: Exception) { null }
-        }
+        val cached = secrets.read(key)?.let(::cachedInput)
         val input = cached ?: run {
             // A new license may describe a different encrypted representation: never reuse its predecessor's bytes.
             part.delete(); File(part.path + ".meta").delete(); encrypted.delete(); output.delete()
@@ -71,6 +67,15 @@ internal class ProtectedAudioEngine(
             Files.move(part.toPath(), encrypted.toPath(), StandardCopyOption.REPLACE_EXISTING)
             File(part.path + ".meta").delete()
         }
+        // Play first: a finished AAXC file the in-place decryptor understands is handed to the library now; the
+        // conversion below continues in the background and replaces it. Classic AAX needs FFmpeg's key derivation.
+        if (input.activationBytes == null) {
+            val uri = AudibleEncryptedPlayback.uri(id)
+            if (AudibleEncryptedPlayback.owns(uri)) AudibleEncryptedPlayback.inspect(encrypted, input.keyHex, input.ivHex, jobId = id)?.let { source ->
+                onPlayableReady(DownloadedAudio(uri, "$title (converting)", "audio/mp4", offlinePackage = true,
+                    durationMs = source.layout.durationMs, sizeBytes = encrypted.length(), chapters = source.layout.chapters))
+            }
+        }
         if (directory.usableSpace < encrypted.length() + spaceReserve) {
             throw TransferFailure("Free more storage to prepare this audiobook, then tap Resume. The downloaded data is kept.")
         }
@@ -97,6 +102,21 @@ internal class ProtectedAudioEngine(
         } == true
 
     override fun forget(id: String) = secrets.delete(secretKey(id))
+
+    /** The player's view of a finished AAXC download; the key is read from the SecretStore and stays in memory only. */
+    override fun playableSource(id: String, directory: File): EncryptedAudioSource? {
+        if (AudibleEncryptedPlayback.isRevoked(id)) return null
+        val input = secrets.read(secretKey(id))?.let(::cachedInput) ?: return null
+        if (input.activationBytes != null) return null
+        return AudibleEncryptedPlayback.inspect(File(directory, "protected.aaxc"), input.keyHex, input.ivHex, jobId = id)
+    }
+
+    private fun cachedInput(raw: String): ProtectedAudioInput? = try {
+        JSONObject(raw).let {
+            ProtectedAudioInput(it.getString("url"), it.getString("key"), it.getString("iv"), it.optString("activation").ifEmpty { null })
+        }
+    }
+    catch (_: Exception) { null }
 
     private fun checkInput(input: ProtectedAudioInput) {
         val activation = input.activationBytes
