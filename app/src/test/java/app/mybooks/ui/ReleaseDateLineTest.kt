@@ -23,7 +23,9 @@ class ReleaseDateLineTest {
         assertEquals("Scheduled for today · Nov 14th", line("2026-11-14"))
         assertEquals("Available today · Nov 14th", line("2026-11-14", available = true))
     }
-    @Test fun passedUnconfirmedDateIsNotACountdown() = assertEquals("Date passed · Nov 12th", line("2026-11-12"))
+    @Test fun passedDateShowsElapsedDaysWithoutClaimingAvailability() = assertEquals("2 days ago · Nov 12th", line("2026-11-12"))
+    @Test fun recentReleaseCopyCombinesElapsedDaysAndReleaseDate() =
+        assertEquals("30 days ago · Oct 15th", line("2026-10-15"))
     @Test fun monthOnlyAndUnknownNeverInventADay() {
         assertEquals("December 2026", line("2026-12"))
         assertEquals("Date to be announced", line(null))

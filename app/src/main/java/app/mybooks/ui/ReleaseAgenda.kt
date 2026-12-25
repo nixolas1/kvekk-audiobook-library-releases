@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import app.mybooks.sources.ReleaseEntry
+import app.mybooks.sources.LanguageFilter
 import app.mybooks.data.ReleaseState
 import app.mybooks.R
 import coil.compose.AsyncImage
@@ -64,6 +65,48 @@ import kotlinx.coroutines.launch
 
 /** Test fixtures may replace catalog IO while keeping the real detail/acquisition UI. */
 internal val LocalDetailCatalogLoader = staticCompositionLocalOf<(suspend (String) -> app.mybooks.sources.CatalogSearchBatch)?> { null }
+
+internal const val RECENT_RELEASE_WINDOW_DAYS = 30L
+
+internal fun isPastRelease(entry: ReleaseEntry, today: LocalDate): Boolean =
+    entry.day?.let { it.isBefore(today) || it == today && entry.available } == true
+
+internal fun isRecentRelease(entry: ReleaseEntry, today: LocalDate): Boolean =
+    isPastRelease(entry, today) && entry.day?.let { !it.isBefore(today.minusDays(RECENT_RELEASE_WINDOW_DAYS)) } == true
+
+private fun releaseMonth(entry: ReleaseEntry): YearMonth? = entry.day?.let(YearMonth::from)
+    ?: entry.date?.takeIf { it.length == 7 }?.let { runCatching { YearMonth.parse(it) }.getOrNull() }
+
+internal data class AgendaSections(
+    val recentlyReleased: List<ReleaseEntry>,
+    val upcoming: List<ReleaseEntry>,
+    val released: List<ReleaseEntry>,
+)
+
+/** One canonical filtered/sorted source for the default agenda and full release history.
+ *  Each section keeps the best-ranked edition per work, so a work can be both recently released and upcoming. */
+internal fun agendaSections(
+    entries: List<ReleaseEntry>,
+    hidden: Set<String>,
+    languageFilter: LanguageFilter,
+    todayFor: (ReleaseEntry) -> LocalDate,
+    month: String? = null,
+): AgendaSections {
+    val filtered = entries.asSequence()
+        .filter { it.key !in hidden && languageFilter.allows(it.book) }
+        .filter { month == null || releaseMonth(it)?.toString() == month }
+        .toList()
+    val recentlyReleased = filtered.filter { isRecentRelease(it, todayFor(it)) }
+        .sortedByDescending { it.day }
+        .distinctBy { it.workKey }
+    val released = filtered.filter { isPastRelease(it, todayFor(it)) }
+        .sortedByDescending { it.day }
+        .distinctBy { it.workKey }
+    val upcoming = filtered.filterNot { isPastRelease(it, todayFor(it)) }
+        .sortedWith(compareBy<ReleaseEntry> { it.day == null }.thenBy { it.day ?: LocalDate.MAX }.thenBy { it.date == null }.thenBy { it.date.orEmpty() })
+        .distinctBy { it.workKey }
+    return AgendaSections(recentlyReleased, upcoming, released)
+}
 
 /** Recording-specific calendar copy. Date passage never confirms provider availability. */
 internal fun releaseRelative(entry: ReleaseEntry, today: LocalDate, quantity: (Int, Int) -> String): String {
@@ -107,8 +150,7 @@ internal fun releaseLead(entry: ReleaseEntry, today: LocalDate, quantity: (Int, 
         distance > 1 -> quantity(R.plurals.release_in_days, distance)
         distance == 1 -> "Tomorrow"
         distance == 0 -> if (entry.available) "Available today" else "Scheduled for today"
-        entry.available -> quantity(R.plurals.release_days_ago, -distance)
-        else -> "Date passed"
+        else -> quantity(R.plurals.release_days_ago, -distance)
     }
 }
 
@@ -143,12 +185,17 @@ internal fun releaseCountdownDays(entry: ReleaseEntry, today: LocalDate): Int? =
     var monthMenu by remember { mutableStateOf(false) }
     val scroll = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val visible = state.entries.filter { languageFilter.allows(it.book) && it.key !in state.hidden }.filter { entry ->
-        val pastDate = entry.day?.let { it < todayFor(entry) || it == todayFor(entry) && entry.available } == true
-        if (released) pastDate else !pastDate
-    }.distinctBy { it.workKey }.sortedWith(compareBy<ReleaseEntry> { it.day == null }.thenBy { if (released) -(it.day?.toEpochDay() ?: 0) else it.day?.toEpochDay() ?: Long.MAX_VALUE })
-    val months = visible.mapNotNull { it.day?.let(YearMonth::from) }.distinct().sorted()
-    val entries = visible.filter { month == null || it.day?.let { d -> YearMonth.from(d).toString() } == month }
+    val allSections = remember(state.entries, state.hidden, languageFilter, todayFor) {
+        agendaSections(state.entries, state.hidden, languageFilter, todayFor)
+    }
+    val sections = remember(state.entries, state.hidden, languageFilter, month, todayFor) {
+        agendaSections(state.entries, state.hidden, languageFilter, todayFor, month)
+    }
+    val months = (if (released) allSections.released else allSections.recentlyReleased + allSections.upcoming)
+        .mapNotNull(::releaseMonth).distinct().sorted()
+    val recentEntries = if (released) emptyList() else sections.recentlyReleased
+    val upcomingEntries = if (released) emptyList() else sections.upcoming
+    val entries = if (released) sections.released else emptyList()
     androidx.activity.compose.BackHandler(onBack = onBack)
     Column(modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -175,11 +222,28 @@ internal fun releaseCountdownDays(entry: ReleaseEntry, today: LocalDate): Int? =
                     if (permissionDenied) Text("Reminder saved. Notifications are off; your reminder stays in this agenda.", style = MaterialTheme.typography.bodySmall)
                 }
             }
-            if (entries.isEmpty()) item("empty") {
+            if (entries.isEmpty() && recentEntries.isEmpty() && upcomingEntries.isEmpty()) item("empty") {
                 Column(Modifier.padding(vertical = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(if (month != null) "No known releases this month" else if (released) "No known past releases" else "No known upcoming releases", style = MaterialTheme.typography.titleMedium)
                     Text("Follow an author or series from book details. Cached dates stay here while offline.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (month != null) TextButton(onClick = { month = months.firstOrNull { it.toString() > month!! }?.toString() }) { Text("Next known month") }
+                }
+            }
+            if (recentEntries.isNotEmpty()) {
+                item("recent-heading") { Text("Recently released", style = MaterialTheme.typography.titleMedium) }
+                itemsIndexed(recentEntries, key = { _, entry -> "recent:${entry.key}" }) { _, entry ->
+                    RecentReleaseCard(entry, todayFor(entry), { onOpen(entry) }, { onHide(entry.key) })
+                }
+            }
+            if (upcomingEntries.isNotEmpty()) {
+                item("upcoming-heading") { Text("Upcoming", style = MaterialTheme.typography.titleMedium) }
+                itemsIndexed(upcomingEntries, key = { _, entry -> "upcoming:${entry.key}" }) { index, entry ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val group = entry.day?.format(DateTimeFormatter.ofPattern("MMMM yyyy")) ?: if (entry.date?.length == 7) "Month announced" else "Date to be announced"
+                        val previous = upcomingEntries.getOrNull(index - 1)?.let { it.day?.format(DateTimeFormatter.ofPattern("MMMM yyyy")) ?: if (it.date?.length == 7) "Month announced" else "Date to be announced" }
+                        if (index == 0 || group != previous) Text(group, style = MaterialTheme.typography.titleSmall)
+                        ReleaseCard(entry, index == 0, true, entry.key in state.reminders, todayFor(entry), { onOpen(entry) }, { reminderEntry = entry }, { onHide(entry.key) })
+                    }
                 }
             }
             itemsIndexed(entries, key = { _, entry -> entry.key }) { index, entry ->
@@ -193,6 +257,30 @@ internal fun releaseCountdownDays(entry: ReleaseEntry, today: LocalDate): Int? =
         }
     }
     ReleaseReminderDialog(reminderEntry, state, onReminder, { reminderEntry = null }, onPermissionChanged, { permissionDenied = true }, onActivateReminder)
+}
+
+@Composable internal fun RecentReleaseCard(entry: ReleaseEntry, today: LocalDate, onOpen: () -> Unit, onHide: () -> Unit) {
+    val context = LocalContext.current
+    var options by remember { mutableStateOf(false) }
+    val dateLine = releaseDateLine(entry, today) { id, count -> context.resources.getQuantityString(id, count, count) }
+    Card(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 96.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(72.dp).clip(MaterialTheme.shapes.small)) { Cover(entry.book.title, entry.book.coverUrl, Modifier.fillMaxSize()) }
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(entry.book.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(dateLine, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                if (!entry.available) Text("Availability unconfirmed", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                Text(entry.book.author, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Box {
+                IconButton(onClick = { options = true }) { Icon(Icons.Rounded.MoreVert, "Options for ${entry.book.title}") }
+                DropdownMenu(options, { options = false }) {
+                    Text(entry.reason, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
+                    DropdownMenuItem({ Text("Hide title") }, { options = false; onHide() })
+                }
+            }
+        }
+    }
 }
 
 /** The inline card and agenda share the same explicit reminder and permission contract. */

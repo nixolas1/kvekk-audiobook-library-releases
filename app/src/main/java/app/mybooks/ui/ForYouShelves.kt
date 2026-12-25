@@ -8,8 +8,12 @@ import java.time.LocalDate
 
 /** A scheduled recording date never becomes an availability assertion. */
 internal fun nextInlineRelease(state: ReleaseState, today: LocalDate, languageFilter: LanguageFilter = LanguageFilter()): ReleaseEntry? = state.entries
-    .filter { languageFilter.allows(it.book) && it.key !in state.hidden && it.day?.let { day -> !day.isBefore(today) } == true && !it.available }
+    .filter { languageFilter.allows(it.book) && it.key !in state.hidden }
+    .filter { it.day?.let { day -> !day.isBefore(today) } == true && !it.available }
     .minByOrNull { it.day!! }
+    ?: state.entries.filter { languageFilter.allows(it.book) && it.key !in state.hidden }
+        .filter { isRecentRelease(it, today) }
+        .maxByOrNull { it.day!! }
 
 /** Named reasons use only their named seed. No popularity fallback may fill these shelves. */
 internal fun forYouReasonShelves(candidates: List<CatalogBook>, saved: List<Book>, follows: List<Follow>, taste: List<Taste>, today: LocalDate = LocalDate.now(), market: String = "us"): List<PersonalShelf> {

@@ -67,4 +67,37 @@ class ForYouShelvesTest {
             entry("available", "2026-11-09", true), entry("past", "2026-11-08"), entry("next", "2026-11-10")), hidden = setOf("hidden"))
         assertEquals("next", nextInlineRelease(state, today)?.key)
     }
+
+    @Test fun inlineReleasePrefersUpcomingThenFallsBackToNewestRecentReleaseOnly() {
+        fun entry(id: String, date: String, available: Boolean = false, work: String = id) =
+            ReleaseEntry(id, work, next, "us", date, releasePrecision(date), "Following author", true, 1, available)
+        val day30 = entry("day30", today.minusDays(30).toString())
+        val day31 = entry("day31", today.minusDays(31).toString())
+        val newest = entry("newest", today.minusDays(2).toString())
+        val scheduledToday = entry("today", today.toString())
+        val state = ReleaseState(entries = listOf(day30, day31, newest))
+        assertEquals("newest", nextInlineRelease(state, today)?.key)
+        assertEquals("today", nextInlineRelease(state.copy(entries = listOf(day30, scheduledToday)), today)?.key)
+        assertEquals("day30", nextInlineRelease(state.copy(entries = listOf(day30, day31)), today)?.key)
+        assertNull(nextInlineRelease(state.copy(entries = listOf(day31)), today))
+    }
+
+    @Test fun inlineReleaseFallbackPicksNewestEditionWhileRespectingHiddenAndLanguage() {
+        val book = next.copy(language = "english")
+        val older = ReleaseEntry("older", "older", book, "us", "2026-11-01", releasePrecision("2026-11-01"), "Following", true, 1)
+        val newest = ReleaseEntry("newest", "newest", book, "us", "2026-11-07", releasePrecision("2026-11-07"), "Following", true, 1)
+        val edition = newest.copy(key = "edition", date = "2026-11-08")
+        val hidden = ReleaseEntry("hidden", "hidden", book, "us", "2026-11-08", releasePrecision("2026-11-08"), "Following", true, 1)
+        val norwegian = newest.copy(key = "norwegian", workKey = "norwegian", book = next.copy(language = "norwegian"))
+        val state = ReleaseState(entries = listOf(older, newest, edition, hidden, norwegian), hidden = setOf("hidden"))
+        assertEquals("edition", nextInlineRelease(state, today, LanguageFilter(setOf("en"), includeUnknown = false))?.key)
+    }
+
+    @Test fun pastEditionNeverHidesAWorksUpcomingEdition() {
+        fun entry(id: String, date: String) = ReleaseEntry(id, "work", next, "us", date, releasePrecision(date), "Following author", true, 1)
+        val past = entry("uk", "2026-11-01")
+        val upcoming = entry("us", "2026-11-20")
+        assertEquals("us", nextInlineRelease(ReleaseState(entries = listOf(past, upcoming)), today)?.key)
+        assertEquals("us", nextInlineRelease(ReleaseState(entries = listOf(upcoming, past)), today)?.key)
+    }
 }
