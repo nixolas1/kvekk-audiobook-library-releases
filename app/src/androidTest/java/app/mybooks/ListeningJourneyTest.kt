@@ -319,6 +319,46 @@ class DownloadsScreenListenerTest {
         compose.onNode(hasClickAction() and hasContentDescription("Play ", substring = true)).assertDoesNotExist()
     }
 
+    @Test fun convertingAudibleDownloadOffersStartListeningPrimaryButton() {
+        val jobId = java.util.UUID.randomUUID().toString()
+        val converting = job(jobId, "Converting Audible book", TransferStates.PROCESSING).copy(
+            kind = TransferKind.AAXC,
+            progress = .26f,
+            estimatedTotalRemainingSeconds = 420,
+            preparationStep = app.mybooks.downloads.AudioPreparationStep.CONVERTING.name,
+            detail = "Converting audio",
+        )
+        val bookState = mutableStateOf(Book(
+            id = "book-converting",
+            title = "Converting Audible book",
+            acquisitionId = jobId,
+            tracks = listOf(AudioTrack(app.mybooks.playback.AudibleEncryptedPlayback.uri(jobId), "Converting Audible book (converting)", offlinePackage = true)),
+        ))
+        val jobState = mutableStateOf(converting)
+        compose.setContent {
+            app.mybooks.ui.AppTheme(app.mybooks.data.ThemeMode.DARK) {
+                androidx.compose.material3.Surface {
+                    DownloadsScreen(listOf(jobState.value), listOf(bookState.value), onPlay = { played += it.id }, onDiscover = {},
+                        onPause = { paused += it }, onResume = {}, onCancel = { cancelled += it }, onSelection = { id, files -> selections += id to files })
+                }
+            }
+        }
+        compose.onNodeWithText("2/4 · Converting audio").assertIsDisplayed()
+        compose.onNodeWithText("Start listening").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(listOf("book-converting"), played.toList()) }
+        saveProgressScreenshot("converting-start-listening-dark.png")
+
+        compose.runOnIdle { bookState.value = bookState.value.copy(positionMs = 60_000L) }
+        compose.onNodeWithText("Continue listening").assertIsDisplayed()
+
+        compose.runOnIdle {
+            jobState.value = converting.copy(state = TransferStates.DOWNLOADING, preparationStep = null, detail = null)
+            bookState.value = bookState.value.copy(tracks = emptyList())
+        }
+        compose.onNodeWithText("Start listening").assertDoesNotExist()
+        compose.onNodeWithText("Continue listening").assertDoesNotExist()
+    }
+
     @Test fun torrentFileChoiceStartsWithAudioSelectedAndReportsTheFinalPick() {
         val choosing = job("job-pick", "Choosing files", TransferStates.SELECTING_FILES,
             listOf(file(0, "01 Part.mp3"), file(1, "notes.txt", 1_000), file(2, "02 Part.mp3")))
